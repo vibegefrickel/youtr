@@ -25,6 +25,8 @@ pub(crate) struct Config {
     pub(crate) parallel_fetches: usize,
     /// Thumbnails per row in the video pane.
     pub(crate) grid_columns: u16,
+    /// How many days back youtr downloads unwatched videos on its own. 0 turns it off.
+    pub(crate) auto_download_days: u32,
 }
 
 impl Default for Config {
@@ -38,6 +40,7 @@ impl Default for Config {
             refresh_minutes: 30,
             parallel_fetches: 8,
             grid_columns: 2,
+            auto_download_days: 7,
         }
     }
 }
