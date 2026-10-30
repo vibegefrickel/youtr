@@ -2,14 +2,116 @@
 //! `Channel Id`, `Channel Url`, `Channel Title`) and adds the channels to `channels.toml`.
 //! Channels that are in the file already keep their place.
 
-use std::path::Path;
+use std::{collections::HashSet, path::Path};
 
-use anyhow::bail;
-// The skeleton does not use this crate yet. The feed worker removes this line.
-use csv as _;
+use anyhow::{Context, bail};
 
-use crate::paths::Paths;
+use crate::{
+    config::Channels,
+    model::{Channel, ChannelId},
+    paths::Paths,
+};
 
-pub(crate) fn run(_paths: &Paths, _file: &Path) -> anyhow::Result<()> {
-    bail!("import is not implemented yet (docs/PLAN.md, milestone 1)")
+/// Reads the CSV and appends the unknown channels to `channels.toml`.
+#[expect(clippy::print_stdout, reason = "`youtr import` is a CLI command")]
+pub(crate) fn run(paths: &Paths, file: &Path) -> anyhow::Result<()> {
+    let text = std::fs::read_to_string(file).with_context(|| format!("read {}", file.display()))?;
+    let rows = read_rows(&text)?;
+    let mut channels = Channels::load(paths)?;
+    let mut known: HashSet<ChannelId> = channels
+        .channels
+        .iter()
+        .map(|channel| channel.id.clone())
+        .collect();
+    let (mut added, mut skipped) = (0_usize, 0_usize);
+    for channel in rows {
+        if known.insert(channel.id.clone()) {
+            channels.channels.push(channel);
+            added += 1;
+        } else {
+            skipped += 1;
+        }
+    }
+    channels.save(paths)?;
+    println!("added {added} channels, {skipped} known");
+    Ok(())
+}
+
+/// The channels of the CSV text, in file order. A BOM and cell padding are dropped.
+fn read_rows(text: &str) -> anyhow::Result<Vec<Channel>> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut reader = csv::ReaderBuilder::new()
+        .trim(csv::Trim::All)
+        .from_reader(text.as_bytes());
+    let headers = reader.headers().context("read the CSV header")?.clone();
+    let column = |name: &str| {
+        headers
+            .iter()
+            .position(|header| header == name)
+            .with_context(|| format!("the CSV has no `{name}` column"))
+    };
+    let (id_column, title_column) = (column("Channel Id")?, column("Channel Title")?);
+    let mut channels = Vec::new();
+    for record in reader.records() {
+        let record = record.context("read a CSV row")?;
+        let id = record.get(id_column).unwrap_or_default();
+        if id.is_empty() {
+            continue;
+        }
+        channels.push(Channel {
+            id: ChannelId::new(id),
+            name: record.get(title_column).unwrap_or_default().to_owned(),
+            avatar_url: None,
+        });
+    }
+    if channels.is_empty() {
+        bail!("the CSV has no rows");
+    }
+    Ok(channels)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn paths(root: &Path) -> Paths {
+        Paths {
+            config_dir: root.join("config"),
+            cache_dir: root.join("cache"),
+            state_dir: root.join("state"),
+            home: root.to_path_buf(),
+        }
+    }
+
+    fn fixture() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("src/feed/fixtures/subscriptions.csv")
+    }
+
+    #[test]
+    fn imports_once_and_skips_known_channels() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(dir.path());
+        run(&paths, &fixture()).unwrap();
+        assert_eq!(Channels::load(&paths).unwrap().channels.len(), 3);
+        run(&paths, &fixture()).unwrap();
+        assert_eq!(Channels::load(&paths).unwrap().channels.len(), 3);
+    }
+
+    #[test]
+    fn a_missing_id_column_is_an_error() {
+        assert!(read_rows("Channel Url,Channel Title\nhttp://x,One\n").is_err());
+    }
+
+    #[test]
+    fn a_csv_without_rows_is_an_error() {
+        assert!(read_rows("Channel Id,Channel Url,Channel Title\n").is_err());
+    }
+
+    #[test]
+    fn bom_and_padding_are_dropped() {
+        let rows =
+            read_rows("\u{feff}Channel Id,Channel Url,Channel Title\n UC1 ,u, One \n").unwrap();
+        assert_eq!(rows[0].id.as_str(), "UC1");
+        assert_eq!(rows[0].name, "One");
+    }
 }

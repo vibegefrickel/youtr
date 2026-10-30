@@ -3,7 +3,7 @@
 //! shows the last known state before the first fetch returns.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashSet},
     path::{Path, PathBuf},
 };
 
@@ -11,9 +11,12 @@ use anyhow::Context;
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{
-    model::{Channel, ChannelFeed, ChannelId, VideoId},
+    model::{Channel, ChannelFeed, ChannelId, Video, VideoId},
     paths::Paths,
 };
+
+/// The most videos that the store keeps for one channel.
+const MAX_VIDEOS: usize = 100;
 
 #[derive(Debug, Default)]
 pub(crate) struct Store {
@@ -56,17 +59,33 @@ impl Store {
             .collect();
     }
 
-    /// Replaces the feed of the channel. Videos that the new feed no longer lists stay, so the
-    /// grid keeps more than the 15 entries of one fetch.
+    /// Merges a fetched feed into the stored one: the new videos first, then the old videos
+    /// that the new feed no longer lists, newest first, at most `MAX_VIDEOS` per channel.
     pub(crate) fn merge(&mut self, feed: ChannelFeed) {
-        match self
+        let Some(known) = self
             .feeds
             .iter_mut()
             .find(|known| known.channel.id == feed.channel.id)
-        {
-            Some(known) => *known = feed,
-            None => self.feeds.push(feed),
-        }
+        else {
+            let mut feed = feed;
+            sort_and_cap(&mut feed.videos);
+            self.feeds.push(feed);
+            return;
+        };
+        let mut videos = feed.videos;
+        let listed: HashSet<VideoId> = videos.iter().map(|video| video.id.clone()).collect();
+        videos.extend(
+            std::mem::take(&mut known.videos)
+                .into_iter()
+                .filter(|video| !listed.contains(&video.id)),
+        );
+        sort_and_cap(&mut videos);
+        *known = ChannelFeed { videos, ..feed };
+    }
+
+    /// Marks a video as watched. Returns true when the video was not marked before.
+    pub(crate) fn mark_watched(&mut self, video: &VideoId) -> bool {
+        self.watched.insert(video.clone())
     }
 
     /// The channel ids in display order: the channel with the newest full-length video first.
@@ -78,6 +97,12 @@ impl Store {
             .map(|feed| feed.channel.id.clone())
             .collect()
     }
+}
+
+/// Newest first, then cut to the cap, so the store does not grow without bound.
+fn sort_and_cap(videos: &mut Vec<Video>) {
+    videos.sort_by_key(|video| std::cmp::Reverse(video.published));
+    videos.truncate(MAX_VIDEOS);
 }
 
 /// `None` when the file does not exist.
@@ -108,7 +133,6 @@ mod tests {
     use chrono::Utc;
 
     use super::*;
-    use crate::model::Video;
 
     fn paths(root: &Path) -> Paths {
         Paths {
@@ -200,11 +224,77 @@ mod tests {
         assert_eq!(store.feeds[1].videos.len(), 1);
     }
 
+    fn video(channel: &str, id: &str, days_ago: i64) -> Video {
+        Video {
+            id: VideoId::new(id),
+            channel: ChannelId::new(channel),
+            title: id.into(),
+            published: Utc::now() - chrono::Duration::days(days_ago),
+            is_short: false,
+            description: String::new(),
+            views: None,
+        }
+    }
+
+    fn feed_of(channel: &str, videos: Vec<Video>) -> ChannelFeed {
+        let mut feed = feed(channel, 0);
+        feed.videos = videos;
+        feed
+    }
+
     #[test]
-    fn merge_replaces_a_known_channel() {
+    fn merge_keeps_a_video_that_the_new_feed_drops() {
         let mut store = Store::default();
-        store.merge(feed("UC1", 10));
-        store.merge(feed("UC1", 1));
+        store.merge(feed_of("UC1", vec![video("UC1", "old", 10)]));
+        store.merge(feed_of("UC1", vec![video("UC1", "new", 1)]));
         assert_eq!(store.feeds.len(), 1);
+        let ids: Vec<&str> = store.feeds[0]
+            .videos
+            .iter()
+            .map(|video| video.id.as_str())
+            .collect();
+        assert_eq!(ids, ["new", "old"]);
+    }
+
+    #[test]
+    fn merge_does_not_duplicate_an_id() {
+        let mut store = Store::default();
+        store.merge(feed_of("UC1", vec![video("UC1", "a", 5)]));
+        store.merge(feed_of("UC1", vec![video("UC1", "a", 5)]));
+        assert_eq!(store.feeds[0].videos.len(), 1);
+    }
+
+    #[test]
+    fn merge_caps_the_videos() {
+        let mut store = Store::default();
+        let videos = (0..150)
+            .map(|day| video("UC1", &format!("v{day}"), day))
+            .collect();
+        store.merge(feed_of("UC1", videos));
+        assert_eq!(store.feeds[0].videos.len(), MAX_VIDEOS);
+        assert_eq!(store.feeds[0].videos[0].id.as_str(), "v0");
+    }
+
+    #[test]
+    fn merge_caps_a_known_channel() {
+        let mut store = Store::default();
+        let old = (30..110)
+            .map(|day| video("UC1", &format!("old{day}"), day))
+            .collect();
+        store.merge(feed_of("UC1", old));
+        let new = (0..30)
+            .map(|day| video("UC1", &format!("new{day}"), day))
+            .collect();
+        store.merge(feed_of("UC1", new));
+        assert_eq!(store.feeds[0].videos.len(), MAX_VIDEOS);
+        assert_eq!(store.feeds[0].videos[0].id.as_str(), "new0");
+    }
+
+    #[test]
+    fn mark_watched_reports_a_new_id_once() {
+        let mut store = Store::default();
+        let id = VideoId::new("abc");
+        assert!(store.mark_watched(&id));
+        assert!(!store.mark_watched(&id));
     }
 }
