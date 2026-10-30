@@ -124,7 +124,7 @@ in one grid.
 
 The repository setup, the shared types, the module stubs and this plan. `just check` passes.
 
-### M1: four workers in parallel
+### M1: four workers in parallel (done 2026-10-30)
 
 | Branch | Scope | Tier | Goal |
 |--------|-------|------|------|
@@ -156,19 +156,29 @@ Progress:
   `new` must run inside the tokio runtime. The TUI draws a protocol with
   `frame.render_stateful_widget(StatefulImage::default(), area, protocol)`.
 - `feed` merged 2026-10-30 (`99334e1`). `Store::merge` keeps the old videos and caps at 100 per
-  channel. `Store::mark_watched` exists. The fixture is the MrBeast feed with 9 shorts.
+- `tui` merged 2026-10-30 (`524ceb1`). The files are `mod.rs`, `session.rs`, `app.rs`,
+  `downloads.rs`, `keys.rs`, `draw.rs`, `grid.rs` and `format.rs`. A thread reads the crossterm
+  events, because youtr has no `futures` crate for `EventStream`. Only the video of `Enter`
+  plays after its download. A failed automatic download waits until the next start. `Enter`
+  retries it. The channel pane asks for the key `<id>:small`.
 
 ### M2: integration (orchestrator or one worker)
 
-- Wire `main.rs` and `tui::run`: load the store, start the refresh, draw the thumbnails, run
-  the downloads and the player from the key handlers.
-- Run youtr against the real channel list of the maintainer.
+- Done 2026-10-30 in the main checkout: the ring TLS provider installs once in
+  `main.rs`, the two module installs are gone, the `dead_code` expectation is gone, the thumbs
+  module knows the `:small` key, and the unused `ChannelId::url` and `Store::mark_watched` are
+  gone.
+- Run youtr against the real channel list of the maintainer. This needs the Takeout
+  `subscriptions.csv`.
 - Fix what the first real session shows.
-- Install the ring TLS provider once in `main.rs` with
-  `rustls::crypto::ring::default_provider().install_default()`. reqwest 0.13 with
-  `rustls-no-provider` panics without it. Then delete the install in `src/thumbs/mod.rs` and in
-  `src/feed/mod.rs`, and the wrong comment on `use rustls as _;`.
-- Remove `#![expect(dead_code)]` from `main.rs`.
+- Move `tui::downloads::video_files` next to `player::find_downloaded`, so one rule names the
+  video containers.
+- Save the store once at `RefreshDone`, not after each feed.
+- Remove the unused `event-stream` feature of crossterm, or add `futures-util` and use
+  `EventStream`.
+- Premieres and live streams: the feed has no live flag. Add
+  `--match-filter "!is_live & live_status!=is_upcoming"` to the yt-dlp arguments of an
+  automatic download, so yt-dlp writes no file and the id goes into the failed set.
 
 ### M3: polish
 
