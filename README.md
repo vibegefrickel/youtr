@@ -43,8 +43,9 @@ the TUI.
 | `j` / `k` | move down / up |
 | `h` / `l` | left pane / right pane, or move in the row |
 | `g` `g` / `G` | first / last |
-| `Enter` | download the video, then play it. If the file exists, play it. |
+| `Enter` | play the video. If the file is not downloaded yet, download it first. |
 | `r` | refresh all feeds |
+| `w` | mark the video as watched, or unmark it. A new mark erases the downloaded file. |
 | `q` | quit |
 
 ## Configuration
@@ -60,6 +61,7 @@ mpv_args = []
 refresh_minutes = 30
 parallel_fetches = 8
 grid_columns = 2
+auto_download_days = 7
 ```
 
 `~/.config/youtr/channels.toml` holds the channels. `youtr import` writes it:

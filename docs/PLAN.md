@@ -41,8 +41,16 @@ Measured on 2026-10-30 against a live channel feed:
   as the `yt` script of the dotfiles does. The output template is
   `%(title)s [%(id)s].%(ext)s`, so youtr finds a downloaded file by its id. If the file exists,
   Enter plays it at once.
-- **Playback** through the `mpv` program in its own window. youtr marks the video as watched
-  when mpv starts. The grid shows the marker.
+- **Automatic downloads** (decided 2026-10-30). On start and after each refresh round, youtr
+  queues every unwatched full-length video of the last `auto_download_days` days (default 7,
+  0 turns it off), newest first. One yt-dlp runs at a time. Enter on a video without a file
+  moves it to the front of the queue. The grid marks a downloaded file with `✓`, the running
+  download with `↓` and a queued video with `…`.
+- **Playback** through the `mpv` program in its own window. Playback marks nothing.
+- **Watched** (decided 2026-10-30). The key `w` toggles the watched mark of the video under
+  the cursor. When `w` marks a video as watched, youtr erases its downloaded file. A watched
+  video shows a grey, dimmed static thumbnail. An unwatched video shows the color thumbnail.
+  The thumbs module serves the grey variant under the key `<id>:watched`.
 - **Viewer only.** The TUI adds, removes and edits nothing. `youtr import` writes
   `channels.toml` from a Takeout CSV. The user edits `channels.toml` by hand for the rest.
 - **Files** follow XDG also on macOS: `~/.config/youtr/`, `~/.cache/youtr/` and
@@ -81,7 +89,7 @@ not change them. They write the needed change into their report.
 │                     │ ┌──────────────┐  ┌──────────────┐               │
 │                     │ ...                                              │
 ├─────────────────────┴──────────────────────────────────────────────────┤
-│ Downloading "Title" 42% (0:51 left)        r refresh · Enter play · q  │
+│ Downloading "Title" 42% (0:51 left) · 5 queued     r refresh · w · q   │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -99,6 +107,7 @@ and the view count. The status line shows the download progress, the last error 
 | `Ctrl-d` / `Ctrl-u` | half a page | half a page |
 | `Enter` | enters the videos of the channel | downloads, then plays. If the file exists, plays. |
 | `r` | refreshes all feeds | refreshes all feeds |
+| `w` | nothing | toggles the watched mark. A new mark erases the downloaded file. |
 | `q`, `Esc` | quits | `Esc` returns to the channels, `q` quits |
 
 The first channel pane entry is `All`. It shows the newest full-length videos of every channel
@@ -106,7 +115,7 @@ in one grid.
 
 ## Milestones
 
-### M0: scaffold (done 2026-10-30, uncommitted)
+### M0: scaffold (done 2026-10-30)
 
 The repository setup, the shared types, the module stubs and this plan. `just check` passes.
 
@@ -128,6 +137,15 @@ Done when, for every worker:
 
 The feed worker saves a real feed as a fixture under `src/feed/fixtures/`. The parse test
 makes sure that the short in the fixture gets `is_short = true`.
+
+Progress:
+
+- `player` merged 2026-10-30 (`e10fdb7`). `download` returns the path and sends
+  `Msg::DownloadProgress` only. The TUI task that awaits it sends `Msg::DownloadDone` and
+  `Msg::DownloadFailed`. `find_downloaded` accepts video containers only, so a thumbnail
+  file from `--write-thumbnail` does not open in mpv.
+- The tui worker adds `auto_download_days` to `Config`. That is the one allowed change to a
+  shared file in M1.
 
 ### M2: integration (orchestrator or one worker)
 
