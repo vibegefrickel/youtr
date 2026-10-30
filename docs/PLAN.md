@@ -146,6 +146,10 @@ Progress:
   file from `--write-thumbnail` does not open in mpv.
 - The tui worker adds `auto_download_days` to `Config`. That is the one allowed change to a
   shared file in M1.
+- `thumbs` merged 2026-10-30 (`68c19af`). `ThumbCache::get` drains the finished decodes into an
+  LRU of 256 protocols. The key `<id>:watched` is the grey variant and shares the cache file.
+  `new` must run inside the tokio runtime. The TUI draws a protocol with
+  `frame.render_stateful_widget(StatefulImage::default(), area, protocol)`.
 
 ### M2: integration (orchestrator or one worker)
 
@@ -153,6 +157,11 @@ Progress:
   the downloads and the player from the key handlers.
 - Run youtr against the real channel list of the maintainer.
 - Fix what the first real session shows.
+- Install the ring TLS provider once in `main.rs` with
+  `rustls::crypto::ring::default_provider().install_default()`. reqwest 0.13 with
+  `rustls-no-provider` panics without it. Then delete the install in `src/thumbs/mod.rs` and in
+  `src/feed/mod.rs`, and the wrong comment on `use rustls as _;`.
+- Remove `#![expect(dead_code)]` from `main.rs`.
 
 ### M3: polish
 
