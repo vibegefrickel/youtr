@@ -24,6 +24,11 @@ Measured on 2026-10-30 against a live channel feed:
   picture. Milestone 3 decides about the avatar.
 - Google Takeout exports the subscriptions as `subscriptions.csv` with the columns
   `Channel Id`, `Channel Url` and `Channel Title`. YouTube removed the OPML export.
+- The feed `id` is `yt:channel:X6OQ...` without the `UC` prefix. `parse` adds the prefix. The
+  entry `id` is `yt:video:<id>` with the full video id.
+- feed-rs 3 fails on an empty `<media:description></media:description>` with "missing text".
+  YouTube writes this element for a video without a description. `parse` removes the element
+  before it parses the feed.
 
 ## Decisions
 
@@ -150,6 +155,8 @@ Progress:
   LRU of 256 protocols. The key `<id>:watched` is the grey variant and shares the cache file.
   `new` must run inside the tokio runtime. The TUI draws a protocol with
   `frame.render_stateful_widget(StatefulImage::default(), area, protocol)`.
+- `feed` merged 2026-10-30 (`99334e1`). `Store::merge` keeps the old videos and caps at 100 per
+  channel. `Store::mark_watched` exists. The fixture is the MrBeast feed with 9 shorts.
 
 ### M2: integration (orchestrator or one worker)
 
