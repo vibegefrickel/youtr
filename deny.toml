@@ -1,0 +1,43 @@
+# cargo-deny: dependency policy. `just deny` runs all four checks.
+
+[graph]
+targets = ["aarch64-apple-darwin"]
+all-features = true
+
+[advisories]
+# RustSec database. Unmaintained crates we pull in directly are listed with the reason.
+yanked = "warn"
+unmaintained = "workspace"
+ignore = []
+
+[licenses]
+# youtr is MIT, so dependencies must be permissive. ISC covers ring, rustls-webpki and
+# untrusted. youtr links no native library and starts yt-dlp and mpv as programs.
+# Add a license here only when a new dependency needs it: unused entries are warnings.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "0BSD",
+    "Zlib",
+    "BSL-1.0",
+    "Unlicense",
+    "Unicode-3.0",
+    "ISC",
+]
+confidence-threshold = 0.8
+# This crate is not published (publish = false).
+private = { ignore = true }
+
+[bans]
+# Several versions of one crate are reported, not fatal.
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+
+[sources]
+# crates.io only: no git dependencies, no other registries.
+unknown-registry = "deny"
+unknown-git = "deny"

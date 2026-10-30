@@ -1,0 +1,172 @@
+//! The data that every module shares: channels, videos and the feed of a channel. The types
+//! hold facts only. Fetching, storing and drawing live in their own modules.
+
+use std::fmt;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+/// The `UC...` id of a channel, as in `https://www.youtube.com/channel/UC...`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct ChannelId(String);
+
+impl ChannelId {
+    pub(crate) fn new(id: impl Into<String>) -> Self {
+        Self(id.into())
+    }
+
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The public Atom feed of the channel. No API key, no login.
+    pub(crate) fn feed_url(&self) -> String {
+        format!(
+            "https://www.youtube.com/feeds/videos.xml?channel_id={}",
+            self.0
+        )
+    }
+
+    pub(crate) fn url(&self) -> String {
+        format!("https://www.youtube.com/channel/{}", self.0)
+    }
+}
+
+impl fmt::Display for ChannelId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// The 11-character id of a video, as in `https://youtu.be/<id>`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct VideoId(String);
+
+impl VideoId {
+    pub(crate) fn new(id: impl Into<String>) -> Self {
+        Self(id.into())
+    }
+
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The URL that yt-dlp gets. The `yt` script of the dotfiles uses the same form.
+    pub(crate) fn watch_url(&self) -> String {
+        format!("https://youtu.be/{}", self.0)
+    }
+
+    /// The 320x180 thumbnail without letterbox bars. The feed names `hqdefault.jpg`
+    /// (480x360 with bars), so youtr builds this URL itself.
+    pub(crate) fn thumbnail_url(&self) -> String {
+        format!("https://i.ytimg.com/vi/{}/mqdefault.jpg", self.0)
+    }
+}
+
+impl fmt::Display for VideoId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// One followed channel, as in `channels.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Channel {
+    pub(crate) id: ChannelId,
+    pub(crate) name: String,
+    /// The avatar picture, when a fetch found one. The feed does not carry it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) avatar_url: Option<String>,
+}
+
+/// One entry of a channel feed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Video {
+    pub(crate) id: VideoId,
+    pub(crate) channel: ChannelId,
+    pub(crate) title: String,
+    pub(crate) published: DateTime<Utc>,
+    /// The feed links a short as `https://www.youtube.com/shorts/<id>`. youtr hides it.
+    pub(crate) is_short: bool,
+    /// The first lines of the description, for the detail line under the grid.
+    #[serde(default)]
+    pub(crate) description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) views: Option<u64>,
+}
+
+/// The feed of one channel as youtr keeps it: the newest entries first, shorts included, so
+/// a filter change needs no new fetch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ChannelFeed {
+    pub(crate) channel: Channel,
+    pub(crate) videos: Vec<Video>,
+    /// When the last fetch succeeded. `None` for a channel that never loaded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) fetched_at: Option<DateTime<Utc>>,
+}
+
+impl ChannelFeed {
+    pub(crate) fn new(channel: Channel) -> Self {
+        Self {
+            channel,
+            videos: Vec::new(),
+            fetched_at: None,
+        }
+    }
+
+    /// The full-length videos, newest first. This is what the grid shows.
+    pub(crate) fn full_length(&self) -> impl Iterator<Item = &Video> {
+        self.videos.iter().filter(|video| !video.is_short)
+    }
+
+    /// The newest full-length video. The channel list sorts by this date.
+    pub(crate) fn latest(&self) -> Option<&Video> {
+        self.full_length().max_by_key(|video| video.published)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn video(id: &str, days_ago: i64, is_short: bool) -> Video {
+        Video {
+            id: VideoId::new(id),
+            channel: ChannelId::new("UC1"),
+            title: id.into(),
+            published: Utc::now() - chrono::Duration::days(days_ago),
+            is_short,
+            description: String::new(),
+            views: None,
+        }
+    }
+
+    #[test]
+    fn latest_skips_shorts() {
+        let mut feed = ChannelFeed::new(Channel {
+            id: ChannelId::new("UC1"),
+            name: "one".into(),
+            avatar_url: None,
+        });
+        feed.videos = vec![
+            video("short", 0, true),
+            video("old", 5, false),
+            video("new", 2, false),
+        ];
+        assert_eq!(feed.latest().map(|video| video.id.as_str()), Some("new"));
+        assert_eq!(feed.full_length().count(), 2);
+    }
+
+    #[test]
+    fn urls() {
+        assert_eq!(VideoId::new("abc").watch_url(), "https://youtu.be/abc");
+        assert_eq!(
+            VideoId::new("abc").thumbnail_url(),
+            "https://i.ytimg.com/vi/abc/mqdefault.jpg"
+        );
+        assert!(ChannelId::new("UC1").feed_url().ends_with("channel_id=UC1"));
+    }
+}

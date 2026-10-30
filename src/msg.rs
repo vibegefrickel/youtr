@@ -1,0 +1,48 @@
+//! The messages that the background tasks send to the TUI loop. Every task gets a clone of the
+//! `mpsc::UnboundedSender<Msg>` and the loop applies each message to the app state.
+
+use std::path::PathBuf;
+
+use crate::model::{ChannelFeed, ChannelId, VideoId};
+
+#[derive(Debug)]
+pub(crate) enum Msg {
+    /// One channel feed arrived. The store merges it and the channel list re-sorts.
+    FeedFetched(ChannelFeed),
+    /// One channel feed failed. The old entries stay, the status line shows the error.
+    FeedFailed {
+        channel: ChannelId,
+        error: String,
+    },
+    /// Every feed of the current refresh round is finished.
+    RefreshDone,
+    /// A picture is decoded and ready to draw. `key` is the video id or the channel id.
+    ThumbReady {
+        key: String,
+    },
+    /// A picture could not load. The cell keeps its placeholder.
+    ThumbFailed {
+        key: String,
+        error: String,
+    },
+    /// yt-dlp reported progress. `percent` is 0 to 100.
+    DownloadProgress {
+        video: VideoId,
+        percent: f32,
+        eta: Option<String>,
+    },
+    /// yt-dlp wrote the file. The player starts it.
+    DownloadDone {
+        video: VideoId,
+        path: PathBuf,
+    },
+    DownloadFailed {
+        video: VideoId,
+        error: String,
+    },
+    /// mpv ended, for the watched marker and the status line.
+    PlayerExited {
+        video: VideoId,
+        success: bool,
+    },
+}

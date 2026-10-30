@@ -1,0 +1,41 @@
+#!/bin/sh
+# youtr installer, uploaded as a release asset by `just publish`.
+# Generated from packaging/install.sh.in; @VERSION@ and @SHA256@ are filled in.
+set -eu
+
+main() {
+  [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ] || {
+    echo "youtr needs macOS on Apple Silicon"
+    exit 1
+  }
+  # youtr starts yt-dlp and mpv from PATH. They are a note, not a stop.
+  for program in yt-dlp mpv; do
+    command -v "$program" >/dev/null 2>&1 || {
+      echo "Note: $program is not on your PATH. Downloads need yt-dlp, playback needs mpv: brew install yt-dlp mpv"
+    }
+  done
+  url="https://codeberg.org/webgefrickel/youtr/releases/download/v@VERSION@/youtr-macos-arm64.tar.gz"
+  prefix="${PREFIX:-$HOME/.local}"
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  curl -fsSL -o "$tmp/youtr.tar.gz" "$url" || {
+    echo "youtr: download failed: $url" >&2
+    exit 1
+  }
+  echo "@SHA256@  $tmp/youtr.tar.gz" | shasum -a 256 -c - >/dev/null 2>&1 || {
+    echo "youtr: checksum mismatch for $url, nothing installed" >&2
+    exit 1
+  }
+  mkdir -p "$prefix"
+  tar -xzf "$tmp/youtr.tar.gz" -C "$prefix" bin/youtr
+  echo "Installed youtr @VERSION@ to $prefix/bin"
+  case ":$PATH:" in
+    *":$prefix/bin:"*) ;;
+    *) shown=$(printf '%s' "$prefix/bin" | sed "s#^$HOME#\\\$HOME#")
+       echo "Note: $prefix/bin is not on your PATH; add this line to ~/.zshrc:"
+       echo "  export PATH=\"$shown:\$PATH\"" ;;
+  esac
+  echo "Next: run 'youtr import subscriptions.csv' with your Google Takeout export, then 'youtr' in Ghostty."
+}
+
+main "$@"

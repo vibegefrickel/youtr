@@ -1,0 +1,166 @@
+[package]
+name = "youtr"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+
+# Not on crates.io: releases are Apple Silicon macOS binaries on Codeberg (`just release`).
+publish = false
+description = "Terminal browser for the YouTube channels you follow: RSS feeds, thumbnails, yt-dlp download, mpv playback"
+license = "MIT"
+repository = "https://codeberg.org/webgefrickel/youtr"
+
+# The lint set is the rule set. `just check` turns every warning into an error. A local
+# exception is `#[expect(lint, reason = "...")]`, never `#[allow]`.
+[lints.rust]
+# youtr needs no unsafe code. A single exception needs `#[expect(unsafe_code, reason)]` and a
+# `// SAFETY:` comment.
+unsafe_code = "deny"
+# A `pub` item that no path outside the crate can reach must be `pub(crate)`, so rustc still
+# reports it as dead code. youtr is a binary crate, so every module is private.
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused_qualifications = "warn"
+# A dependency that no code uses must go.
+unused_crate_dependencies = "warn"
+unused_import_braces = "warn"
+unused_lifetimes = "warn"
+unused_macro_rules = "warn"
+unit_bindings = "warn"
+unnameable_types = "warn"
+redundant_imports = "warn"
+redundant_lifetimes = "warn"
+trivial_casts = "warn"
+trivial_numeric_casts = "warn"
+meta_variable_misuse = "warn"
+macro_use_extern_crate = "warn"
+missing_abi = "warn"
+non_ascii_idents = "warn"
+
+[lints.rustdoc]
+broken_intra_doc_links = "warn"
+private_intra_doc_links = "allow"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+get_unwrap = "warn"
+unwrap_in_result = "warn"
+panic = "warn"
+exit = "warn"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+mem_forget = "warn"
+rest_pat_in_fully_bound_structs = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"
+clone_on_ref_ptr = "warn"
+str_to_string = "warn"
+string_slice = "warn"
+string_add = "warn"
+format_push_string = "warn"
+infinite_loop = "warn"
+iter_over_hash_type = "warn"
+map_err_ignore = "warn"
+unused_result_ok = "warn"
+unneeded_field_pattern = "warn"
+verbose_file_reads = "warn"
+redundant_test_prefix = "warn"
+ref_patterns = "warn"
+pathbuf_init_then_push = "warn"
+needless_raw_strings = "warn"
+renamed_function_params = "warn"
+same_name_method = "warn"
+error_impl_error = "warn"
+mutex_atomic = "warn"
+mutex_integer = "warn"
+rc_mutex = "warn"
+use_self = "warn"
+redundant_clone = "warn"
+needless_pass_by_ref_mut = "warn"
+collection_is_never_read = "warn"
+derive_partial_eq_without_eq = "warn"
+equatable_if_let = "warn"
+set_contains_or_insert = "warn"
+significant_drop_in_scrutinee = "warn"
+iter_on_single_items = "warn"
+iter_on_empty_collections = "warn"
+unused_peekable = "warn"
+unnecessary_struct_initialization = "warn"
+trait_duplication_in_bounds = "warn"
+type_repetition_in_bounds = "warn"
+useless_let_if_seq = "warn"
+nonstandard_macro_braces = "warn"
+path_buf_push_overwrite = "warn"
+string_lit_as_bytes = "warn"
+fallible_impl_from = "warn"
+read_zero_byte_vec = "warn"
+debug_assert_with_mut_call = "warn"
+# A dropped `Result` (`let _ = tx.send(..)`) must be a visible decision with a reason.
+let_underscore_must_use = "warn"
+
+# Pedantic lints that do not fit this codebase.
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+similar_names = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"
+large_futures = "allow"
+assert_is_empty = "allow"
+
+[dependencies]
+anyhow = "1"
+# Dates of the feed entries. feed-rs uses the same crate.
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4.6", features = ["derive"] }
+crossterm = { version = "0.29", features = ["event-stream"] }
+# The Google Takeout `subscriptions.csv`.
+csv = "1.3"
+# The Atom feeds of YouTube, with the Media RSS thumbnails and descriptions.
+feed-rs = "3"
+# Thumbnail decoding. YouTube serves JPEG and WebP; avatars can be PNG.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+lru = "0.18"
+ratatui = "0.30"
+# Inline pictures through the Kitty graphics protocol.
+ratatui-image = { version = "11.1", default-features = false, features = ["crossterm"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "charset"] }
+# The TLS provider of reqwest. ring builds without cmake, aws-lc does not.
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util", "fs", "signal"] }
+toml = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+unicode-width = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
+
+# Image decoding is slow without optimizations, also in debug builds and tests.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+debug = 1
+
+# Published binaries (`just dist`): release without debug info, stripped, full LTO. Day-to-day
+# release builds keep line tables for readable backtraces.
+[profile.dist]
+inherits = "release"
+debug = false
+strip = "symbols"
+lto = "fat"
+codegen-units = 1
