@@ -229,6 +229,7 @@ also takes `?`, `+`, `-` and `0` as an answer and cancels.
 ## Open work
 
 - The first release: `just release`, the Homebrew tap and the installer. The maintainer runs
-  it.
+  it. The release is postponed to Q1 2027 at the earliest. Until then, the maintainer tests
+  youtr and only pushes the source to Codeberg for the dotfiles install.
 - A video that is not out yet shows in the grid until its first download attempt. The queue
   tries the newest videos first, so this time is short after the start.

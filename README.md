@@ -12,6 +12,9 @@ youtr draws pictures through the Kitty graphics protocol. It is tested in
 
 ## Install
 
+There is no release yet. Build youtr from source (see below). The maintainer tests youtr until
+the end of 2026. The first release, with a Homebrew tap, comes in Q1 2027 at the earliest.
+
 youtr is for macOS on Apple Silicon. It starts `yt-dlp` and `mpv` from PATH:
 
 ```bash

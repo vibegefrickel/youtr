@@ -17,6 +17,9 @@ a selected video with yt-dlp and plays the file in mpv.
 - The target is macOS on Apple Silicon, in Ghostty. Pictures go through the Kitty graphics
   protocol, as in schnattr and viewr.
 - The maintainer is the only user today. Write user-facing texts for other people anyway.
+- youtr is not published. The maintainer tests youtr until the end of 2026. The first release
+  comes in Q1 2027 at the earliest. Until then, the Codeberg repository holds only the source.
+  The dotfiles install clones it and runs `just install`.
 
 The stack: ratatui 0.30, crossterm 0.29, ratatui-image 11, tokio, reqwest with rustls, feed-rs,
 clap, serde, toml, tracing. youtr links no native library. It starts `yt-dlp` and `mpv` from
@@ -37,6 +40,11 @@ just dist            # arm64 binary in dist/ (dist profile, ad-hoc codesign, sha
 just render          # dist + the filled formula and install.sh in dist/, publishes nothing
 just release         # check + tag + Codeberg release + tap (maintainer only)
 ```
+
+CAUTION: Do not run `just release`, `just publish` or `just tap` unless the maintainer asks for it.
+These recipes publish to Codeberg and push the Homebrew tap. The release is postponed to Q1 2027
+at the earliest. Do not prepare or change release steps before that date. Keep the recipes and
+the templates in `packaging/` as they are.
 
 Plain cargo works too. Homebrew's rustup is keg-only, so run
 `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"` first. The justfile does this itself.
