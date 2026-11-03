@@ -93,6 +93,7 @@ src/paths.rs       the XDG directories and the file names
 src/config.rs      config.toml (Config) and channels.toml (Channels)
 src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed
 src/msg.rs         Msg: what the background tasks send to the TUI loop
+src/http.rs        the HTTP client of feeds, avatars and thumbnails, and its test server (http/server.rs)
 src/feed/          the parse (parse.rs), the fetch (fetch.rs), the refresh round (refresh.rs),
                    the avatars (avatar.rs), the Takeout import (import.rs)
 src/store/         the store and the channel order (mod.rs), the merge (merge.rs), view.json

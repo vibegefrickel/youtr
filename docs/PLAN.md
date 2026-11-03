@@ -129,6 +129,7 @@ src/paths.rs       the XDG directories and the file names
 src/config.rs      config.toml (Config) and channels.toml (Channels)
 src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed, the URLs and the avatar key
 src/msg.rs         Msg: what the background tasks send to the TUI loop
+src/http.rs        the HTTP client of feeds, avatars and thumbnails, and its test server (http/server.rs)
 src/feed/          the parse (parse.rs), the fetch (fetch.rs), the refresh round (refresh.rs),
                    the avatars (avatar.rs), the Takeout import (import.rs)
 src/store/         the store and the channel order (mod.rs), the merge (merge.rs), view.json
@@ -220,6 +221,10 @@ also takes `?`, `+`, `-` and `0` as an answer and cancels.
 - **M3, polish** (2026-11-03): the full-length playlist feeds, the pinned `Unwatched` entry,
   the layout of schnattr, 16:9 thumbnails, the Kitty picture cleanup, the avatars, `W`, `o`,
   `y` and `/`, no refresh timer, `p` for streams, the hidden videos that are not out yet.
+- **M4, quality** (2026-11-03): mouse support, two reviews that split the modules and rewrote the
+  comments, and line coverage from 82 % to 93 % (199 tests). A local HTTP server on
+  `127.0.0.1` stands in for youtube.com in the tests. The terminal setup and the event loop
+  need a real terminal and stay untested.
 
 ## Open work
 
