@@ -131,7 +131,7 @@ impl Store {
     pub(crate) fn channels_by_latest(&self, hidden: &HashSet<VideoId>) -> Vec<ChannelId> {
         let mut feeds: Vec<&ChannelFeed> = self.feeds.iter().collect();
         feeds.sort_by_key(|feed| {
-            std::cmp::Reverse(newest_shown(feed, hidden).map(|video| video.published))
+            std::cmp::Reverse(feed.latest_shown(hidden).map(|video| video.published))
         });
         feeds
             .into_iter()
@@ -152,21 +152,6 @@ impl View {
 
     pub(crate) fn save(&self, paths: &Paths) -> anyhow::Result<()> {
         write_json(&paths.view_file(), self)
-    }
-}
-
-/// The newest full-length video that is not in `hidden`. Hidden videos are rare, so the plain
-/// newest video answers most calls.
-pub(crate) fn newest_shown<'a>(
-    feed: &'a ChannelFeed,
-    hidden: &HashSet<VideoId>,
-) -> Option<&'a Video> {
-    match feed.latest() {
-        Some(newest) if hidden.contains(&newest.id) => feed
-            .full_length()
-            .filter(|video| !hidden.contains(&video.id))
-            .max_by_key(|video| video.published),
-        newest => newest,
     }
 }
 

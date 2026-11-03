@@ -10,7 +10,7 @@ mod tests;
 use std::{path::PathBuf, time::Instant};
 
 use anyhow::Context;
-use crossterm::event::{Event, KeyEventKind, MouseEventKind};
+use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind};
 use ratatui::DefaultTerminal;
 use tokio::sync::mpsc;
 
@@ -127,8 +127,9 @@ impl Session {
             }
             _ => return false,
         };
-        // The filter input takes the letters, so `q` and `j` go into the text.
-        if self.app.filtering && key.kind != KeyEventKind::Release {
+        // The filter input takes the letters, so `q` and `j` go into the text. `Ctrl-c` still quits.
+        let quit = key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL);
+        if self.app.filtering && !quit && key.kind != KeyEventKind::Release {
             self.app.filter_key(*key);
             return false;
         }

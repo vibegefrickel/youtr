@@ -3,7 +3,7 @@
 use std::{collections::HashSet, path::Path};
 
 use chrono::Utc;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::KeyEvent;
 
 use super::*;
 use crate::tui::app::{Pane, tests::feed};
@@ -277,4 +277,15 @@ fn a_pointer_move_needs_no_draw() {
     assert!(changes_screen(&Event::Resize(80, 24)));
     let key = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
     assert!(changes_screen(&Event::Key(key)));
+}
+
+#[test]
+fn ctrl_c_quits_also_during_the_filter_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    press(&mut session, '/');
+    press(&mut session, 'q');
+    assert_eq!(session.app.filter, "q", "q goes into the filter");
+    let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    assert!(session.on_event(&Event::Key(ctrl_c)));
 }

@@ -201,7 +201,7 @@ pointer move, a key release and a focus event get no draw.
 | `q`, `Esc`, `Ctrl-c` | quit. With a filter, `Esc` clears it. | `Esc` returns to the channels, `q` quits |
 
 During a question, every key other than `y` cancels it. During the filter input, the letters
-go into the filter, Enter keeps it and Esc clears it.
+go into the filter, Enter keeps it and Esc clears it. `Ctrl-c` still quits.
 
 ## Milestones
 

@@ -1,7 +1,7 @@
 //! The data that every module shares: channels, videos and the feed of a channel. The types
 //! hold facts only. Fetching, storing and drawing live in their own modules.
 
-use std::fmt;
+use std::{collections::HashSet, fmt};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -137,9 +137,11 @@ impl ChannelFeed {
         self.videos.iter().filter(|video| !video.is_short)
     }
 
-    /// The newest full-length video. The channel list sorts by this date.
-    pub(crate) fn latest(&self) -> Option<&Video> {
-        self.full_length().max_by_key(|video| video.published)
+    /// The newest full-length video outside `hidden`. The channel list sorts by its date.
+    pub(crate) fn latest_shown(&self, hidden: &HashSet<VideoId>) -> Option<&Video> {
+        self.full_length()
+            .filter(|video| !hidden.contains(&video.id))
+            .max_by_key(|video| video.published)
     }
 }
 
@@ -158,7 +160,7 @@ mod tests {
     }
 
     #[test]
-    fn latest_skips_shorts() {
+    fn latest_shown_skips_shorts_and_hidden_videos() {
         let mut feed = ChannelFeed::new(Channel {
             id: ChannelId::new("UC1"),
             name: "one".into(),
@@ -169,7 +171,16 @@ mod tests {
             video("old", 5, false),
             video("new", 2, false),
         ];
-        assert_eq!(feed.latest().map(|video| video.id.as_str()), Some("new"));
+        let none = HashSet::new();
+        assert_eq!(
+            feed.latest_shown(&none).map(|video| video.id.as_str()),
+            Some("new")
+        );
+        let hidden = HashSet::from([VideoId::new("new")]);
+        assert_eq!(
+            feed.latest_shown(&hidden).map(|video| video.id.as_str()),
+            Some("old")
+        );
         assert_eq!(feed.full_length().count(), 2);
     }
 

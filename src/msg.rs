@@ -16,7 +16,7 @@ pub(crate) enum Msg {
     },
     /// Every feed of the current refresh round is finished.
     RefreshDone,
-    /// A picture is decoded and ready to draw. `key` is the video id or the channel id.
+    /// A picture is decoded and ready to draw. `key` is the cache key of the picture.
     ThumbReady {
         key: String,
     },
@@ -31,7 +31,7 @@ pub(crate) enum Msg {
         percent: f32,
         eta: Option<String>,
     },
-    /// yt-dlp wrote the file. The player starts it.
+    /// yt-dlp wrote the file. The video of Enter plays it.
     DownloadDone {
         video: VideoId,
         path: PathBuf,
@@ -50,7 +50,7 @@ pub(crate) enum Msg {
         channel: ChannelId,
         url: String,
     },
-    /// mpv ended, for the watched marker and the status line.
+    /// mpv ended. The status line names the end.
     PlayerExited {
         video: VideoId,
         success: bool,

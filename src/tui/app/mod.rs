@@ -13,7 +13,7 @@ use std::collections::{HashSet, VecDeque};
 
 use crate::{
     model::{ChannelFeed, ChannelId, Video, VideoId},
-    store::{self, Store},
+    store::Store,
     tui::{keys::Action, mouse::MouseState},
 };
 
@@ -187,7 +187,7 @@ impl App {
 
     /// The newest video of the channel that the grid shows.
     pub(crate) fn latest<'a>(&self, feed: &'a ChannelFeed) -> Option<&'a Video> {
-        store::newest_shown(feed, &self.not_out_yet)
+        feed.latest_shown(&self.not_out_yet)
     }
 
     /// The count of the channel pane entry.
