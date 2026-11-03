@@ -21,9 +21,9 @@ impl App {
         }
     }
 
-    /// Queues the unwatched videos of the last `days` days without a file, newest first. A
-    /// failed video stays out until the next start, so it does not fail in every round. The
-    /// video of `Enter` stays in front, also when it is old or watched.
+    /// The unwatched videos of the last `days` days without a file, newest first. A failed
+    /// video stays out until the next start, so it does not fail in every round. The video of
+    /// `Enter` stays in front, also when it is old or watched.
     pub(crate) fn rebuild_queue(&mut self, days: u32, now: DateTime<Utc>) {
         self.queue.clear();
         if days > 0 {
@@ -48,7 +48,6 @@ impl App {
         }
     }
 
-    /// A video waits for yt-dlp when it has no file and does not download now.
     fn waits(&self, video: &VideoId) -> bool {
         !self.downloaded.contains(video) && self.download.as_ref() != Some(video)
     }
@@ -64,7 +63,6 @@ impl App {
         }
     }
 
-    /// Takes the front of the queue when yt-dlp is free.
     pub(crate) fn next_download(&mut self) -> Option<VideoId> {
         if self.download.is_some() {
             return None;

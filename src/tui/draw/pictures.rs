@@ -53,7 +53,6 @@ pub(super) fn place_centered(
     url: &str,
     area: Rect,
 ) -> bool {
-    // A picture needs at least one cell, and `centered_cells` subtracts from the area size.
     if area.is_empty() {
         return false;
     }
@@ -85,8 +84,8 @@ pub(super) fn centered_cells((width, height): (u32, u32), font: FontSize, area: 
     let columns = cells(width, cell_width, area.width.max(1));
     let rows = cells(height, cell_height, area.height.max(1));
     Rect {
-        x: area.x + (area.width - columns) / 2,
-        y: area.y + (area.height - rows) / 2,
+        x: area.x + area.width.saturating_sub(columns) / 2,
+        y: area.y + area.height.saturating_sub(rows) / 2,
         width: columns,
         height: rows,
     }

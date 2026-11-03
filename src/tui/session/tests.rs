@@ -6,7 +6,10 @@ use chrono::Utc;
 use crossterm::event::KeyEvent;
 
 use super::*;
-use crate::tui::app::{Pane, tests::feed};
+use crate::{
+    model::ChannelId,
+    tui::app::{Pane, tests::feed},
+};
 
 /// Writes empty files into the download directory of the session.
 fn files(session: &Session, names: &[&str]) -> PathBuf {
@@ -255,7 +258,7 @@ fn a_download_shows_its_progress_and_ends() {
 fn an_empty_channel_list_names_the_import() {
     let dir = tempfile::tempdir().unwrap();
     let mut session = session(dir.path(), false);
-    session.start_round();
+    assert!(!session.start_round());
     assert!(!session.app.refreshing);
     assert_eq!(session.app.status.left(0), NO_CHANNELS);
 }
@@ -287,4 +290,15 @@ fn ctrl_c_quits_also_during_the_filter_input() {
     assert_eq!(session.app.filter, "q", "q goes into the filter");
     let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
     assert!(session.on_event(&Event::Key(ctrl_c)));
+}
+
+#[tokio::test]
+async fn a_running_avatar_pass_starts_no_second_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    let running = tokio::spawn(std::future::pending::<()>());
+    let id = running.id();
+    session.avatars = Some(running);
+    session.fetch_avatars(vec![ChannelId::new("UC1")]);
+    assert_eq!(session.avatars.as_ref().map(JoinHandle::id), Some(id));
 }

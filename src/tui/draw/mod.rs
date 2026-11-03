@@ -5,7 +5,7 @@ mod channels;
 mod grid;
 mod pictures;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::cmp::Ordering;
 

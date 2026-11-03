@@ -84,7 +84,7 @@ pub(super) fn draw_videos(
     app.mouse.layout.cells = draw_cells(frame, app, pictures, &grid, inner);
 }
 
-/// Draws the cells of the visible rows. Returns the video index and the rect of each.
+/// Returns the video index and the rect of each drawn cell, for the mouse.
 fn draw_cells(
     frame: &mut Frame<'_>,
     app: &App,
@@ -175,11 +175,10 @@ fn draw_cell(
         .map(Line::from)
         .collect();
     frame.render_widget(Paragraph::new(lines).style(text), title);
-    let mut parts: Vec<String> = Vec::new();
-    if state.watched {
-        parts.push("●".to_owned());
-    }
-    parts.extend(state.marker.map(str::to_owned));
-    parts.push(format::age(video.published, now));
+    let age = format::age(video.published, now);
+    let parts: Vec<&str> = [state.watched.then_some("●"), state.marker, Some(&age)]
+        .into_iter()
+        .flatten()
+        .collect();
     frame.render_widget(Paragraph::new(parts.join(" ")).style(text), meta);
 }

@@ -69,7 +69,6 @@ impl Run {
     }
 }
 
-/// `true` when the video of the failed download is not out yet.
 pub(crate) fn is_not_out_yet(error: &anyhow::Error) -> bool {
     error.downcast_ref::<NotOutYet>().is_some()
 }

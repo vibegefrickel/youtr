@@ -4,7 +4,7 @@ use chrono::{Duration, Utc};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::*;
-use crate::model::Channel;
+use crate::model::{Channel, Video};
 
 /// A feed of `count` videos with the ids `<channel>-0`, `<channel>-1`, ..., newest first.
 pub(crate) fn feed(channel: &str, name: &str, count: usize, days_ago: i64) -> ChannelFeed {
@@ -359,4 +359,15 @@ fn a_hidden_newest_video_moves_its_channel_down_and_keeps_the_cursor() {
     assert_eq!(app.selected_channel().map(ChannelId::as_str), Some("a"));
     let a = app.feed(&ChannelId::new("a")).unwrap();
     assert_eq!(app.latest(a).map(|video| video.id.as_str()), Some("a-1"));
+}
+
+#[test]
+fn the_help_and_the_zoom_keys_cancel_a_question_too() {
+    let mut app = grid(3);
+    for action in [Action::Help, Action::ZoomOut] {
+        app.apply(Action::MarkAllWatched);
+        assert_eq!(app.apply(action), None);
+        assert!(app.pending_marks.is_none() && !app.help);
+        assert_eq!(app.columns, 2);
+    }
 }

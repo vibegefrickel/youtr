@@ -3,6 +3,7 @@
 
 mod downloads;
 mod filter;
+mod lists;
 mod marks;
 mod navigation;
 mod status;
@@ -12,7 +13,7 @@ pub(crate) mod tests;
 use std::collections::{HashSet, VecDeque};
 
 use crate::{
-    model::{ChannelFeed, ChannelId, Video, VideoId},
+    model::{ChannelFeed, ChannelId, VideoId},
     store::Store,
     tui::{keys::Action, mouse::MouseState},
 };
@@ -50,9 +51,7 @@ pub(crate) enum Command {
     Stream(VideoId),
     /// The new grid columns, to keep for the next start.
     GridColumns(usize),
-    /// Opens the URL in the browser.
     Browse(String),
-    /// Copies the URL to the clipboard.
     Copy(String),
 }
 
@@ -83,9 +82,8 @@ pub(crate) struct App {
     pub(crate) pending_marks: Option<Vec<VideoId>>,
     /// The `/` filter. The channel list shows only the names that contain it.
     pub(crate) filter: String,
-    /// `true` while the user types the filter.
+    /// The user types the filter, so the letters go into it.
     pub(crate) filtering: bool,
-    /// `true` while the help screen is open.
     pub(crate) help: bool,
     /// The videos that wait for yt-dlp, the next one first.
     pub(crate) queue: VecDeque<VideoId>,
@@ -133,71 +131,6 @@ impl App {
         app
     }
 
-    /// `None` for `All` and `Unwatched`.
-    pub(crate) fn selected_channel(&self) -> Option<&ChannelId> {
-        self.channel_cursor
-            .checked_sub(PINNED)
-            .and_then(|index| self.order.get(index))
-    }
-
-    pub(crate) fn feed(&self, channel: &ChannelId) -> Option<&ChannelFeed> {
-        self.store
-            .feeds
-            .iter()
-            .find(|feed| feed.channel.id == *channel)
-    }
-
-    /// The grid of the selected entry, newest first. The feed order is not trusted.
-    pub(crate) fn videos(&self) -> Vec<&Video> {
-        let mut videos: Vec<&Video> = match self.selected_channel() {
-            None => self
-                .store
-                .feeds
-                .iter()
-                .flat_map(ChannelFeed::full_length)
-                .filter(|video| {
-                    self.channel_cursor != UNWATCHED || !self.store.watched.contains(&video.id)
-                })
-                .collect(),
-            Some(channel) => self
-                .feed(channel)
-                .map(|feed| feed.full_length().collect())
-                .unwrap_or_default(),
-        };
-        videos.retain(|video| !self.not_out_yet.contains(&video.id));
-        videos.sort_by_key(|video| std::cmp::Reverse(video.published));
-        if self.selected_channel().is_none() {
-            videos.truncate(ALL_LIMIT);
-        }
-        videos
-    }
-
-    pub(crate) fn selected_video(&self) -> Option<&Video> {
-        self.videos().get(self.video_cursor).copied()
-    }
-
-    pub(crate) fn title_of(&self, id: &VideoId) -> Option<&str> {
-        self.store
-            .feeds
-            .iter()
-            .flat_map(|feed| &feed.videos)
-            .find(|video| video.id == *id)
-            .map(|video| video.title.as_str())
-    }
-
-    /// The newest video of the channel that the grid shows.
-    pub(crate) fn latest<'a>(&self, feed: &'a ChannelFeed) -> Option<&'a Video> {
-        feed.latest_shown(&self.not_out_yet)
-    }
-
-    /// The count of the channel pane entry.
-    pub(crate) fn unwatched(&self, feed: &ChannelFeed) -> usize {
-        feed.full_length()
-            .filter(|video| !self.store.watched.contains(&video.id))
-            .filter(|video| !self.not_out_yet.contains(&video.id))
-            .count()
-    }
-
     /// The URL for `o` and `y`: the video in the grid, the channel in the channel pane. The
     /// pinned entries have none.
     fn cursor_url(&self) -> Option<String> {
@@ -211,7 +144,6 @@ impl App {
         self.keep_selection(|app| app.store.merge(feed));
     }
 
-    /// Hides a video that is not out yet until the next start.
     pub(crate) fn hide_not_out_yet(&mut self, video: VideoId) {
         self.keep_selection(|app| {
             app.not_out_yet.insert(video);
@@ -246,13 +178,6 @@ impl App {
             self.help = false;
             return None;
         }
-        if action == Action::Help {
-            self.help = true;
-            return None;
-        }
-        if matches!(action, Action::ZoomIn | Action::ZoomOut | Action::ZoomReset) {
-            return self.zoom(action);
-        }
         // A question takes the next key: `y` confirms it, every other key cancels it.
         if let Some(videos) = self.pending_marks.take() {
             self.status.question = None;
@@ -263,26 +188,27 @@ impl App {
             return None;
         }
         match action {
+            Action::Help => {
+                self.help = true;
+                None
+            }
+            Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => self.zoom(action),
             Action::MarkAllWatched => {
                 self.ask_mark_all();
-                return None;
+                None
             }
-            Action::OpenInBrowser => return self.cursor_url().map(Command::Browse),
             Action::Filter => {
                 self.start_filter();
-                return None;
+                None
             }
-            Action::Yes => return self.cursor_url().map(Command::Copy),
-            _ => {}
-        }
-        match action {
-            Action::Quit => return Some(Command::Quit),
-            Action::Refresh => return Some(Command::Refresh),
-            _ => {}
-        }
-        match self.pane {
-            Pane::Channels => self.apply_channels(action),
-            Pane::Videos => self.apply_videos(action),
+            Action::OpenInBrowser => self.cursor_url().map(Command::Browse),
+            Action::Yes => self.cursor_url().map(Command::Copy),
+            Action::Quit => Some(Command::Quit),
+            Action::Refresh => Some(Command::Refresh),
+            _ => match self.pane {
+                Pane::Channels => self.apply_channels(action),
+                Pane::Videos => self.apply_videos(action),
+            },
         }
     }
 }

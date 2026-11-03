@@ -1,6 +1,9 @@
 //! One yt-dlp download with its progress lines.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::VecDeque,
+    path::{Path, PathBuf},
+};
 
 use anyhow::Context;
 use tokio::{
@@ -10,14 +13,13 @@ use tokio::{
 
 use crate::{config::Config, model::VideoId, msg::Msg, player::outcome::Run};
 
-/// The line prefix of the progress template.
+/// The line prefixes of the progress template and of the live status `--print`.
 const PROGRESS_PREFIX: &str = "youtr-progress ";
-/// The line prefix of the live status that yt-dlp prints before its match filter runs.
 const STATUS_PREFIX: &str = "youtr-status ";
-/// The stderr lines that an error keeps.
+/// The last stderr lines go into the error.
 const STDERR_LINES: usize = 20;
 
-/// Runs yt-dlp and sends `Msg::DownloadProgress` while it runs. Returns the written file.
+/// Sends `Msg::DownloadProgress` while yt-dlp runs. Returns the written file.
 pub(crate) async fn download(
     config: &Config,
     download_dir: &Path,
@@ -39,15 +41,15 @@ pub(crate) async fn download(
     let stdout = child.stdout.take().context("yt-dlp stdout is not piped")?;
     let stderr = child.stderr.take().context("yt-dlp stderr is not piped")?;
     let stderr_task = tokio::spawn(async move {
-        let mut lines = Vec::new();
+        let mut lines = VecDeque::with_capacity(STDERR_LINES + 1);
         let mut reader = BufReader::new(stderr).lines();
         while let Ok(Some(line)) = reader.next_line().await {
-            lines.push(line);
+            lines.push_back(line);
             if lines.len() > STDERR_LINES {
-                lines.remove(0);
+                lines.pop_front();
             }
         }
-        lines
+        Vec::from(lines)
     });
     let mut run = Run::default();
     let mut reader = BufReader::new(stdout).lines();
@@ -76,32 +78,31 @@ pub(crate) async fn download(
     run.outcome(&config.yt_dlp)
 }
 
-/// The command line of one download. The arguments of the config come first.
+/// The arguments of the config come first.
 fn yt_dlp_arguments(config: &Config, dir: &Path, video: &VideoId) -> Vec<String> {
-    let mut args = Vec::new();
-    args.extend_from_slice(&config.yt_dlp_args);
-    args.push("--no-playlist".into());
-    // A running live stream records for hours, and an upcoming premiere fails.
-    args.push("--match-filter".into());
-    args.push("!is_live & live_status!=is_upcoming".into());
-    args.push("--newline".into());
-    // `--print` turns the progress off. `--progress` turns it on again.
-    args.push("--progress".into());
-    args.push("--no-colors".into());
-    args.push("-P".into());
-    args.push(dir.as_os_str().to_string_lossy().into_owned());
-    args.push("-o".into());
-    args.push("%(title)s [%(id)s].%(ext)s".into());
-    args.push("--progress-template".into());
-    args.push(format!(
-        "download:{PROGRESS_PREFIX}%(progress._percent_str)s"
-    ));
-    // The live status prints before the match filter runs, so a skip is visible.
-    args.push("--print".into());
-    args.push(format!("pre_process:{STATUS_PREFIX}%(live_status)s"));
-    args.push("--print".into());
-    args.push("after_move:filepath".into());
-    args.push(video.url());
+    let mut args = config.yt_dlp_args.clone();
+    args.extend([
+        "--no-playlist".to_owned(),
+        // A running live stream records for hours, and an upcoming premiere fails.
+        "--match-filter".to_owned(),
+        "!is_live & live_status!=is_upcoming".to_owned(),
+        "--newline".to_owned(),
+        // `--print` turns the progress off. `--progress` turns it on again.
+        "--progress".to_owned(),
+        "--no-colors".to_owned(),
+        "-P".to_owned(),
+        dir.to_string_lossy().into_owned(),
+        "-o".to_owned(),
+        "%(title)s [%(id)s].%(ext)s".to_owned(),
+        "--progress-template".to_owned(),
+        format!("download:{PROGRESS_PREFIX}%(progress._percent_str)s"),
+        // The live status prints before the match filter runs, so a skip is visible.
+        "--print".to_owned(),
+        format!("pre_process:{STATUS_PREFIX}%(live_status)s"),
+        "--print".to_owned(),
+        "after_move:filepath".to_owned(),
+        video.url(),
+    ]);
     args
 }
 
@@ -165,52 +166,35 @@ mod tests {
 
     #[tokio::test]
     async fn download_runs_fake_yt_dlp() {
+        use std::os::unix::fs::PermissionsExt;
         let dir = tempdir().unwrap();
-        let script_path = dir.path().join("yt-dlp");
-        let output_path = dir.path().join("Video [abc123].mp4");
-        let script = format!(
-            "#!/bin/sh\n\
-             echo 'youtr-progress  42.3% 00:51'\n\
-             echo 'youtr-progress 100% NA'\n\
-             echo '{}'\n",
-            output_path.display()
-        );
-        fs::write(&script_path, script).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut permissions = fs::metadata(&script_path).unwrap().permissions();
-            permissions.set_mode(0o755);
-            fs::set_permissions(&script_path, permissions).unwrap();
-        }
-        fs::write(&output_path, b"").unwrap();
-
+        let script = dir.path().join("yt-dlp");
+        let output = dir.path().join("Video [abc123].mp4");
+        fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\necho 'youtr-progress  42.3% 00:51'\necho 'youtr-progress 100% NA'\necho '{}'\n",
+                output.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(&output, b"").unwrap();
         let config = Config {
-            yt_dlp: script_path.to_string_lossy().into_owned(),
+            yt_dlp: script.display().to_string(),
             ..Default::default()
         };
         let (tx, mut rx) = mpsc::unbounded_channel();
         let video = VideoId::new("abc123");
-
-        let result = download(&config, dir.path(), &video, tx).await.unwrap();
-        assert_eq!(result, output_path);
-
-        let first = rx.recv().await.unwrap();
-        assert!(matches!(
-            &first,
-            Msg::DownloadProgress {
-                video: id,
-                percent: 42.3,
-            } if id.as_str() == "abc123"
-        ));
-
-        let second = rx.recv().await.unwrap();
-        assert!(matches!(
-            &second,
-            Msg::DownloadProgress {
-                video: id,
-                percent: 100.0,
-            } if id.as_str() == "abc123"
-        ));
+        assert_eq!(
+            download(&config, dir.path(), &video, tx).await.unwrap(),
+            output
+        );
+        for expected in [42.3, 100.0] {
+            let Some(Msg::DownloadProgress { video: id, percent }) = rx.recv().await else {
+                panic!("no progress message");
+            };
+            assert_eq!((id, percent), (video.clone(), expected));
+        }
     }
 }

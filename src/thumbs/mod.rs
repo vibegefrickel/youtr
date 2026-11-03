@@ -14,7 +14,7 @@ use std::{
     time::Duration,
 };
 
-use image::DynamicImage;
+use image::RgbImage;
 use lru::LruCache;
 use ratatui::layout::Rect;
 use ratatui_image::{
@@ -33,13 +33,13 @@ const DEFAULT_CAPACITY: NonZeroUsize = NonZeroUsize::new(256).unwrap();
 /// A slow server must not block a thumbnail task for ever.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// The finished decodes by key. The tasks fill it, and `get` drains it.
-type Results = Arc<Mutex<HashMap<String, Result<DynamicImage, String>>>>;
+/// The finished loads by key, `None` for a failure. The tasks fill it, and `get` drains it.
+type Results = Arc<Mutex<HashMap<String, Option<RgbImage>>>>;
 
 /// A decoded picture and the Kitty id that the terminal stores it under.
 struct Ready {
     id: u32,
-    image: image::RgbImage,
+    image: RgbImage,
 }
 
 /// The pictures that the TUI can draw now, plus the downloads and decodes in flight.
@@ -70,24 +70,22 @@ pub(crate) struct ThumbCache {
 }
 
 impl ThumbCache {
-    /// `picker` comes from the terminal query of the TUI. `dir` is `Paths::thumbs_dir()`.
+    /// `dir` is `Paths::thumbs_dir()`.
     pub(crate) fn new(picker: Picker, dir: PathBuf, tx: mpsc::UnboundedSender<Msg>) -> Self {
         Self::with_capacity(picker, dir, tx, DEFAULT_CAPACITY)
     }
 
-    /// The tests use a small LRU to see the eviction.
+    /// A test uses a small LRU to see the eviction.
     fn with_capacity(
         picker: Picker,
         dir: PathBuf,
         tx: mpsc::UnboundedSender<Msg>,
         capacity: NonZeroUsize,
     ) -> Self {
-        let user_agent = concat!("youtr/", env!("CARGO_PKG_VERSION"));
-        let client = reqwest::Client::builder()
-            .user_agent(user_agent)
-            .timeout(REQUEST_TIMEOUT)
-            .build()
-            .inspect_err(|error| tracing::error!(%error, "build the HTTP client"))
+        let client = crate::feed::http_client(REQUEST_TIMEOUT)
+            .inspect_err(|error| {
+                tracing::error!(error = format!("{error:#}"), "no thumbnail downloads");
+            })
             .ok();
         Self {
             picker,
@@ -127,7 +125,6 @@ impl ThumbCache {
         None
     }
 
-    /// Puts the picture on these cells in the frame that the TUI draws now.
     pub(crate) fn place_picture(&mut self, key: &str, cells: Rect) {
         if let Some(ready) = self.ready.peek(key) {
             self.frame.insert(ready.id, cells);
@@ -172,7 +169,7 @@ impl ThumbCache {
         kitty::delete_all(out, &self.screen.sent())
     }
 
-    /// Moves the finished decodes into the LRU or the failed set, on the render thread.
+    /// Runs on the render thread, so the tasks never touch the LRU.
     fn drain_results(&mut self) {
         let finished = {
             let Ok(mut results) = self.results.lock() else {
@@ -186,21 +183,14 @@ impl ThumbCache {
         )]
         for (key, result) in finished {
             self.in_flight.remove(&key);
-            match result {
-                Ok(image) => {
-                    let id = self.next_kitty_id;
-                    self.next_kitty_id = self.next_kitty_id.wrapping_add(1).max(1);
-                    let ready = Ready {
-                        id,
-                        image: image.to_rgb8(),
-                    };
-                    if let Some((_, old)) = self.ready.push(key, ready) {
-                        self.evicted.push(old.id);
-                    }
-                }
-                Err(_) => {
-                    self.failed.insert(key);
-                }
+            let Some(image) = result else {
+                self.failed.insert(key);
+                continue;
+            };
+            let id = self.next_kitty_id;
+            self.next_kitty_id = self.next_kitty_id.wrapping_add(1).max(1);
+            if let Some((_, old)) = self.ready.push(key, Ready { id, image }) {
+                self.evicted.push(old.id);
             }
         }
     }

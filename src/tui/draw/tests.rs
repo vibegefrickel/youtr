@@ -10,9 +10,18 @@ use super::{
 use crate::{model::VideoId, store::Store, tui::app::tests::feed};
 
 /// Starts no download: one key has a picture, every other key has none.
-struct FakePictures {
+pub(crate) struct FakePictures {
     key: String,
     placed: Vec<(String, Rect)>,
+}
+
+impl FakePictures {
+    pub(crate) fn with(key: &str) -> Self {
+        Self {
+            key: key.to_owned(),
+            placed: Vec::new(),
+        }
+    }
 }
 
 impl Pictures for FakePictures {
@@ -53,6 +62,8 @@ fn a_picture_fills_its_area_in_whole_cells_and_sits_in_the_middle() {
     assert_eq!(thumbnail, Rect::new(5, 3, 30, 8));
     let avatar = centered_cells((88, 88), font, Rect::new(0, 0, 6, 2));
     assert_eq!(avatar, Rect::new(1, 0, 4, 2));
+    let empty = centered_cells((320, 180), font, Rect::new(5, 2, 0, 0));
+    assert_eq!(empty, Rect::new(5, 2, 1, 1));
 }
 
 #[test]
@@ -61,10 +72,7 @@ fn the_help_screen_covers_the_panes_and_hides_the_pictures() {
     store.merge(feed("UC1", "Alpha", 2, 1));
     let mut app = App::new(store, 2);
     app.help = true;
-    let mut pictures = FakePictures {
-        key: "UC1-0".to_owned(),
-        placed: Vec::new(),
-    };
+    let mut pictures = FakePictures::with("UC1-0");
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
     terminal
         .draw(|frame| draw(frame, &mut app, &mut pictures))
@@ -84,10 +92,7 @@ fn a_long_age_never_cuts_the_count() {
     // The store keeps 100 videos per channel, so the count is 100.
     store.merge(feed("UC1", "Alpha", 120, 330));
     let mut app = App::new(store, 2);
-    let mut pictures = FakePictures {
-        key: String::new(),
-        placed: Vec::new(),
-    };
+    let mut pictures = FakePictures::with("");
     let mut terminal = Terminal::new(TestBackend::new(60, 20)).unwrap();
     terminal
         .draw(|frame| draw(frame, &mut app, &mut pictures))
@@ -107,10 +112,7 @@ fn the_screen_shows_channels_titles_and_status() {
     let mut app = App::new(store, 3);
     app.downloaded.insert(VideoId::new("UC2-0"));
     app.status.text = "refreshed 12:00".to_owned();
-    let mut pictures = FakePictures {
-        key: "UC1-0".to_owned(),
-        placed: Vec::new(),
-    };
+    let mut pictures = FakePictures::with("UC1-0");
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
     terminal
         .draw(|frame| draw(frame, &mut app, &mut pictures))
@@ -156,10 +158,7 @@ fn the_screen_shows_channels_titles_and_status() {
 
 #[test]
 fn an_empty_area_gets_no_picture() {
-    let mut pictures = FakePictures {
-        key: "a".to_owned(),
-        placed: Vec::new(),
-    };
+    let mut pictures = FakePictures::with("a");
     assert!(!place_centered(
         &mut pictures,
         "a",
@@ -186,10 +185,7 @@ fn a_tiny_terminal_draws_without_a_panic() {
     let mut store = Store::default();
     store.merge(feed("UC1", "Alpha", 4, 1));
     let mut app = App::new(store, 6);
-    let mut pictures = FakePictures {
-        key: "UC1-0".to_owned(),
-        placed: Vec::new(),
-    };
+    let mut pictures = FakePictures::with("UC1-0");
     for (width, height) in [(1, 1), (10, 3), (26, 8), (30, 12), (40, 6)] {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal
@@ -204,10 +200,7 @@ fn the_pinned_entries_skip_a_video_that_is_not_out_yet() {
     let mut store = Store::default();
     store.merge(feed("UC1", "Alpha", 2, 1));
     let mut app = App::new(store, 2);
-    let mut pictures = FakePictures {
-        key: "UC1-0:small".to_owned(),
-        placed: Vec::new(),
-    };
+    let mut pictures = FakePictures::with("UC1-0:small");
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
     terminal
         .draw(|frame| draw(frame, &mut app, &mut pictures))
@@ -231,10 +224,7 @@ fn the_pinned_entries_skip_a_video_that_is_not_out_yet() {
 fn a_question_keeps_its_color_next_to_an_error() {
     let mut app = App::new(Store::default(), 2);
     app.status.error = Some("download failed".to_owned());
-    let mut pictures = FakePictures {
-        key: String::new(),
-        placed: Vec::new(),
-    };
+    let mut pictures = FakePictures::with("");
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     let mut status_color = |terminal: &mut Terminal<TestBackend>, app: &mut App| {
         terminal

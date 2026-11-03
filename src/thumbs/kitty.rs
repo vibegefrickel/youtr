@@ -50,20 +50,20 @@ impl Screen {
             delete_placement(&mut bytes, id);
             self.placed.remove(&id);
         }
-        let mut ids: Vec<&u32> = wanted.keys().collect();
-        ids.sort_unstable();
-        for id in ids {
-            let cells = wanted[id];
-            if self.sent.insert(*id) {
-                let Some((width, height, rgb)) = pixels(*id) else {
-                    self.sent.remove(id);
+        let mut wanted: Vec<(u32, Rect)> = wanted.iter().map(|(id, cells)| (*id, *cells)).collect();
+        wanted.sort_unstable_by_key(|(id, _)| *id);
+        for (id, cells) in wanted {
+            if self.sent.insert(id) {
+                // An evicted picture has no pixels left, so it gets no placement.
+                let Some((width, height, rgb)) = pixels(id) else {
+                    self.sent.remove(&id);
                     continue;
                 };
-                transmit(&mut bytes, *id, width, height, rgb);
+                transmit(&mut bytes, id, width, height, rgb);
             }
-            if self.placed.get(id) != Some(&cells) {
-                place(&mut bytes, *id, cells);
-                self.placed.insert(*id, cells);
+            if self.placed.get(&id) != Some(&cells) {
+                place(&mut bytes, id, cells);
+                self.placed.insert(id, cells);
             }
         }
         if bytes.is_empty() {
@@ -130,7 +130,6 @@ fn delete_picture(bytes: &mut Vec<u8>, id: u32) {
     bytes.extend_from_slice(format!("\x1b_Ga=d,d=I,i={id},q=2\x1b\\").as_bytes());
 }
 
-/// Deletes the pictures with their data.
 pub(crate) fn delete_all(out: &mut impl Write, ids: &[u32]) -> io::Result<()> {
     if ids.is_empty() {
         return Ok(());

@@ -36,15 +36,13 @@ pub(crate) fn wrap_title(title: &str, width: usize, lines: usize) -> Vec<String>
         .split_whitespace()
         .flat_map(|word| split_long(word, width))
     {
-        let needed = if current.is_empty() {
-            piece.width()
-        } else {
-            current.width() + 1 + piece.width()
-        };
-        if needed > width {
-            wrapped.push(std::mem::take(&mut current));
-        } else if !current.is_empty() {
-            current.push(' ');
+        // The first piece of a line always fits, also a character wider than the line.
+        if !current.is_empty() {
+            if current.width() + 1 + piece.width() > width {
+                wrapped.push(std::mem::take(&mut current));
+            } else {
+                current.push(' ');
+            }
         }
         current.push_str(&piece);
     }
@@ -143,5 +141,6 @@ mod tests {
     fn a_wide_word_breaks_between_characters() {
         assert_eq!(wrap_title("abcdefghij", 4, 3), ["abcd", "efgh", "ij"]);
         assert_eq!(wrap_title("日本語のタイトル", 6, 1), ["日本…"]);
+        assert_eq!(wrap_title("日本", 1, 2), ["日", "本"]);
     }
 }

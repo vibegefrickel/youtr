@@ -11,7 +11,8 @@ use crate::{
     paths::Paths,
 };
 
-/// Appends the unknown channels of the CSV to `channels.toml`.
+/// Appends the unknown channels of the CSV. Without a new channel the file stays untouched,
+/// because the save drops the comments of the user.
 #[expect(clippy::print_stdout, reason = "`youtr import` is a CLI command")]
 pub(crate) fn run(paths: &Paths, file: &Path) -> anyhow::Result<()> {
     let text = std::fs::read_to_string(file).with_context(|| format!("read {}", file.display()))?;
@@ -31,7 +32,9 @@ pub(crate) fn run(paths: &Paths, file: &Path) -> anyhow::Result<()> {
             skipped += 1;
         }
     }
-    channels.save(paths)?;
+    if added > 0 {
+        channels.save(paths)?;
+    }
     println!("added {added} channels, {skipped} known");
     Ok(())
 }
@@ -93,7 +96,15 @@ mod tests {
         let paths = paths(dir.path());
         run(&paths, &fixture()).unwrap();
         assert_eq!(Channels::load(&paths).unwrap().channels.len(), 3);
+        let file = paths.channels_file();
+        let text = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(&file, format!("# mine\n{text}")).unwrap();
         run(&paths, &fixture()).unwrap();
+        assert!(
+            std::fs::read_to_string(&file)
+                .unwrap()
+                .starts_with("# mine")
+        );
         assert_eq!(Channels::load(&paths).unwrap().channels.len(), 3);
     }
 

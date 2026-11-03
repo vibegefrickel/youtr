@@ -47,7 +47,7 @@ pub(super) fn draw_channels(
     app.mouse.layout.entries = draw_entries(frame, app, pictures, inner);
 }
 
-/// Draws the pinned and the scrolled entries. Returns the cursor index and the rows of each.
+/// Returns the cursor index and the rows of each drawn entry, for the mouse.
 fn draw_entries(
     frame: &mut Frame<'_>,
     app: &App,
@@ -170,14 +170,14 @@ fn draw_channel_entry(
 /// The avatar of the channel. Until the channel page names it, and for the pinned entries, the
 /// newest thumbnail stands in.
 fn draw_picture(frame: &mut Frame<'_>, pictures: &mut dyn Pictures, entry: &Entry<'_>, area: Rect) {
-    // The `:small` key has its own Kitty id, so the grid places the same thumbnail apart.
-    let picture = match &entry.avatar {
-        Some((key, url)) => Some((key.clone(), (*url).to_owned())),
-        None => entry
-            .latest
-            .map(|video| (format!("{}:small", video.id), video.id.thumbnail_url())),
+    let placed = match &entry.avatar {
+        Some((key, url)) => place_centered(pictures, key, url, area),
+        // The `:small` key has its own Kitty id, so the grid places the same thumbnail apart.
+        None => entry.latest.is_some_and(|video| {
+            let key = format!("{}:small", video.id);
+            place_centered(pictures, &key, &video.id.thumbnail_url(), area)
+        }),
     };
-    let placed = picture.is_some_and(|(key, url)| place_centered(pictures, &key, &url, area));
     if !placed {
         let fill = "░".repeat(usize::from(area.width));
         let lines = vec![Line::from(fill.clone()), Line::from(fill)];

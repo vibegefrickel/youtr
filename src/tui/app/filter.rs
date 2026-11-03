@@ -5,7 +5,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use crate::tui::app::{App, PINNED, Pane};
 
 impl App {
-    /// The channels in display order whose name contains the filter, in any case.
+    /// Sorts the channels again. The filter ignores case.
     pub(super) fn refresh_order(&mut self) {
         let filter = self.filter.to_lowercase();
         let order = self.store.channels_by_latest(&self.not_out_yet);
@@ -20,7 +20,6 @@ impl App {
             .collect();
     }
 
-    /// `/` moves to the channel pane and shows the input in the status line.
     pub(super) fn start_filter(&mut self) {
         self.pane = Pane::Channels;
         self.filtering = true;

@@ -23,7 +23,7 @@ pub(crate) async fn fetch_all(channels: Vec<ChannelId>, tx: mpsc::UnboundedSende
     if channels.is_empty() {
         return;
     }
-    let client = match super::build_client() {
+    let client = match super::fetch::feed_client() {
         Ok(client) => client,
         Err(error) => {
             tracing::warn!(error = format!("{error:#}"), "fetch the avatars");
@@ -125,7 +125,7 @@ mod tests {
     #[ignore = "calls youtube.com; run with `just test-online`"]
     async fn fetches_a_real_avatar() {
         crate::install_tls_provider();
-        let client = super::super::build_client().unwrap();
+        let client = super::super::fetch::feed_client().unwrap();
         let url = fetch(&client, &ChannelId::new("UCJquYOG5EL82sKTfH9aMA9Q"))
             .await
             .unwrap();

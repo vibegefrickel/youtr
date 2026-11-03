@@ -1,6 +1,7 @@
 //! The session: the app state plus the work that it starts. Refresh rounds, downloads and the
 //! player run from here, and the messages of their tasks come back here.
 
+mod commands;
 mod desktop;
 mod downloads;
 mod messages;
@@ -12,26 +13,23 @@ use std::{path::PathBuf, time::Instant};
 use anyhow::Context;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind};
 use ratatui::DefaultTerminal;
-use tokio::sync::mpsc;
+use tokio::{sync::mpsc, task::JoinHandle};
 
 use crate::{
     config::Config,
-    feed,
-    model::{Channel, ChannelId, VideoId},
+    model::{Channel, VideoId},
     msg::Msg,
     paths::Paths,
-    player,
     store::{Store, View},
     thumbs::ThumbCache,
     tui::{
-        app::{App, Command, MAX_COLUMNS},
+        app::{App, MAX_COLUMNS},
         draw,
         keys::KeyMap,
         terminal_events,
     },
 };
 
-/// The status text of an empty `channels.toml`.
 const NO_CHANNELS: &str = "no channels: run youtr import <subscriptions.csv>";
 
 /// The app state plus what the loop needs to start work.
@@ -42,6 +40,8 @@ pub(crate) struct Session {
     tx: mpsc::UnboundedSender<Msg>,
     app: App,
     keys: KeyMap,
+    /// The running avatar pass.
+    avatars: Option<JoinHandle<()>>,
 }
 
 impl Session {
@@ -67,6 +67,7 @@ impl Session {
             tx,
             app,
             keys: KeyMap::default(),
+            avatars: None,
         }
     }
 
@@ -139,94 +140,6 @@ impl Session {
         self.app.status.error = None;
         let command = self.app.apply(action);
         self.run(command)
-    }
-
-    /// `true` when the user quits.
-    fn run(&mut self, command: Option<Command>) -> bool {
-        match command {
-            Some(Command::Quit) => {
-                // The round saves at its end. A quit before that keeps the feeds that arrived.
-                if self.app.refreshing {
-                    self.save();
-                }
-                return true;
-            }
-            Some(Command::GridColumns(columns)) => self.remember_columns(columns),
-            Some(Command::Stream(video)) => {
-                match player::stream(&self.config, &video, self.tx.clone()) {
-                    Ok(()) => {
-                        self.app.status.text = format!("streaming \"{}\"", self.title(&video));
-                    }
-                    Err(error) => self.app.status.error = Some(format!("{error:#}")),
-                }
-            }
-            Some(Command::Refresh) => {
-                self.start_round();
-                // A manual refresh also looks for new avatars.
-                let channels = self
-                    .channels
-                    .iter()
-                    .map(|channel| channel.id.clone())
-                    .collect();
-                self.fetch_avatars(channels);
-            }
-            Some(Command::Open(video)) => self.open(video),
-            Some(Command::Marked { video, watched }) => self.marked(&video, watched),
-            Some(Command::MarkedAll(videos)) => self.marked_all(&videos),
-            Some(Command::Browse(url)) => {
-                self.report(desktop::open_in_browser(&url), "opened", &url);
-            }
-            Some(Command::Copy(url)) => {
-                self.report(desktop::copy_to_clipboard(&url), "copied", &url);
-            }
-            None => {}
-        }
-        false
-    }
-
-    /// One refresh round at a time.
-    fn start_round(&mut self) {
-        if self.channels.is_empty() || self.app.refreshing {
-            return;
-        }
-        self.app.refreshing = true;
-        "refreshing…".clone_into(&mut self.app.status.text);
-        let config = self.config.clone();
-        let channels = self.channels.clone();
-        let tx = self.tx.clone();
-        tokio::spawn(async move { feed::refresh_all(&config, channels, tx).await });
-    }
-
-    /// Each avatar arrives as `Msg::AvatarFound`.
-    fn fetch_avatars(&self, channels: Vec<ChannelId>) {
-        if channels.is_empty() {
-            return;
-        }
-        let tx = self.tx.clone();
-        tokio::spawn(async move { feed::avatar::fetch_all(channels, tx).await });
-    }
-
-    /// Keeps the grid size of `+` and `-`. The size of the config needs no entry.
-    fn remember_columns(&mut self, columns: usize) {
-        let view = View {
-            grid_columns: (columns != self.app.default_columns)
-                .then(|| u16::try_from(columns).unwrap_or(u16::MAX)),
-        };
-        if let Err(error) = view.save(&self.paths) {
-            tracing::warn!(error = format!("{error:#}"), "save the grid size");
-            self.app.status.error = Some(format!("save the grid size: {error:#}"));
-        }
-    }
-
-    /// Shows the URL, or the error of the helper program.
-    fn report(&mut self, result: anyhow::Result<()>, done: &str, url: &str) {
-        match result {
-            Ok(()) => self.app.status.text = format!("{done} {url}"),
-            Err(error) => {
-                tracing::warn!(error = format!("{error:#}"), url, "hand the URL to macOS");
-                self.app.status.error = Some(format!("{error:#}"));
-            }
-        }
     }
 
     /// A failed save keeps the TUI running, because the next save writes everything again.

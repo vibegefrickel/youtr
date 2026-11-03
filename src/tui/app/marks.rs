@@ -6,7 +6,7 @@ use crate::{
 };
 
 impl App {
-    /// A watched video leaves the queue, and a running download of it starts no mpv.
+    /// A watched video leaves the queue. When it downloads now, mpv does not start at the end.
     pub(super) fn toggle_watched(&mut self) -> Option<Command> {
         let video = self.selected_video()?.id.clone();
         let watched = !self.store.watched.remove(&video);
@@ -62,7 +62,7 @@ impl App {
         self.pending_marks = Some(videos);
     }
 
-    /// The marked videos leave the queue, and a running download of them starts no mpv.
+    /// `w` for every video of the question.
     pub(super) fn mark_all(&mut self, videos: Vec<VideoId>) -> Command {
         for video in &videos {
             self.store.watched.insert(video.clone());

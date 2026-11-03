@@ -3,23 +3,22 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
-use image::DynamicImage;
+use image::RgbImage;
 use tokio::sync::mpsc;
 
 use crate::{msg::Msg, thumbs::Results};
 
-/// A wider picture gets a downscale, so an avatar does not cost a megabyte.
+/// A wider picture shrinks into this 16:9 box, so a large avatar does not cost a megabyte.
 const MAX_WIDTH: u32 = 640;
-/// The target box of the downscale. A YouTube thumbnail is 16:9.
 const MAX_HEIGHT: u32 = 360;
-/// The key suffix of the grey, dimmed variant for a watched video.
+/// The grey, dimmed variant for a watched video.
 const WATCHED_SUFFIX: &str = ":watched";
-/// The key suffix of the channel pane copy. It shares the file of the plain key and has its
-/// own Kitty id, so the grid and the channel pane place it apart.
+/// The channel pane copy. It shares the file of the plain key and has its own Kitty id, so the
+/// grid and the channel pane place it apart.
 const SMALL_SUFFIX: &str = ":small";
 const WATCHED_BRIGHTNESS: i32 = -60;
 
-/// Everything one load needs, so the task shares no state with the TUI.
+/// The task shares no state with the TUI except `results`.
 pub(super) struct Task {
     pub(super) key: String,
     pub(super) url: String,
@@ -30,23 +29,24 @@ pub(super) struct Task {
 }
 
 impl Task {
-    /// Loads the picture, stores the result and tells the TUI loop.
+    /// Stores the result first, so the draw after the message finds it.
     pub(super) async fn run(self) {
-        let outcome = self.load().await.map_err(|error| format!("{error:#}"));
-        let message = match &outcome {
-            Ok(_) => Msg::ThumbReady {
-                key: self.key.clone(),
-            },
-            Err(error) => {
-                tracing::debug!(key = %self.key, %error, "load a thumbnail");
-                Msg::ThumbFailed {
+        let (image, message) = match self.load().await {
+            Ok(image) => (
+                Some(image),
+                Msg::ThumbReady {
                     key: self.key.clone(),
-                    error: error.clone(),
-                }
+                },
+            ),
+            Err(error) => {
+                let error = format!("{error:#}");
+                tracing::debug!(key = %self.key, %error, "load a thumbnail");
+                let key = self.key.clone();
+                (None, Msg::ThumbFailed { key, error })
             }
         };
         if let Ok(mut results) = self.results.lock() {
-            results.insert(self.key.clone(), outcome);
+            results.insert(self.key.clone(), image);
         }
         if self.tx.send(message).is_err() {
             tracing::debug!(key = %self.key, "the TUI quit before the thumbnail finished");
@@ -55,7 +55,7 @@ impl Task {
 
     /// The cache file wins over the network. A file that does not decode goes away, so the
     /// next start downloads it again.
-    async fn load(&self) -> Result<DynamicImage> {
+    async fn load(&self) -> Result<RgbImage> {
         let plain = self.key.strip_suffix(SMALL_SUFFIX).unwrap_or(&self.key);
         let (file_key, watched) = match plain.strip_suffix(WATCHED_SUFFIX) {
             Some(plain) => (plain, true),
@@ -106,8 +106,8 @@ impl Task {
     }
 }
 
-/// Decodes the bytes, shrinks a wide picture and greys the watched variant.
-fn decode(bytes: &[u8], watched: bool) -> Result<DynamicImage> {
+/// Runs on a blocking thread. The Kitty transmit takes 24-bit RGB.
+fn decode(bytes: &[u8], watched: bool) -> Result<RgbImage> {
     let mut image = image::load_from_memory(bytes).context("decode the picture")?;
     if image.width() > MAX_WIDTH {
         image = image.thumbnail(MAX_WIDTH, MAX_HEIGHT);
@@ -115,5 +115,5 @@ fn decode(bytes: &[u8], watched: bool) -> Result<DynamicImage> {
     if watched {
         image = image.grayscale().brighten(WATCHED_BRIGHTNESS);
     }
-    Ok(image)
+    Ok(image.to_rgb8())
 }
