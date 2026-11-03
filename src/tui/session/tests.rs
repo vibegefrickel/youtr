@@ -238,9 +238,8 @@ fn a_download_shows_its_progress_and_ends() {
     session.on_message(Msg::DownloadProgress {
         video: video.clone(),
         percent: 42.3,
-        eta: Some("0:51".to_owned()),
     });
-    let expected = "Downloading \"One video 0\" 42% (0:51 left)";
+    let expected = "Downloading \"One video 0\" 42%";
     assert_eq!(session.app.status.left(0), expected);
     session.on_message(Msg::DownloadDone {
         video: video.clone(),

@@ -29,7 +29,6 @@ pub(crate) enum Msg {
     DownloadProgress {
         video: VideoId,
         percent: f32,
-        eta: Option<String>,
     },
     /// yt-dlp wrote the file. The video of Enter plays it.
     DownloadDone {

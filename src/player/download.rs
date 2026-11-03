@@ -59,11 +59,10 @@ pub(crate) async fn download(
         if let Some(status) = line.strip_prefix(STATUS_PREFIX) {
             run.live_status = Some(status.trim().to_owned());
         } else if line.starts_with(PROGRESS_PREFIX) {
-            if let Some((percent, eta)) = parse_progress(&line) {
+            if let Some(percent) = parse_progress(&line) {
                 drop(tx.send(Msg::DownloadProgress {
                     video: video.clone(),
                     percent,
-                    eta,
                 }));
             }
         } else if !line.trim().is_empty() {
@@ -95,7 +94,7 @@ fn yt_dlp_arguments(config: &Config, dir: &Path, video: &VideoId) -> Vec<String>
     args.push("%(title)s [%(id)s].%(ext)s".into());
     args.push("--progress-template".into());
     args.push(format!(
-        "download:{PROGRESS_PREFIX}%(progress._percent_str)s %(progress._eta_str)s"
+        "download:{PROGRESS_PREFIX}%(progress._percent_str)s"
     ));
     // The live status prints before the match filter runs, so a skip is visible.
     args.push("--print".into());
@@ -106,26 +105,11 @@ fn yt_dlp_arguments(config: &Config, dir: &Path, video: &VideoId) -> Vec<String>
     args
 }
 
-/// The percent and the ETA of a progress line.
-fn parse_progress(line: &str) -> Option<(f32, Option<String>)> {
-    let rest = line.strip_prefix(PROGRESS_PREFIX)?.trim();
-    let mut parts = rest.split_whitespace();
-    let percent = parse_percent(parts.next()?)?;
-    let eta = parts.next().and_then(parse_eta);
-    Some((percent, eta))
-}
-
-fn parse_percent(token: &str) -> Option<f32> {
-    token.trim().strip_suffix('%')?.parse::<f32>().ok()
-}
-
-/// `None` when yt-dlp knows no ETA yet.
-fn parse_eta(token: &str) -> Option<String> {
-    let token = token.trim();
-    if token.eq_ignore_ascii_case("unknown") || token == "NA" {
-        return None;
-    }
-    Some(token.into())
+/// The percent of a progress line. `None` while yt-dlp knows no size (` N/A%`).
+fn parse_progress(line: &str) -> Option<f32> {
+    let rest = line.strip_prefix(PROGRESS_PREFIX)?;
+    let token = rest.split_whitespace().next()?;
+    token.strip_suffix('%')?.parse::<f32>().ok()
 }
 
 #[cfg(test)]
@@ -161,7 +145,7 @@ mod tests {
                 "-o",
                 "%(title)s [%(id)s].%(ext)s",
                 "--progress-template",
-                "download:youtr-progress %(progress._percent_str)s %(progress._eta_str)s",
+                "download:youtr-progress %(progress._percent_str)s",
                 "--print",
                 "pre_process:youtr-status %(live_status)s",
                 "--print",
@@ -173,19 +157,9 @@ mod tests {
 
     #[test]
     fn parse_progress_real_forms() {
-        assert_eq!(
-            parse_progress("youtr-progress  42.3% 00:51"),
-            Some((42.3, Some("00:51".into())))
-        );
-        assert_eq!(
-            parse_progress("youtr-progress 100% NA"),
-            Some((100.0, None))
-        );
-        assert_eq!(
-            parse_progress("youtr-progress 100% Unknown"),
-            Some((100.0, None))
-        );
-        assert_eq!(parse_progress("youtr-progress  N/A% 00:00"), None);
+        assert_eq!(parse_progress("youtr-progress  42.3%"), Some(42.3));
+        assert_eq!(parse_progress("youtr-progress 100%"), Some(100.0));
+        assert_eq!(parse_progress("youtr-progress  N/A%"), None);
         assert_eq!(parse_progress("other line"), None);
     }
 
@@ -227,8 +201,7 @@ mod tests {
             Msg::DownloadProgress {
                 video: id,
                 percent: 42.3,
-                eta: Some(eta),
-            } if id.as_str() == "abc123" && eta.as_str() == "00:51"
+            } if id.as_str() == "abc123"
         ));
 
         let second = rx.recv().await.unwrap();
@@ -237,7 +210,6 @@ mod tests {
             Msg::DownloadProgress {
                 video: id,
                 percent: 100.0,
-                eta: None,
             } if id.as_str() == "abc123"
         ));
     }

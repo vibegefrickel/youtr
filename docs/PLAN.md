@@ -147,7 +147,7 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, messages, down
  [pic] Veritasium    │ └──────────────────┘ └──────────────────┘
        2 days ago  3 │ ┌──────────────────┐ ┌──────────────────┐
 ─────────────────────┴──────────────────────────────────────────
-Downloading "Title" 42% (0:51 left) · 5 queued
+Downloading "Title" 42% · 5 queued
 ```
 
 - The screen has no pane frames and no pane titles, as in schnattr. One vertical line divides

@@ -23,14 +23,10 @@ impl Session {
             }
             Msg::ThumbReady { key } => tracing::trace!(%key, "a thumbnail is ready"),
             Msg::ThumbFailed { key, error } => tracing::warn!(%key, %error, "a thumbnail failed"),
-            Msg::DownloadProgress {
-                video,
-                percent,
-                eta,
-            } => {
+            Msg::DownloadProgress { video, percent } => {
                 if self.app.download.as_ref() == Some(&video) {
                     let title = self.title(&video);
-                    self.app.status.progress = Some(progress(&title, percent, eta.as_deref()));
+                    self.app.status.progress = Some(progress(&title, percent));
                 }
             }
             Msg::DownloadDone { video, path } => self.download_done(&video, &path),
@@ -60,11 +56,8 @@ impl Session {
     }
 }
 
-/// `Downloading "<title>" 42% (0:51 left)`.
-fn progress(title: &str, percent: f32, eta: Option<&str>) -> String {
-    let mut text = format!("Downloading \"{title}\" {percent:.0}%");
-    if let Some(eta) = eta {
-        text = format!("{text} ({eta} left)");
-    }
-    text
+/// `Downloading "<title>" 42%`. yt-dlp estimates the time left from the last second, so that
+/// number jumps too much to show.
+fn progress(title: &str, percent: f32) -> String {
+    format!("Downloading \"{title}\" {percent:.0}%")
 }
