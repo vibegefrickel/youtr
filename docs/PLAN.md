@@ -71,6 +71,7 @@ Measured on 2026-10-30 and 2026-11-03 against live feeds:
   top.
 - **Avatars** come from the `og:image` of the channel page, at 88 px. The start fetches the
   missing ones, 4 pages at a time. A manual `r` fetches all of them again in the background.
+  It does so only when it starts a new round, and only one avatar pass runs at a time.
   The store keeps the URL. The cache key of the picture holds a hash of the URL, so a new
   avatar gets a new file. A channel without an avatar shows its newest thumbnail.
 - **Pictures** go out as Kitty direct placements, as in viewr (`src/thumbs/kitty.rs`).
@@ -112,7 +113,8 @@ Measured on 2026-10-30 and 2026-11-03 against live feeds:
   it, and yt-dlp reads it as a normal video. The channel page has no nocookie form, so `o` on
   a channel opens `youtube.com`.
 - **Viewer only**: the TUI adds, removes and edits no channel. `youtr import` writes
-  `channels.toml` from a Takeout CSV. The user edits `channels.toml` by hand for the rest.
+  `channels.toml` from a Takeout CSV. It writes the file only when it adds a channel, so the
+  comments of the user stay. The user edits `channels.toml` by hand for the rest.
 - **Files** follow XDG also on macOS: `~/.config/youtr/`, `~/.cache/youtr/` and
   `~/.local/state/youtr/`. `YOUTR_HOME` moves all three for tests and for a second profile.
 - **Logs** go to `~/.local/state/youtr/youtr.log`, because the TUI owns the terminal.
@@ -127,13 +129,15 @@ src/paths.rs       the XDG directories and the file names
 src/config.rs      config.toml (Config) and channels.toml (Channels)
 src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed, the URLs and the avatar key
 src/msg.rs         Msg: what the background tasks send to the TUI loop
-src/feed/          the feeds (mod.rs), the avatars (avatar.rs), the Takeout import (import.rs)
-src/store.rs       the feeds file, the watched list, the view file, merge, the channel order
+src/feed/          the parse (parse.rs), the fetch (fetch.rs), the refresh round (refresh.rs),
+                   the avatars (avatar.rs), the Takeout import (import.rs)
+src/store/         the store and the channel order (mod.rs), the merge (merge.rs), view.json
+                   (view.rs), the JSON files (files.rs)
 src/thumbs/        the cache and its LRU (mod.rs), the background load (load.rs), the Kitty commands (kitty.rs)
 src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the video files (files.rs), mpv (mpv.rs)
-src/tui/           terminal setup (mod.rs), session/ (event loop, messages, downloads, desktop), app/ (state,
-                   navigation, marks, filter, queue), draw/ (layout, channels, grid, pictures), keys, mouse,
-                   format, help
+src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
+                   desktop), app/ (state, lists, navigation, marks, filter, queue), mouse/ (handler,
+                   layout), draw/ (layout, channels, grid, pictures), keys, format, help
 ```
 
 ## The screen
@@ -201,7 +205,8 @@ pointer move, a key release and a focus event get no draw.
 | `q`, `Esc`, `Ctrl-c` | quit. With a filter, `Esc` clears it. | `Esc` returns to the channels, `q` quits |
 
 During a question, every key other than `y` cancels it. During the filter input, the letters
-go into the filter, Enter keeps it and Esc clears it. `Ctrl-c` still quits.
+go into the filter, Enter keeps it and Esc clears it. `Ctrl-c` still quits. A question
+also takes `?`, `+`, `-` and `0` as an answer and cancels.
 
 ## Milestones
 
