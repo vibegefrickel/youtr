@@ -56,6 +56,14 @@ the TUI.
 | `?` | show every key. Any key closes the help. |
 | `q` | quit |
 
+| Mouse | Action |
+|-------|--------|
+| wheel | scroll the channels or the grid under the pointer |
+| click | select a channel or a video |
+| double-click | show the videos of a channel, play a video |
+| right click | stream the video |
+| middle click | mark the video as watched, or unmark it |
+
 ## Configuration
 
 `~/.config/youtr/config.toml`, all keys optional:

@@ -167,6 +167,15 @@ Downloading "Title" 42% (0:51 left) · 5 queued
   columns as in schnattr, or in one column on a narrow screen. While the help is open, youtr
   places no picture, because Kitty draws pictures above the text.
 
+## Mouse
+
+The wheel scrolls the pane under the pointer, without a focus change. A click selects a channel
+or a video and moves the focus. A double-click on a channel shows its videos. A double-click on
+a video plays it. A right click streams the video, and a middle click toggles its watched mark.
+A click closes the help, cancels a `W` question and ends the filter input with the filter kept.
+The double-click compares the channel or the video, not the list position, so a refresh between
+the two clicks cannot hit another video.
+
 ## Keys
 
 | Key | Channel pane | Video pane |
