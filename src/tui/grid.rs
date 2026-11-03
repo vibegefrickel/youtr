@@ -73,14 +73,25 @@ pub(crate) fn draw_videos(
     let grid = Grid::new(inner, app.columns, pictures.font_size());
     app.grid_rows = grid.rows;
     app.keep_video_visible();
-    let app = &*app;
+    app.mouse.layout.cells = draw_cells(frame, app, pictures, &grid, inner);
+}
+
+/// Draws the cells of the visible rows. Returns the video index and the rect of each.
+fn draw_cells(
+    frame: &mut Frame<'_>,
+    app: &App,
+    pictures: &mut dyn Pictures,
+    grid: &Grid,
+    inner: Rect,
+) -> Vec<(usize, Rect)> {
     let videos = app.videos();
     if videos.is_empty() {
         frame.render_widget(Paragraph::new("no videos yet").dim(), inner);
-        return;
+        return Vec::new();
     }
     let first = app.video_scroll * app.columns;
     let now = Utc::now();
+    let mut cells = Vec::new();
     let shown = videos.iter().enumerate().skip(first);
     for (index, video) in shown.take(grid.rows * app.columns) {
         let slot = index - first;
@@ -92,7 +103,7 @@ pub(crate) fn draw_videos(
             watched: app.store.watched.contains(&video.id),
             marker: app.download_marker(&video.id),
         };
-        draw_cell(frame, pictures, video, &grid, cell, &state, now);
+        draw_cell(frame, pictures, video, grid, cell, &state, now);
         if cursor && !focused {
             frame.render_widget(
                 Paragraph::new("▸"),
@@ -103,7 +114,9 @@ pub(crate) fn draw_videos(
                 },
             );
         }
+        cells.push((index, cell));
     }
+    cells
 }
 
 /// What a grid cell shows besides the video itself.

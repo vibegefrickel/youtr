@@ -5,11 +5,12 @@ use std::{
     io::Write as _,
     path::{Path, PathBuf},
     process::Stdio,
+    time::Instant,
 };
 
 use anyhow::Context;
 use chrono::{Local, Utc};
-use crossterm::event::{Event, KeyEventKind};
+use crossterm::event::{Event, KeyEventKind, MouseEventKind};
 use ratatui::DefaultTerminal;
 use tokio::sync::mpsc;
 
@@ -29,6 +30,14 @@ use crate::{
         terminal_events,
     },
 };
+
+/// The mouse events that `App::mouse` acts on. The terminal sends many more.
+fn mouse_acts(kind: MouseEventKind) -> bool {
+    matches!(
+        kind,
+        MouseEventKind::Down(_) | MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+    )
+}
 
 /// The status text of an empty `channels.toml`: it names the next step.
 const NO_CHANNELS: &str = "no channels: run youtr import <subscriptions.csv>";
@@ -105,8 +114,15 @@ impl Session {
 
     /// `true` when the user quits. A resize needs nothing: the loop redraws after every event.
     fn on_event(&mut self, event: &Event) -> bool {
-        let Event::Key(key) = event else {
-            return false;
+        let key = match event {
+            Event::Key(key) => key,
+            // Motion, drag and release events carry no action: they must not clear the error.
+            Event::Mouse(mouse) if mouse_acts(mouse.kind) => {
+                self.app.status.error = None;
+                let command = self.app.mouse(*mouse, Instant::now());
+                return self.run(command);
+            }
+            _ => return false,
         };
         // The filter input takes the letters, so `q` and `j` go into the text.
         if self.app.filtering && key.kind != KeyEventKind::Release {
@@ -117,7 +133,13 @@ impl Session {
             return false;
         };
         self.app.status.error = None;
-        match self.app.apply(action) {
+        let command = self.app.apply(action);
+        self.run(command)
+    }
+
+    /// Does what a key or a mouse event asked for. `true` when the user quits.
+    fn run(&mut self, command: Option<Command>) -> bool {
+        match command {
             Some(Command::Quit) => {
                 // The round saves at its end. A quit before that keeps the feeds that arrived.
                 if self.app.refreshing {

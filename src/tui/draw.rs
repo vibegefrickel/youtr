@@ -20,6 +20,7 @@ use crate::{
     tui::{
         app::{App, PINNED, Pane, UNWATCHED},
         format, grid, help,
+        mouse::ScreenLayout,
     },
 };
 
@@ -75,6 +76,12 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
     // Kitty draws pictures above the text, so the help screen hides them all.
     let mut hidden = Hidden(pictures);
     let pictures: &mut dyn Pictures = if app.help { &mut hidden } else { hidden.0 };
+    app.mouse.layout = ScreenLayout {
+        screen: frame.area(),
+        channels,
+        videos,
+        ..ScreenLayout::default()
+    };
     draw_channels(frame, app, pictures, channels);
     grid::draw_videos(frame, app, pictures, videos);
     let separator = (channels.height > PINNED_ROWS).then(|| Rect {
@@ -157,8 +164,18 @@ fn draw_channels(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pictur
     let inner = area.inner(Margin::new(1, 0));
     app.channel_rows = usize::from(inner.height.saturating_sub(PINNED_ROWS) / 2).max(1);
     app.keep_channel_visible();
-    let app = &*app;
+    app.mouse.layout.entries = draw_entries(frame, app, pictures, inner);
+}
+
+/// Draws the pinned and the scrolled entries. Returns the cursor index and the rows of each.
+fn draw_entries(
+    frame: &mut Frame<'_>,
+    app: &App,
+    pictures: &mut dyn Pictures,
+    inner: Rect,
+) -> Vec<(usize, Rect)> {
     let now = Utc::now();
+    let mut entries = Vec::new();
     for index in 0..PINNED {
         let rect = Rect {
             y: inner.y + index as u16 * 2,
@@ -167,9 +184,10 @@ fn draw_channels(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pictur
         }
         .intersection(inner);
         draw_channel_entry(frame, app, pictures, index, rect, now);
+        entries.push((index, rect));
     }
-    let entries = (app.channel_scroll..app.order.len()).take(app.channel_rows);
-    for (slot, index) in entries.enumerate() {
+    let visible = (app.channel_scroll..app.order.len()).take(app.channel_rows);
+    for (slot, index) in visible.enumerate() {
         let rect = Rect {
             y: inner.y + PINNED_ROWS + slot as u16 * 2,
             height: 2,
@@ -177,7 +195,9 @@ fn draw_channels(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pictur
         }
         .intersection(inner);
         draw_channel_entry(frame, app, pictures, index + PINNED, rect, now);
+        entries.push((index + PINNED, rect));
     }
+    entries
 }
 
 /// The name, the newest thumbnail and the unwatched count of one channel pane entry.
@@ -417,7 +437,7 @@ mod tests {
             .unwrap();
         let text = screen(&terminal);
         assert!(
-            text.contains("youtr keys") && text.contains("any key closes"),
+            text.contains("youtr keys") && text.contains("any key or click closes"),
             "{text}"
         );
         assert!(text.contains("stream, no download"), "{text}");

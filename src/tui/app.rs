@@ -8,7 +8,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use crate::{
     model::{ChannelFeed, ChannelId, Video, VideoId},
     store::Store,
-    tui::keys::Action,
+    tui::{keys::Action, mouse::MouseState},
 };
 
 /// The `All` grid stops here, so a long channel list keeps the grid fast.
@@ -120,6 +120,8 @@ pub(crate) struct App {
     /// Premieres and live streams that yt-dlp cannot download yet. The grid hides them until
     /// the next start.
     pub(crate) not_out_yet: HashSet<VideoId>,
+    /// The screen areas of the last draw and the last click.
+    pub(crate) mouse: MouseState,
 }
 
 impl App {
@@ -149,6 +151,7 @@ impl App {
             queue: VecDeque::new(),
             play_after: None,
             failed: HashSet::new(),
+            mouse: MouseState::default(),
         };
         app.refresh_order();
         app
@@ -457,13 +460,18 @@ impl App {
                 return None;
             }
         };
+        self.select_channel(target);
+        None
+    }
+
+    /// Moves the channel cursor. A new entry shows its grid from the top.
+    pub(crate) fn select_channel(&mut self, target: usize) {
         if target != self.channel_cursor {
             self.channel_cursor = target;
             self.video_cursor = 0;
             self.video_scroll = 0;
         }
         self.keep_channel_visible();
-        None
     }
 
     fn apply_videos(&mut self, action: Action) -> Option<Command> {

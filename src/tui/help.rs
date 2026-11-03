@@ -1,5 +1,5 @@
-//! The help screen (`?`): every key in two columns of sections, as in schnattr. Any key closes
-//! it.
+//! The help screen (`?`): every key in two columns of sections, as in schnattr. Any key or click
+//! closes it.
 
 use ratatui::{
     Frame,
@@ -41,7 +41,14 @@ const COLUMNS: [&[Section]; 2] = [
                 ("0", "the size of the config"),
             ],
         ),
-        ("youtr", &[("?", "this help"), ("q ctrl+c", "quit")]),
+        (
+            "youtr",
+            &[
+                ("?", "this help"),
+                ("q ctrl+c", "quit"),
+                ("y", "confirm, other key cancels"),
+            ],
+        ),
     ],
     &[
         (
@@ -64,7 +71,16 @@ const COLUMNS: [&[Section]; 2] = [
                 ("…", "waits for its download"),
             ],
         ),
-        ("Questions", &[("y", "confirm"), ("any key", "cancel")]),
+        (
+            "Mouse",
+            &[
+                ("wheel", "scroll the pane under it"),
+                ("click", "select"),
+                ("2x click", "show the videos / play"),
+                ("right", "stream the video"),
+                ("middle", "watched on / off"),
+            ],
+        ),
     ],
 ];
 /// The column of the keys, then of the descriptions.
@@ -100,7 +116,7 @@ pub(crate) fn draw(frame: &mut Frame<'_>) {
         .border_style(Style::new().fg(Color::Yellow))
         .padding(Padding::horizontal(1))
         .title(" youtr keys ")
-        .title_bottom(Line::from(" any key closes ".dark_gray()).right_aligned());
+        .title_bottom(Line::from(" any key or click closes ".dark_gray()).right_aligned());
     let inner = block.inner(rect);
     frame.render_widget(block, rect);
     if !wide {
