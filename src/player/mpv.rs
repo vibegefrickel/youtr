@@ -1,0 +1,196 @@
+//! mpv in its own window, on a downloaded file or on a stream from yt-dlp.
+
+use std::{ffi::OsString, path::Path, process::Stdio};
+
+use anyhow::Context;
+use tokio::{process::Child, sync::mpsc};
+
+use crate::{config::Config, model::VideoId, msg::Msg};
+
+/// Separate video and audio up to 1080p, merged into the pipe, else the best single file.
+const STREAM_FORMAT: &str = "bv*[height<=1080]+ba/b";
+
+/// Starts mpv on the file and returns at once. `Msg::PlayerExited` follows when mpv ends.
+pub(crate) fn play(
+    config: &Config,
+    path: &Path,
+    video: &VideoId,
+    tx: mpsc::UnboundedSender<Msg>,
+) -> anyhow::Result<()> {
+    let arguments = [path.as_os_str().to_owned()];
+    spawn_mpv(config, &arguments, Stdio::null(), None, video, tx)
+}
+
+/// Plays the video without a download: yt-dlp writes the stream to its stdout and mpv reads it
+/// from its stdin. mpv cannot fetch the stream URLs itself, because YouTube answers its requests
+/// with 403. When mpv ends, the yt-dlp process ends too.
+pub(crate) fn stream(
+    config: &Config,
+    video: &VideoId,
+    tx: mpsc::UnboundedSender<Msg>,
+) -> anyhow::Result<()> {
+    let mut source = tokio::process::Command::new(&config.yt_dlp)
+        .args(stream_arguments(config, video))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .with_context(|| format!("start {}", config.yt_dlp))?;
+    let output = source.stdout.take().context("yt-dlp stdout is not piped")?;
+    let input: Stdio = output.try_into().context("pipe yt-dlp into mpv")?;
+    // `-` reads stdin. The window opens at once, so it shows while the stream buffers.
+    let arguments = ["--force-window=immediate".into(), "-".into()];
+    spawn_mpv(config, &arguments, input, Some(source), video, tx)
+}
+
+/// The yt-dlp command line of a stream to stdout. A format of `yt_dlp_args` wins over ours.
+fn stream_arguments(config: &Config, video: &VideoId) -> Vec<String> {
+    let mut args = config.yt_dlp_args.clone();
+    if !args.iter().any(|arg| picks_format(arg)) {
+        args.extend(["-f".into(), STREAM_FORMAT.into()]);
+    }
+    args.extend(["--no-playlist", "--quiet", "--no-warnings", "-o", "-"].map(str::to_owned));
+    args.push(video.url());
+    args
+}
+
+/// `-f`, `-fbest`, `--format` and `--format=best` pick a format. `--format-sort` does not.
+fn picks_format(arg: &str) -> bool {
+    arg == "--format" || arg.starts_with("--format=") || arg.starts_with("-f")
+}
+
+/// One mpv in its own window. A task waits for its end, ends the stream source, and sends
+/// `Msg::PlayerExited`.
+fn spawn_mpv(
+    config: &Config,
+    arguments: &[OsString],
+    input: Stdio,
+    source: Option<Child>,
+    video: &VideoId,
+    tx: mpsc::UnboundedSender<Msg>,
+) -> anyhow::Result<()> {
+    let mut command = tokio::process::Command::new(&config.mpv);
+    command
+        .args(&config.mpv_args)
+        .args(arguments)
+        .stdin(input)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    tracing::debug!(program = %config.mpv, ?command, "spawn mpv");
+    let mut child = command
+        .spawn()
+        .with_context(|| format!("start {}", config.mpv))?;
+    let video = video.clone();
+    tokio::spawn(async move {
+        let success = match child.wait().await {
+            Ok(status) => status.success(),
+            Err(error) => {
+                tracing::warn!(%video, %error, "wait for mpv");
+                false
+            }
+        };
+        if let Some(mut source) = source
+            && let Err(error) = source.kill().await
+        {
+            tracing::debug!(%error, "the stream source ended already");
+        }
+        drop(tx.send(Msg::PlayerExited { video, success }));
+    });
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use tempfile::tempdir;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn play_runs_program_and_reports_exit() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("video.mp4");
+        fs::write(&path, b"").unwrap();
+        let config = Config {
+            mpv: "/usr/bin/true".into(),
+            ..Default::default()
+        };
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let video = VideoId::new("abc123");
+
+        play(&config, &path, &video, tx).unwrap();
+
+        let msg = rx.recv().await.unwrap();
+        assert!(matches!(
+            &msg,
+            Msg::PlayerExited {
+                video: id,
+                success: true,
+            } if id.as_str() == "abc123"
+        ));
+    }
+
+    #[tokio::test]
+    async fn stream_pipes_yt_dlp_into_mpv() {
+        let dir = tempdir().unwrap();
+        let executable = |name: &str, body: String| {
+            use std::os::unix::fs::PermissionsExt;
+            let path = dir.path().join(name);
+            fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            path.display().to_string()
+        };
+        let arguments = dir.path().join("arguments");
+        let input = dir.path().join("input");
+        let config = Config {
+            yt_dlp: executable("yt-dlp", "echo \"stream of $@\"\n".into()),
+            mpv: executable(
+                "mpv",
+                format!(
+                    "printf '%s\\n' \"$@\" > '{}'\ncat > '{}'\n",
+                    arguments.display(),
+                    input.display()
+                ),
+            ),
+            ..Default::default()
+        };
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        stream(&config, &VideoId::new("abc123"), tx).unwrap();
+        assert!(matches!(
+            rx.recv().await,
+            Some(Msg::PlayerExited { success: true, .. })
+        ));
+        assert_eq!(
+            fs::read_to_string(&arguments).unwrap(),
+            "--force-window=immediate\n-\n"
+        );
+        assert_eq!(
+            fs::read_to_string(&input).unwrap(),
+            "stream of -f bv*[height<=1080]+ba/b --no-playlist --quiet --no-warnings -o - https://www.youtube-nocookie.com/embed/abc123\n"
+        );
+    }
+
+    #[test]
+    fn a_format_of_the_config_wins_over_the_stream_format() {
+        let config = Config {
+            yt_dlp_args: vec!["-f".into(), "18".into()],
+            ..Default::default()
+        };
+        let args = stream_arguments(&config, &VideoId::new("abc123"));
+        assert_eq!(args.iter().filter(|arg| *arg == "-f").count(), 1);
+        assert_eq!(args[..2], ["-f", "18"]);
+    }
+
+    #[test]
+    fn a_format_sort_of_the_config_keeps_the_stream_format() {
+        let config = Config {
+            yt_dlp_args: vec!["--format-sort".into(), "res".into()],
+            ..Default::default()
+        };
+        let args = stream_arguments(&config, &VideoId::new("abc123"));
+        assert!(args.contains(&STREAM_FORMAT.to_owned()));
+        assert!(picks_format("--format=18") && picks_format("-f18") && picks_format("--format"));
+    }
+}

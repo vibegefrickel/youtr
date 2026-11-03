@@ -1,12 +1,10 @@
 //! The terminal UI: the channel list on the left, the thumbnail grid on the right, a status
-//! line at the bottom, and vim keys. This file holds the terminal setup and the event
-//! sources. The session in `session.rs` runs the loop.
+//! line at the bottom, and vim keys. This module sets up the terminal and reads its events. The
+//! session runs the loop.
 
 mod app;
-mod downloads;
 mod draw;
 mod format;
-mod grid;
 mod help;
 mod keys;
 mod mouse;
@@ -56,8 +54,8 @@ pub(crate) async fn run(config: Config, paths: Paths) -> anyhow::Result<()> {
     result
 }
 
-/// Raw mode, the alternate screen and the mouse capture, as `ratatui::try_init` does it, but with the
-/// panic hook of youtr.
+/// Raw mode, the alternate screen and the mouse capture, as `ratatui::try_init` does it, but with
+/// the panic hook of youtr.
 fn init_terminal() -> anyhow::Result<DefaultTerminal> {
     install_panic_hook();
     crossterm::terminal::enable_raw_mode().context("enable raw mode")?;
@@ -70,8 +68,8 @@ fn init_terminal() -> anyhow::Result<DefaultTerminal> {
     Terminal::new(CrosstermBackend::new(io::stdout())).context("start the terminal")
 }
 
-/// Mouse capture off, then the normal screen and mode. Every exit path calls it. The mouse
-/// capture goes first, so the shell never receives mouse reports.
+/// Every exit path calls this. The mouse capture goes off first, so the shell never receives
+/// mouse reports.
 fn restore_terminal() {
     if let Err(error) = crossterm::execute!(io::stdout(), DisableMouseCapture) {
         tracing::warn!(%error, "disable the mouse capture");
@@ -80,8 +78,8 @@ fn restore_terminal() {
 }
 
 /// A panic of the UI thread restores the terminal before its message. A panic of a background
-/// task goes to the log only: tokio catches it, the TUI goes on, and a message on stderr would
-/// break the screen.
+/// task goes to the log only, because tokio catches it, the TUI goes on, and a message on
+/// stderr breaks the screen.
 fn install_panic_hook() {
     let ui_thread = std::thread::current().id();
     let hook = std::panic::take_hook();
@@ -90,13 +88,13 @@ fn install_panic_hook() {
             restore_terminal();
             hook(info);
         } else {
-            tracing::error!("a background task panicked: {info}");
+            tracing::error!(%info, "a background task panicked");
         }
     }));
 }
 
-/// A thread reads the terminal, because crossterm's `EventStream` needs a `futures` crate to
-/// poll it. The channel ends when the reader fails.
+/// A thread reads the terminal, because crossterm's `EventStream` needs a `futures` crate. The
+/// channel ends after the first read error.
 pub(crate) fn terminal_events() -> anyhow::Result<mpsc::UnboundedReceiver<io::Result<Event>>> {
     let (tx, rx) = mpsc::unbounded_channel();
     std::thread::Builder::new()

@@ -1,5 +1,5 @@
 //! The mouse: the wheel scrolls the pane under it, a click selects, a double-click acts. The
-//! draw stores the screen areas of the last frame, and the handler maps a position to a target.
+//! draw stores the screen areas of the last frame, so a position maps to a target.
 
 use std::time::{Duration, Instant};
 
@@ -17,21 +17,21 @@ use crate::{
 /// Two clicks on the same target within this time are a double-click.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
-/// The areas of the last draw. They are empty until the first draw.
+/// The screen areas of the last draw. They are empty until the first draw.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct ScreenLayout {
     pub(crate) screen: Rect,
     /// The whole channel pane and the whole video pane, for the wheel.
     pub(crate) channels: Rect,
     pub(crate) videos: Rect,
-    /// The channel cursor index and the rows of each visible entry, pinned and scrolled.
+    /// The channel cursor index and the rows of each visible entry.
     pub(crate) entries: Vec<(usize, Rect)>,
     /// The video index and the rect of each visible grid cell.
     pub(crate) cells: Vec<(usize, Rect)>,
 }
 
-/// What a click hit, by id and not by list index: a refresh can reorder the lists between the
-/// two clicks of a double-click.
+/// What a click hit, by id and not by list index, because a refresh can reorder the lists
+/// between the two clicks of a double-click.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Identity {
     Pinned(usize),
@@ -39,11 +39,18 @@ enum Identity {
     Video(VideoId),
 }
 
-/// What a position of the screen points at.
+/// A list index under a screen position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Target {
     Channel(usize),
     Video(usize),
+}
+
+/// The layout of the last draw and the click before the current one.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct MouseState {
+    pub(crate) layout: ScreenLayout,
+    last_click: Option<(Instant, Identity)>,
 }
 
 impl ScreenLayout {
@@ -62,16 +69,9 @@ impl ScreenLayout {
     }
 }
 
-/// The layout of the last draw and the click before the current one.
-#[derive(Debug, Default, Clone)]
-pub(crate) struct MouseState {
-    pub(crate) layout: ScreenLayout,
-    last_click: Option<(Instant, Identity)>,
-}
-
 impl MouseState {
-    /// `true` when `target` got a click within `DOUBLE_CLICK` before `now`. The click is
-    /// remembered either way, so a third click starts a new pair.
+    /// `true` when `target` got a click within `DOUBLE_CLICK` before `now`. A third click starts
+    /// a new pair.
     fn double_click(&mut self, target: Identity, now: Instant) -> bool {
         let double = self.last_click.take().is_some_and(|(at, last)| {
             last == target && now.saturating_duration_since(at) <= DOUBLE_CLICK
@@ -84,7 +84,7 @@ impl MouseState {
 }
 
 impl App {
-    /// Maps a mouse event to the same actions as the keys.
+    /// A mouse event does what the keys do.
     pub(crate) fn mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Command> {
         let position = Position::new(event.column, event.row);
         // After a resize the old areas are stale until the next draw.
@@ -114,7 +114,7 @@ impl App {
         self.with_pane(pane, |app| app.apply(action))
     }
 
-    /// Runs `step` as if `pane` had the focus, then gives the focus back.
+    /// Runs `step` as if `pane` had the focus.
     fn with_pane(
         &mut self,
         pane: Pane,

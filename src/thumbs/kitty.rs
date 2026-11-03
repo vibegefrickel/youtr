@@ -130,7 +130,7 @@ fn delete_picture(bytes: &mut Vec<u8>, id: u32) {
     bytes.extend_from_slice(format!("\x1b_Ga=d,d=I,i={id},q=2\x1b\\").as_bytes());
 }
 
-/// Deletes the pictures with their data. youtr calls it at the end.
+/// Deletes the pictures with their data.
 pub(crate) fn delete_all(out: &mut impl Write, ids: &[u32]) -> io::Result<()> {
     if ids.is_empty() {
         return Ok(());

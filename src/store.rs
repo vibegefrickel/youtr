@@ -1,6 +1,6 @@
-//! The on-disk copy of the feeds (`feeds.json` in the cache directory) and the watched list
-//! (`watched.json` in the state directory). The TUI starts from this copy, so the first frame
-//! shows the last known state before the first fetch returns.
+//! The copy of the feeds on disk (`feeds-long-form.json` in the cache directory), the watched
+//! list (`watched.json` in the state directory) and the view settings (`view.json`). The TUI
+//! starts from this copy, so the first frame shows the last known state.
 
 use std::{
     collections::{BTreeSet, HashSet},
@@ -25,9 +25,17 @@ pub(crate) struct Store {
     pub(crate) watched: BTreeSet<VideoId>,
 }
 
+/// The view settings that survive a restart.
+#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct View {
+    /// The grid columns of `+` and `-`. `None` means `grid_columns` of the config.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) grid_columns: Option<u16>,
+}
+
 impl Store {
-    /// Reads both files. A missing file is an empty store, a broken file is an error. The old
-    /// feeds file holds live streams from the channel feeds, so it goes.
+    /// A missing file is an empty store, and a broken file is an error. The old feeds file
+    /// holds the live streams of the channel feeds, so it goes.
     pub(crate) fn load(paths: &Paths) -> anyhow::Result<Self> {
         remove_legacy_feeds(&paths.legacy_feeds_file());
         Ok(Self {
@@ -36,7 +44,7 @@ impl Store {
         })
     }
 
-    /// Writes both files through a temporary file, so a crash leaves the old file intact.
+    /// Writes through a temporary file, so a crash leaves the old file intact.
     pub(crate) fn save(&self, paths: &Paths) -> anyhow::Result<()> {
         write_json(&paths.feeds_file(), &self.feeds)?;
         write_json(&paths.watched_file(), &self.watched)
@@ -119,9 +127,12 @@ impl Store {
     }
 
     /// The channel ids in display order: the channel with the newest full-length video first.
-    pub(crate) fn channels_by_latest(&self) -> Vec<ChannelId> {
+    /// The videos in `hidden` do not count, because the grid does not show them.
+    pub(crate) fn channels_by_latest(&self, hidden: &HashSet<VideoId>) -> Vec<ChannelId> {
         let mut feeds: Vec<&ChannelFeed> = self.feeds.iter().collect();
-        feeds.sort_by_key(|feed| std::cmp::Reverse(feed.latest().map(|video| video.published)));
+        feeds.sort_by_key(|feed| {
+            std::cmp::Reverse(newest_shown(feed, hidden).map(|video| video.published))
+        });
         feeds
             .into_iter()
             .map(|feed| feed.channel.id.clone())
@@ -129,35 +140,11 @@ impl Store {
     }
 }
 
-/// Newest first, then cut to the cap, so the store does not grow without bound.
-fn sort_and_cap(videos: &mut Vec<Video>) {
-    videos.sort_by_key(|video| std::cmp::Reverse(video.published));
-    videos.truncate(MAX_VIDEOS);
-}
-
-/// Erases the feeds file of the channel feeds. It is a cache of public data, so an error only
-/// goes to the log.
-fn remove_legacy_feeds(path: &Path) {
-    match std::fs::remove_file(path) {
-        Ok(()) => tracing::info!(path = %path.display(), "erased the old feeds file"),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => tracing::warn!(path = %path.display(), %error, "erase the old feeds file"),
-    }
-}
-
-/// The view settings that survive a restart.
-#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct View {
-    /// The grid columns of `+` and `-`. `None` means `grid_columns` of the config.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) grid_columns: Option<u16>,
-}
-
 impl View {
-    /// A missing or broken file means the config, because the view is no data to lose.
+    /// A missing or broken file means the config, because the view holds no data to lose.
     pub(crate) fn load(paths: &Paths) -> Self {
         read_json(&paths.view_file())
-            .inspect_err(|error| tracing::warn!("{error:#}"))
+            .inspect_err(|error| tracing::warn!(error = format!("{error:#}"), "load the view"))
             .ok()
             .flatten()
             .unwrap_or_default()
@@ -165,6 +152,36 @@ impl View {
 
     pub(crate) fn save(&self, paths: &Paths) -> anyhow::Result<()> {
         write_json(&paths.view_file(), self)
+    }
+}
+
+/// The newest full-length video that is not in `hidden`. Hidden videos are rare, so the plain
+/// newest video answers most calls.
+pub(crate) fn newest_shown<'a>(
+    feed: &'a ChannelFeed,
+    hidden: &HashSet<VideoId>,
+) -> Option<&'a Video> {
+    match feed.latest() {
+        Some(newest) if hidden.contains(&newest.id) => feed
+            .full_length()
+            .filter(|video| !hidden.contains(&video.id))
+            .max_by_key(|video| video.published),
+        newest => newest,
+    }
+}
+
+/// Keeps the newest `MAX_VIDEOS`, so the store does not grow without bound.
+fn sort_and_cap(videos: &mut Vec<Video>) {
+    videos.sort_by_key(|video| std::cmp::Reverse(video.published));
+    videos.truncate(MAX_VIDEOS);
+}
+
+/// The old feeds file is a cache of public data, so an error goes to the log only.
+fn remove_legacy_feeds(path: &Path) {
+    match std::fs::remove_file(path) {
+        Ok(()) => tracing::info!(path = %path.display(), "erased the old feeds file"),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => tracing::warn!(path = %path.display(), %error, "erase the old feeds file"),
     }
 }
 
@@ -183,9 +200,10 @@ fn read_json<T: DeserializeOwned>(path: &Path) -> anyhow::Result<Option<T>> {
 fn write_json<T: Serialize>(path: &Path, value: &T) -> anyhow::Result<()> {
     let parent = path
         .parent()
-        .context("a store file has a parent directory")?;
+        .with_context(|| format!("{} has no parent directory", path.display()))?;
     std::fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
-    let text = serde_json::to_vec(value).context("serialize")?;
+    let text =
+        serde_json::to_vec(value).with_context(|| format!("serialize {}", path.display()))?;
     let temp: PathBuf = path.with_extension("json.tmp");
     std::fs::write(&temp, text).with_context(|| format!("write {}", temp.display()))?;
     std::fs::rename(&temp, path).with_context(|| format!("rename to {}", path.display()))
@@ -300,7 +318,7 @@ mod tests {
             avatar_url: None,
         }));
         let order: Vec<&str> = store
-            .channels_by_latest()
+            .channels_by_latest(&HashSet::new())
             .iter()
             .map(|id| id.as_str().to_owned())
             .collect::<Vec<_>>()

@@ -60,7 +60,7 @@ pub(crate) fn wrap_title(title: &str, width: usize, lines: usize) -> Vec<String>
     wrapped
 }
 
-/// A word wider than the cell breaks between characters, else it would never fit.
+/// A word wider than the cell breaks between characters, because it never fits on a line.
 fn split_long(word: &str, width: usize) -> Vec<String> {
     let mut pieces = vec![String::new()];
     let mut used = 0;

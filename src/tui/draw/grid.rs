@@ -14,7 +14,7 @@ use crate::{
     model::Video,
     tui::{
         app::{App, Pane},
-        draw::{self, Pictures},
+        draw::pictures::{Pictures, place_centered},
         format,
     },
 };
@@ -29,9 +29,17 @@ struct Grid {
     rows: usize,
 }
 
+/// What a grid cell shows besides the video itself.
+struct CellState {
+    cursor: bool,
+    watched: bool,
+    /// The download marker: the file exists, it downloads now, or it waits.
+    marker: Option<&'static str>,
+}
+
 impl Grid {
-    /// The picture inside the thumbnail box is 16:9 in pixels. The rows follow from the inner
-    /// width and the pixel size of a terminal cell, at least 4.
+    /// The picture is 16:9 in pixels. Its rows follow from the inner width and the pixel size
+    /// of a terminal cell, at least 4.
     fn new(area: Rect, columns: usize, font: FontSize) -> Self {
         let column_width = area.width / u16::try_from(columns).unwrap_or(u16::MAX).max(1);
         let inner_width = u32::from(column_width.saturating_sub(3));
@@ -63,7 +71,7 @@ impl Grid {
     }
 }
 
-pub(crate) fn draw_videos(
+pub(super) fn draw_videos(
     frame: &mut Frame<'_>,
     app: &mut App,
     pictures: &mut dyn Pictures,
@@ -104,6 +112,7 @@ fn draw_cells(
             marker: app.download_marker(&video.id),
         };
         draw_cell(frame, pictures, video, grid, cell, &state, now);
+        // The cursor of an unfocused grid stays visible as a small mark.
         if cursor && !focused {
             frame.render_widget(
                 Paragraph::new("▸"),
@@ -119,15 +128,7 @@ fn draw_cells(
     cells
 }
 
-/// What a grid cell shows besides the video itself.
-struct CellState {
-    cursor: bool,
-    watched: bool,
-    /// The download state: the file exists, it downloads now, or it waits.
-    marker: Option<&'static str>,
-}
-
-/// One grid cell: one frame around the thumbnail, the title line and the age line.
+/// One frame holds the picture, the title and the age, so the selection marks all three.
 fn draw_cell(
     frame: &mut Frame<'_>,
     pictures: &mut dyn Pictures,
@@ -142,7 +143,6 @@ fn draw_cell(
     } else {
         Style::new().fg(Color::DarkGray)
     };
-    // One frame holds the picture, the title and the age, so the selection marks all three.
     let block = Block::bordered().border_style(border);
     let inner = block.inner(cell);
     frame.render_widget(block, cell);
@@ -156,13 +156,13 @@ fn draw_cell(
         title.inner(Margin::new(1, 0)),
         meta.inner(Margin::new(1, 0)),
     );
-    // The thumbs module serves a grey, dimmed variant of the picture for a watched video.
+    // The thumbnail cache greys and dims the picture of the `:watched` key.
     let key = if state.watched {
         format!("{}:watched", video.id)
     } else {
         video.id.to_string()
     };
-    if !draw::place_centered(pictures, &key, &video.id.thumbnail_url(), picture) {
+    if !place_centered(pictures, &key, &video.id.thumbnail_url(), picture) {
         frame.render_widget(Paragraph::new(video.id.as_str()).dim().centered(), picture);
     }
     let text = if state.watched {

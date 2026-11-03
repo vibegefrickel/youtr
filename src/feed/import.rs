@@ -1,7 +1,5 @@
-//! `youtr import <file>`: reads the `subscriptions.csv` of a Google Takeout export (columns
-//! `Channel Id`, `Channel Url`, `Channel Title`, in any case) and adds the channels to
-//! `channels.toml`.
-//! Channels that are in the file already keep their place.
+//! `youtr import <file>`: adds the channels of the `subscriptions.csv` of a Google Takeout
+//! export to `channels.toml`. The known channels keep their place.
 
 use std::{collections::HashSet, path::Path};
 
@@ -13,7 +11,7 @@ use crate::{
     paths::Paths,
 };
 
-/// Reads the CSV and appends the unknown channels to `channels.toml`.
+/// Appends the unknown channels of the CSV to `channels.toml`.
 #[expect(clippy::print_stdout, reason = "`youtr import` is a CLI command")]
 pub(crate) fn run(paths: &Paths, file: &Path) -> anyhow::Result<()> {
     let text = std::fs::read_to_string(file).with_context(|| format!("read {}", file.display()))?;
@@ -38,8 +36,8 @@ pub(crate) fn run(paths: &Paths, file: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The channels of the CSV text, in file order. A BOM and cell padding are dropped. The column
-/// names ignore case, because Takeout writes `Channel Id` or `Channel ID`.
+/// The channels of the CSV text, in file order. The column names ignore case, because Takeout
+/// writes `Channel Id` or `Channel ID`.
 fn read_rows(text: &str) -> anyhow::Result<Vec<Channel>> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut reader = csv::ReaderBuilder::new()

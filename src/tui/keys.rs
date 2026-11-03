@@ -1,5 +1,5 @@
-//! The key map: a crossterm key event becomes an action that does not depend on the pane. The
-//! app state decides what the action means in the current pane.
+//! The key map: a key event becomes an action. The app state gives the action its meaning in
+//! the current pane.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
@@ -46,7 +46,7 @@ pub(crate) struct KeyMap {
 }
 
 impl KeyMap {
-    /// `None` for a key without a meaning and for the first `g`, so the loop only redraws.
+    /// `None` for a key without a meaning and for the first `g`.
     pub(crate) fn action(&mut self, key: KeyEvent) -> Option<Action> {
         if key.kind == KeyEventKind::Release {
             return None;

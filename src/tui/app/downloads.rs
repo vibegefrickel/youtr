@@ -1,5 +1,4 @@
-//! The download queue: which videos have a file, which one downloads now, and which ones
-//! wait. One yt-dlp runs at a time.
+//! The download queue: which videos have a file, which one downloads now and which ones wait.
 
 use chrono::{DateTime, Duration, Utc};
 
@@ -22,10 +21,9 @@ impl App {
         }
     }
 
-    /// The automatic downloads: every unwatched full-length video of the last `days` days
-    /// without a file, newest first. `days == 0` turns them off. A failed id stays out until
-    /// the next start, so a premiere does not fail again in every round. The video of `Enter`
-    /// stays in front, also when it is old or watched.
+    /// Queues the unwatched videos of the last `days` days without a file, newest first. A
+    /// failed video stays out until the next start, so it does not fail in every round. The
+    /// video of `Enter` stays in front, also when it is old or watched.
     pub(crate) fn rebuild_queue(&mut self, days: u32, now: DateTime<Utc>) {
         self.queue.clear();
         if days > 0 {
@@ -66,7 +64,7 @@ impl App {
         }
     }
 
-    /// The next download, when yt-dlp is free.
+    /// Takes the front of the queue when yt-dlp is free.
     pub(crate) fn next_download(&mut self) -> Option<VideoId> {
         if self.download.is_some() {
             return None;

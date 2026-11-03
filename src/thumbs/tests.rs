@@ -1,0 +1,156 @@
+//! Cache tests with the fixture picture and a local address that never answers.
+
+use std::path::Path;
+
+use super::*;
+
+const FIXTURE: &[u8] = include_bytes!("fixtures/thumbnail.jpg");
+const NEVER: &str = "http://127.0.0.1:1/never";
+
+#[expect(deprecated, reason = "the only constructor that needs no terminal")]
+fn cache(dir: &Path, capacity: usize) -> (ThumbCache, mpsc::UnboundedReceiver<Msg>) {
+    crate::install_tls_provider();
+    let (tx, rx) = mpsc::unbounded_channel();
+    let mut picker = Picker::from_fontsize((8, 16).into());
+    picker.set_protocol_type(ProtocolType::Kitty);
+    let capacity = NonZeroUsize::new(capacity).unwrap();
+    (
+        ThumbCache::with_capacity(picker, dir.to_path_buf(), tx, capacity),
+        rx,
+    )
+}
+
+async fn next(rx: &mut mpsc::UnboundedReceiver<Msg>) -> Msg {
+    tokio::time::timeout(Duration::from_secs(20), rx.recv())
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn cached_file_wins_over_the_network() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("abc.jpg"), FIXTURE).unwrap();
+    let (mut cache, mut rx) = cache(dir.path(), 4);
+    assert!(cache.get("abc", NEVER).is_none());
+    assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc"));
+    assert!(cache.get("abc", NEVER).is_some());
+}
+
+#[tokio::test]
+async fn watched_key_shares_the_file_and_has_its_own_decode() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("abc.jpg"), FIXTURE).unwrap();
+    let (mut cache, mut rx) = cache(dir.path(), 4);
+    assert!(cache.get("abc:watched", NEVER).is_none());
+    assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc:watched"));
+    assert!(cache.get("abc:watched", NEVER).is_some());
+    assert!(cache.get("abc", NEVER).is_none());
+    assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc"));
+    assert!(cache.get("abc", NEVER).is_some());
+}
+
+#[tokio::test]
+async fn small_key_shares_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("abc.jpg"), FIXTURE).unwrap();
+    let (mut cache, mut rx) = cache(dir.path(), 4);
+    assert!(cache.get("abc:small", NEVER).is_none());
+    assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc:small"));
+    assert!(cache.get("abc:small", NEVER).is_some());
+    assert!(!dir.path().join("abc:small.jpg").exists());
+}
+
+#[tokio::test]
+async fn broken_cached_file_fails_and_is_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("bad.jpg"), "nope").unwrap();
+    let (mut cache, mut rx) = cache(dir.path(), 4);
+    assert!(cache.get("bad", NEVER).is_none());
+    assert!(matches!(next(&mut rx).await, Msg::ThumbFailed { key, .. } if key == "bad"));
+    assert!(!dir.path().join("bad.jpg").exists());
+    assert!(cache.get("bad", NEVER).is_none());
+    assert!(!cache.in_flight.contains("bad"));
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    assert!(rx.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn failed_download_leaves_no_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut cache, mut rx) = cache(dir.path(), 4);
+    assert!(cache.get("x", "http://127.0.0.1:1/x.jpg").is_none());
+    assert!(matches!(next(&mut rx).await, Msg::ThumbFailed { key, .. } if key == "x"));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn the_oldest_key_leaves_a_full_lru() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut cache, mut rx) = cache(dir.path(), 2);
+    for key in ["a", "b", "c"] {
+        std::fs::write(dir.path().join(format!("{key}.jpg")), FIXTURE).unwrap();
+        assert!(cache.get(key, NEVER).is_none());
+        assert!(matches!(next(&mut rx).await, Msg::ThumbReady { .. }));
+        // Drain the result into the LRU before the next key.
+        assert!(cache.get(key, NEVER).is_some());
+    }
+    assert!(cache.get("a", NEVER).is_none());
+    assert!(cache.in_flight.contains("a"));
+    assert!(cache.get("c", NEVER).is_some());
+}
+
+#[tokio::test]
+async fn placed_pictures_go_out_and_an_evicted_one_gets_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut cache, mut rx) = cache(dir.path(), 2);
+    let flush = |cache: &mut ThumbCache| {
+        let mut out = Vec::new();
+        cache.flush(&mut out).unwrap();
+        String::from_utf8(out).unwrap()
+    };
+    for (index, key) in ["a", "b", "c"].into_iter().enumerate() {
+        std::fs::write(dir.path().join(format!("{key}.jpg")), FIXTURE).unwrap();
+        assert!(cache.get(key, NEVER).is_none());
+        assert!(matches!(next(&mut rx).await, Msg::ThumbReady { .. }));
+        assert_eq!(cache.get(key, NEVER), Some((320, 180)));
+        cache.place_picture(key, Rect::new(0, 0, 8, 3));
+        let out = flush(&mut cache);
+        let id = index + 1;
+        assert!(
+            out.contains(&format!("a=t,f=24,t=d,s=320,v=180,i={id},")),
+            "{key}"
+        );
+        assert!(out.contains(&format!("a=p,i={id},p=1,c=8,r=3")), "{key}");
+        // `c` pushes `a` out of the LRU of 2, so its flush deletes `a` in the terminal.
+        let deleted = out.contains("\x1b_Ga=d,d=I,i=1,q=2\x1b\\");
+        assert_eq!(deleted, key == "c", "{key}: {out:?}");
+    }
+    let mut out = Vec::new();
+    cache.delete_all(&mut out).unwrap();
+    assert_eq!(String::from_utf8(out).unwrap().matches("d=I").count(), 2);
+}
+
+#[tokio::test]
+async fn a_terminal_without_kitty_gets_no_pictures() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut cache, _rx) = cache(dir.path(), 2);
+    cache.picker.set_protocol_type(ProtocolType::Halfblocks);
+    std::fs::write(dir.path().join("a.jpg"), FIXTURE).unwrap();
+    assert_eq!(cache.get("a", NEVER), None);
+    assert!(cache.in_flight.is_empty(), "no load starts");
+}
+
+#[tokio::test]
+#[ignore = "calls ytimg.com, run with `just test-online`"]
+async fn downloads_a_real_thumbnail() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut cache, mut rx) = cache(dir.path(), 4);
+    let url = "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg";
+    assert!(cache.get("rick", url).is_none());
+    assert!(matches!(next(&mut rx).await, Msg::ThumbReady { .. }));
+    assert!(cache.get("rick", url).is_some());
+    assert!(dir.path().join("rick.jpg").exists());
+}

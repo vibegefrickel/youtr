@@ -1,5 +1,5 @@
-//! The channel avatar: the `og:image` of the channel page. The Atom feed does not carry it. The
-//! page is 1 to 2.5 MB, so youtr fetches it one time per channel and keeps the URL in the store.
+//! The channel avatar: the `og:image` of the channel page, because the feed does not carry it.
+//! The page is 1.3 to 2.4 MB, so the store keeps the URL.
 
 use std::sync::Arc;
 
@@ -13,13 +13,12 @@ use crate::{model::ChannelId, msg::Msg};
 
 /// The channel pages that load at the same time.
 const PARALLEL: usize = 4;
-/// The meta tag that holds the avatar URL.
 const OG_IMAGE: &str = "<meta property=\"og:image\" content=\"";
-/// The size of the avatar in pixels. The channel pane draws it in 6 x 2 cells.
+/// The pixel size of the avatar. The channel pane draws it in 6 x 2 cells.
 const AVATAR_SIZE: u32 = 88;
 
-/// Fetches the avatar of each channel and sends `Msg::AvatarFound`. A failure goes to the log
-/// only, because the newest thumbnail stays as the channel picture.
+/// Sends `Msg::AvatarFound` for each channel. A failure goes to the log only, because the
+/// newest thumbnail stands in.
 pub(crate) async fn fetch_all(channels: Vec<ChannelId>, tx: mpsc::UnboundedSender<Msg>) {
     if channels.is_empty() {
         return;
@@ -27,7 +26,7 @@ pub(crate) async fn fetch_all(channels: Vec<ChannelId>, tx: mpsc::UnboundedSende
     let client = match super::build_client() {
         Ok(client) => client,
         Err(error) => {
-            tracing::warn!("{error:#}");
+            tracing::warn!(error = format!("{error:#}"), "fetch the avatars");
             return;
         }
     };
@@ -52,35 +51,34 @@ pub(crate) async fn fetch_all(channels: Vec<ChannelId>, tx: mpsc::UnboundedSende
                     return;
                 }
             }
-            Err(error) => tracing::warn!(%channel, "avatar: {error:#}"),
+            Err(error) => tracing::warn!(%channel, error = format!("{error:#}"), "fetch an avatar"),
         }
     }
 }
 
-/// One channel page, read for its `og:image`.
 async fn fetch(client: &reqwest::Client, channel: &ChannelId) -> anyhow::Result<String> {
     let response = client
         .get(channel.url())
         .send()
         .await
-        .context("request failed")?;
+        .context("fetch the channel page")?;
     let status = response.status();
     anyhow::ensure!(
         status.is_success(),
-        "the server answered with status {status}"
+        "the channel page answered with HTTP status {status}"
     );
     let html = response.text().await.context("read the channel page")?;
     avatar_url(&html).context("the channel page names no avatar")
 }
 
-/// The `og:image` URL of the page, at the size of the channel pane.
+/// The `og:image` URL at the size of the channel pane.
 fn avatar_url(html: &str) -> Option<String> {
     let (_, rest) = html.split_once(OG_IMAGE)?;
     let (url, _) = rest.split_once('"')?;
     url.starts_with("https://").then(|| resized(url))
 }
 
-/// The yt3 URLs carry their size as `=s900-`. A smaller size saves bytes and decode time.
+/// A yt3 URL carries its size as `=s900-`. A smaller size saves bytes and decode time.
 fn resized(url: &str) -> String {
     let Some((head, tail)) = url.rsplit_once("=s") else {
         return url.to_owned();

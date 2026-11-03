@@ -169,7 +169,7 @@ mod tests {
 
     use super::*;
 
-    /// The widths are fixed, so a longer key or description would be cut without a sign.
+    /// The widths are fixed, so the draw cuts a longer key or description without a sign.
     #[test]
     fn every_entry_fits_its_column_and_the_box_fits_80x24() {
         for (title, keys) in COLUMNS.iter().flat_map(|column| column.iter()) {

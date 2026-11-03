@@ -1,0 +1,152 @@
+//! The cursor moves of the channel pane and the grid, the scroll and the grid size.
+
+use crate::tui::{
+    app::{App, Command, MAX_COLUMNS, PINNED, Pane},
+    keys::Action,
+};
+
+impl App {
+    pub(super) fn apply_channels(&mut self, action: Action) -> Option<Command> {
+        let last = self.order.len() + PINNED - 1;
+        let half = (self.channel_rows / 2).max(1);
+        let target = match action {
+            Action::Down => (self.channel_cursor + 1).min(last),
+            Action::Up => self.channel_cursor.saturating_sub(1),
+            Action::First => 0,
+            Action::Last => last,
+            Action::HalfPageDown => (self.channel_cursor + half).min(last),
+            Action::HalfPageUp => self.channel_cursor.saturating_sub(half),
+            Action::Right | Action::Enter => {
+                self.pane = Pane::Videos;
+                return None;
+            }
+            Action::Back if !self.filter.is_empty() => {
+                self.set_filter(String::new());
+                return None;
+            }
+            Action::Back => return Some(Command::Quit),
+            Action::Left
+            | Action::ToggleWatched
+            | Action::MarkAllWatched
+            | Action::Yes
+            | Action::OpenInBrowser
+            | Action::Filter
+            | Action::Stream
+            | Action::Help
+            | Action::ZoomIn
+            | Action::ZoomOut
+            | Action::ZoomReset
+            | Action::Refresh
+            | Action::Quit => {
+                return None;
+            }
+        };
+        self.select_channel(target);
+        None
+    }
+
+    /// A new entry shows its grid from the top.
+    pub(crate) fn select_channel(&mut self, target: usize) {
+        if target != self.channel_cursor {
+            self.channel_cursor = target;
+            self.video_cursor = 0;
+            self.video_scroll = 0;
+        }
+        self.keep_channel_visible();
+    }
+
+    pub(super) fn apply_videos(&mut self, action: Action) -> Option<Command> {
+        let count = self.videos().len();
+        let last = count.saturating_sub(1);
+        let columns = self.columns;
+        let cursor = self.video_cursor;
+        let half = (self.grid_rows / 2).max(1) * columns;
+        self.video_cursor = match action {
+            Action::Down if cursor / columns < last / columns => (cursor + columns).min(last),
+            Action::Up => cursor.checked_sub(columns).unwrap_or(cursor),
+            Action::Left if cursor.is_multiple_of(columns) => {
+                self.pane = Pane::Channels;
+                cursor
+            }
+            Action::Left => cursor - 1,
+            Action::Right if cursor % columns + 1 < columns => (cursor + 1).min(last),
+            Action::First => 0,
+            Action::Last => last,
+            Action::HalfPageDown => (cursor + half).min(last),
+            Action::HalfPageUp => cursor.saturating_sub(half),
+            Action::Enter => {
+                return self
+                    .selected_video()
+                    .map(|video| Command::Open(video.id.clone()));
+            }
+            Action::Stream => {
+                return self
+                    .selected_video()
+                    .map(|video| Command::Stream(video.id.clone()));
+            }
+            Action::ToggleWatched => return self.toggle_watched(),
+            Action::Back => {
+                self.pane = Pane::Channels;
+                cursor
+            }
+            Action::Down
+            | Action::Right
+            | Action::MarkAllWatched
+            | Action::Yes
+            | Action::OpenInBrowser
+            | Action::Filter
+            | Action::Help
+            | Action::ZoomIn
+            | Action::ZoomOut
+            | Action::ZoomReset
+            | Action::Refresh
+            | Action::Quit => cursor,
+        };
+        self.keep_video_visible();
+        None
+    }
+
+    /// `+` makes the thumbnails larger with one column fewer, `-` smaller with one more.
+    pub(super) fn zoom(&mut self, action: Action) -> Option<Command> {
+        let columns = match action {
+            Action::ZoomIn => self.columns.saturating_sub(1).max(1),
+            Action::ZoomOut => (self.columns + 1).min(MAX_COLUMNS),
+            _ => self.default_columns,
+        };
+        if columns == self.columns {
+            return None;
+        }
+        self.columns = columns;
+        let plural = if columns == 1 { "" } else { "s" };
+        self.status.text = format!("{columns} column{plural}");
+        Some(Command::GridColumns(columns))
+    }
+
+    /// Keeps the cursor on the last video when videos leave the grid.
+    pub(crate) fn keep_cursor_inside(&mut self) {
+        self.video_cursor = self.video_cursor.min(self.videos().len().saturating_sub(1));
+    }
+
+    /// The pinned entries stay on top, so the scroll counts the channels below them only.
+    pub(crate) fn keep_channel_visible(&mut self) {
+        let line = self.channel_cursor.saturating_sub(PINNED);
+        self.channel_scroll = visible_from(self.channel_scroll, line, self.channel_rows);
+    }
+
+    pub(crate) fn keep_video_visible(&mut self) {
+        let row = self.video_cursor / self.columns;
+        self.video_scroll = visible_from(self.video_scroll, row, self.grid_rows);
+    }
+}
+
+/// The first visible line, moved as little as possible so that `line` is on the screen.
+fn visible_from(scroll: usize, line: usize, visible: usize) -> usize {
+    let visible = visible.max(1);
+    if line < scroll {
+        line
+    } else if line >= scroll + visible {
+        line + 1 - visible
+    } else {
+        scroll
+    }
+}

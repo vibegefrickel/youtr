@@ -18,14 +18,14 @@ use crate::{
     store::Store,
 };
 
+/// The id of the channel feed: `yt:channel:` and the channel id without `UC`.
 const CHANNEL_PREFIX: &str = "yt:channel:";
 /// The id of the full-length playlist feed: `yt:playlist:UULF` and the channel id without `UC`.
 const LONG_FORM_PREFIX: &str = "yt:playlist:UULF";
 const VIDEO_PREFIX: &str = "yt:video:";
 const FETCH_TIMEOUT: Duration = Duration::from_secs(20);
 
-/// Parses the Atom XML of a channel feed or of a full-length playlist feed. A `/shorts/` link
-/// marks a short.
+/// Parses the Atom XML of a channel feed or of a full-length playlist feed.
 pub(crate) fn parse(xml: &[u8]) -> anyhow::Result<ChannelFeed> {
     let xml = drop_empty_descriptions(xml);
     let feed = feed_rs::parser::parse(xml.as_slice()).context("the data is not a feed")?;
@@ -79,7 +79,7 @@ fn drop_empty_descriptions(xml: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Turns one entry into a video. An entry that is not a video or has no date is skipped.
+/// `None` for an entry that is no video or has no date. A `/shorts/` link marks a short.
 fn parse_entry(channel: &ChannelId, entry: &feed_rs::model::Entry) -> Option<Video> {
     let Some(id) = entry.id.strip_prefix(VIDEO_PREFIX) else {
         tracing::debug!(entry = %entry.id, "skip an entry that is not a video");
@@ -105,12 +105,11 @@ fn parse_entry(channel: &ChannelId, entry: &feed_rs::model::Entry) -> Option<Vid
     })
 }
 
-/// The publish date, or the update date when the entry has no publish date.
 fn entry_date(entry: &feed_rs::model::Entry) -> Option<DateTime<Utc>> {
     entry.published.or(entry.updated)
 }
 
-/// One HTTP client for a whole refresh round, so the connections are reused.
+/// One client for a whole round, so the connections stay open.
 fn build_client() -> anyhow::Result<reqwest::Client> {
     reqwest::Client::builder()
         .user_agent(concat!("youtr/", env!("CARGO_PKG_VERSION")))
@@ -119,8 +118,8 @@ fn build_client() -> anyhow::Result<reqwest::Client> {
         .context("build the HTTP client")
 }
 
-/// Fetches and parses the feed of one channel. The name and avatar of `channels.toml` win.
-/// The full-length playlist comes first. A channel without one gets its channel feed.
+/// The full-length playlist feed, or the channel feed for a channel without one. The name and
+/// the avatar of `channels.toml` win over the feed.
 async fn fetch(client: &reqwest::Client, channel: &Channel) -> anyhow::Result<ChannelFeed> {
     let bytes = if let Some(bytes) = get(client, &channel.id.feed_url()).await? {
         bytes
@@ -142,21 +141,20 @@ async fn fetch(client: &reqwest::Client, channel: &Channel) -> anyhow::Result<Ch
 /// The body of a feed URL. `None` for a 404, because a channel without full-length videos has
 /// no `UULF` playlist.
 async fn get(client: &reqwest::Client, url: &str) -> anyhow::Result<Option<Vec<u8>>> {
-    let response = client.get(url).send().await.context("request failed")?;
+    let response = client.get(url).send().await.context("fetch the feed")?;
     let status = response.status();
     if status == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
     }
     if !status.is_success() {
-        bail!("the server answered with status {status}");
+        bail!("the feed answered with HTTP status {status}");
     }
-    let bytes = response.bytes().await.context("read the response")?;
+    let bytes = response.bytes().await.context("read the feed")?;
     Ok(Some(bytes.to_vec()))
 }
 
-/// One refresh round: fetches every channel, `config.parallel_fetches` at a time. Each result
-/// goes out as `Msg::FeedFetched` or `Msg::FeedFailed`, then `Msg::RefreshDone` ends the round.
-/// The caller merges the feeds into the store.
+/// One refresh round over every channel, `config.parallel_fetches` at a time. Each result goes
+/// out as `Msg::FeedFetched` or `Msg::FeedFailed`, and `Msg::RefreshDone` ends the round.
 pub(crate) async fn refresh_all(
     config: &Config,
     channels: Vec<Channel>,
@@ -165,7 +163,7 @@ pub(crate) async fn refresh_all(
     let client = match build_client() {
         Ok(client) => client,
         Err(error) => {
-            tracing::warn!("{error:#}");
+            tracing::warn!(error = format!("{error:#}"), "start the refresh round");
             send_failures(&channels, &error, &tx);
             send_done(&tx);
             return;
@@ -186,20 +184,20 @@ pub(crate) async fn refresh_all(
         match result {
             Ok(true) => {}
             Ok(false) => return,
-            Err(error) => tracing::warn!("a fetch task failed: {error}"),
+            Err(error) => tracing::warn!(%error, "a fetch task failed"),
         }
     }
     send_done(&tx);
 }
 
-/// Ends the round. A send error means the TUI quit, so it only logs.
+/// A send error means that the TUI quit.
 fn send_done(tx: &mpsc::UnboundedSender<Msg>) {
     if tx.send(Msg::RefreshDone).is_err() {
         tracing::debug!("the TUI quit during the refresh round");
     }
 }
 
-/// Reports a failed client build for every channel. Stops quietly when the TUI quit.
+/// Reports a failed client build for every channel.
 fn send_failures(channels: &[Channel], error: &anyhow::Error, tx: &mpsc::UnboundedSender<Msg>) {
     for channel in channels {
         let failed = Msg::FeedFailed {
@@ -212,7 +210,7 @@ fn send_failures(channels: &[Channel], error: &anyhow::Error, tx: &mpsc::Unbound
     }
 }
 
-/// Fetches one channel and sends the result. Returns false when the TUI quit.
+/// `false` when the TUI quit.
 async fn fetch_and_send(
     client: &reqwest::Client,
     channel: Channel,
@@ -221,7 +219,7 @@ async fn fetch_and_send(
     let msg = match fetch(client, &channel).await {
         Ok(feed) => Msg::FeedFetched(feed),
         Err(error) => {
-            tracing::warn!(channel = %channel.id, "feed failed: {error:#}");
+            tracing::warn!(channel = %channel.id, error = format!("{error:#}"), "a feed failed");
             Msg::FeedFailed {
                 channel: channel.id,
                 error: format!("{error:#}"),
@@ -231,8 +229,7 @@ async fn fetch_and_send(
     tx.send(msg).is_ok()
 }
 
-/// `youtr refresh`: fetches every channel in `channels.toml`, merges the feeds into the store
-/// and saves it.
+/// `youtr refresh`: one round without the TUI. It merges the feeds into the store and saves it.
 #[expect(clippy::print_stdout, reason = "`youtr refresh` is a CLI command")]
 pub(crate) async fn refresh_once(config: &Config, paths: &Paths) -> anyhow::Result<()> {
     let channels = Channels::load(paths)?.channels;
