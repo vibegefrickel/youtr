@@ -32,7 +32,7 @@ just test-online     # also the ignored tests that call youtube.com (YOUTR_TEST_
 just coverage        # line coverage summary (cargo-llvm-cov)
 just build | run | install | uninstall
 just hooks           # install the pre-commit hook (fmt + clippy). `git commit -n` skips it once
-just fmt | lint | doc | deny | audit | outdated   # the single steps
+just fmt | lint | doc | deny | outdated   # the single steps
 just dist            # arm64 binary in dist/ (dist profile, ad-hoc codesign, sha256)
 just render          # dist + the filled formula and install.sh in dist/, publishes nothing
 just release         # check + tag + Codeberg release + tap (maintainer only)
@@ -93,13 +93,15 @@ src/paths.rs       the XDG directories and the file names
 src/config.rs      config.toml (Config) and channels.toml (Channels)
 src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed
 src/msg.rs         Msg: what the background tasks send to the TUI loop
-src/feed/          the feeds (mod.rs), the avatars (avatar.rs), the Takeout import (import.rs)
-src/store.rs       the feeds file, the watched list, the view file, merge, the channel order
+src/feed/          the parse (parse.rs), the fetch (fetch.rs), the refresh round (refresh.rs),
+                   the avatars (avatar.rs), the Takeout import (import.rs)
+src/store/         the store and the channel order (mod.rs), the merge (merge.rs), view.json
+                   (view.rs), the JSON files (files.rs)
 src/thumbs/        the cache and its LRU (mod.rs), the background load (load.rs), the Kitty commands (kitty.rs)
 src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the video files (files.rs), mpv (mpv.rs)
-src/tui/           terminal setup (mod.rs), session/ (event loop, messages, downloads, desktop), app/ (state,
-                   navigation, marks, filter, queue), draw/ (layout, channels, grid, pictures), keys, mouse,
-                   format, help
+src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
+                   desktop), app/ (state, lists, navigation, marks, filter, queue), mouse/ (handler,
+                   layout), draw/ (layout, channels, grid, pictures), keys, format, help
 docs/PLAN.md       the design, the milestones and the open questions
 packaging/         the Homebrew formula and the installer templates
 ```
