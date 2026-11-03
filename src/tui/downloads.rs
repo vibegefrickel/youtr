@@ -1,52 +1,12 @@
 //! The download queue: which videos have a file, which one downloads now, and which ones
 //! wait. One yt-dlp runs at a time.
 
-use std::{
-    collections::HashSet,
-    path::{Path, PathBuf},
-};
-
 use chrono::{DateTime, Duration, Utc};
 
 use crate::{
     model::{ChannelFeed, Video, VideoId},
     tui::app::App,
 };
-
-/// The video containers that count as a downloaded file. The list is the list of
-/// `player::find_downloaded`, so a thumbnail or a subtitle file gives no `✓`.
-const VIDEO_EXTENSIONS: [&str; 11] = [
-    "mp4", "mkv", "webm", "avi", "mov", "flv", "wmv", "mpeg", "mpg", "m4v", "3gp",
-];
-
-/// The ids of the video files in the download directory, from one directory read. It uses the
-/// rule of `player::find_downloaded`, which reads the directory once per video.
-pub(crate) fn downloaded_ids(dir: &Path) -> HashSet<VideoId> {
-    video_files(dir).map(|(id, _)| id).collect()
-}
-
-/// The video files of the directory with their ids. A missing directory has none.
-pub(crate) fn video_files(dir: &Path) -> impl Iterator<Item = (VideoId, PathBuf)> {
-    std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.is_file())
-        .filter_map(|path| Some((video_id_of(&path)?, path)))
-}
-
-/// The id of a file named `<title> [<id>].<ext>`. Only a video container counts. A temporary
-/// file of yt-dlp (`.part`, `.part-Frag1`, `.ytdl`) has another extension, so it does not count.
-fn video_id_of(path: &Path) -> Option<VideoId> {
-    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-    if !VIDEO_EXTENSIONS.contains(&extension.as_str()) {
-        return None;
-    }
-    let stem = path.file_stem()?.to_str()?.strip_suffix(']')?;
-    let (_, id) = stem.rsplit_once('[')?;
-    (!id.is_empty()).then(|| VideoId::new(id))
-}
 
 impl App {
     /// The marker of the age line: the file exists, it downloads now, or it waits.
@@ -123,26 +83,6 @@ mod tests {
         store::Store,
         tui::app::tests::{feed, grid},
     };
-
-    #[test]
-    fn downloaded_ids_take_only_video_files() {
-        let dir = tempfile::tempdir().unwrap();
-        for name in [
-            "Title [abc12345678].mp4",
-            "Other [xyz12345678].mp4.part",
-            "Third [def12345678].f137.mp4.ytdl",
-            "Fourth [ghi12345678].f137.mp4.part-Frag1",
-            "Fifth [jkl12345678].webp",
-            "Sixth [mno12345678].jpg",
-            "Seventh [pqr12345678].en.vtt",
-            "notes.txt",
-        ] {
-            std::fs::write(dir.path().join(name), b"").unwrap();
-        }
-        let ids = downloaded_ids(dir.path());
-        assert_eq!(ids, HashSet::from([VideoId::new("abc12345678")]));
-        assert!(downloaded_ids(&dir.path().join("missing")).is_empty());
-    }
 
     #[test]
     fn the_queue_takes_only_new_unwatched_videos_without_a_file() {

@@ -17,6 +17,14 @@ pub(crate) enum Action {
     Enter,
     Refresh,
     ToggleWatched,
+    /// `W`: every unwatched video of the selected entry, after a question.
+    MarkAllWatched,
+    /// `y`: the answer to the question of the status line. Without a question, it copies the URL.
+    Yes,
+    /// `o`: opens the video or the channel in the browser.
+    OpenInBrowser,
+    /// `/`: starts the filter of the channel list.
+    Filter,
     Back,
     Quit,
 }
@@ -54,6 +62,10 @@ impl KeyMap {
             KeyCode::Enter => Action::Enter,
             KeyCode::Char('r') => Action::Refresh,
             KeyCode::Char('w') => Action::ToggleWatched,
+            KeyCode::Char('W') => Action::MarkAllWatched,
+            KeyCode::Char('y') => Action::Yes,
+            KeyCode::Char('o') => Action::OpenInBrowser,
+            KeyCode::Char('/') => Action::Filter,
             KeyCode::Esc => Action::Back,
             KeyCode::Char('q') => Action::Quit,
             _ => return None,
@@ -100,6 +112,10 @@ mod tests {
             (KeyCode::Enter, Action::Enter),
             (KeyCode::Char('r'), Action::Refresh),
             (KeyCode::Char('w'), Action::ToggleWatched),
+            (KeyCode::Char('W'), Action::MarkAllWatched),
+            (KeyCode::Char('y'), Action::Yes),
+            (KeyCode::Char('o'), Action::OpenInBrowser),
+            (KeyCode::Char('/'), Action::Filter),
             (KeyCode::Esc, Action::Back),
             (KeyCode::Char('q'), Action::Quit),
         ] {

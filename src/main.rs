@@ -2,13 +2,6 @@
 //! feed of each channel, shows the videos as a thumbnail grid, downloads a selected video with
 //! yt-dlp and plays the file in mpv. It never talks to the YouTube API and it hides shorts.
 
-// The skeleton declares the shared types and the module signatures before the modules use
-// them. Milestone 2 of docs/PLAN.md wires everything and removes this attribute.
-#![expect(
-    dead_code,
-    reason = "skeleton: the milestone 1 workers fill the modules"
-)]
-
 mod config;
 mod feed;
 mod model;
@@ -24,8 +17,6 @@ use std::path::PathBuf;
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
-// rustls is a dependency for its `ring` feature only: reqwest picks the single enabled provider.
-use rustls as _;
 
 use crate::{config::Config, paths::Paths};
 
@@ -46,12 +37,24 @@ enum Command {
     Paths,
 }
 
+/// reqwest with `rustls-no-provider` needs a process-level TLS provider. ring is the one that
+/// `Cargo.toml` enables. A second install returns an error, and the first provider stays.
+pub(crate) fn install_tls_provider() {
+    if rustls::crypto::ring::default_provider()
+        .install_default()
+        .is_err()
+    {
+        tracing::debug!("a TLS provider is installed already");
+    }
+}
+
 /// The tokio runtime wraps everything, so the feed fetches, the thumbnail downloads and the
 /// yt-dlp process share one executor with the TUI loop.
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     let paths = Paths::from_env()?;
     init_logging(&paths)?;
+    install_tls_provider();
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "youtr starts");
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

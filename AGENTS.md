@@ -12,7 +12,8 @@ a selected video with yt-dlp and plays the file in mpv.
 - youtr is a viewer. It adds, edits and deletes nothing in the TUI. `youtr import` writes the
   channel list from a Google Takeout CSV. The user edits `channels.toml` by hand for the rest.
 - youtr hides shorts. The feed marks a short with a `/shorts/` link.
-- youtr calls no YouTube API and needs no login. It fetches feeds, thumbnails and nothing else.
+- youtr calls no YouTube API and needs no login. It fetches feeds, thumbnails and, for the
+  avatar, the channel page. It fetches nothing else.
 - The target is macOS on Apple Silicon, in Ghostty. Pictures go through the Kitty graphics
   protocol, as in schnattr and viewr.
 - The maintainer is the only user today. Write user-facing texts for other people anyway.
@@ -92,7 +93,7 @@ src/config.rs      config.toml (Config) and channels.toml (Channels)
 src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed
 src/msg.rs         Msg: what the background tasks send to the TUI loop
 src/feed/          fetch and parse the Atom feeds, the refresh round, the Takeout import
-src/store.rs       feeds.json and watched.json, merge, the channel order
+src/store.rs       feeds-long-form.json and watched.json, merge, the channel order
 src/thumbs/        thumbnail download, decode, Kitty drawing, LRU
 src/player/        yt-dlp with progress, the downloaded-file lookup, mpv
 src/tui/           session (event loop, messages), app state, downloads, keys, draw, grid, format
@@ -104,7 +105,9 @@ packaging/         the Homebrew formula and the installer templates
 
 - The feed names `hqdefault.jpg` (480x360 with black bars). youtr builds the
   `mqdefault.jpg` URL (320x180, no bars) from the video id instead.
-- The feed holds 15 entries. The store keeps older videos after a merge.
+- youtr fetches the `UULF` playlist feed of a channel, not the channel feed. That feed holds
+  no shorts and no live streams. It holds 15 entries. The store keeps older videos after a
+  merge.
 - `unused_crate_dependencies` is a warning, and `just check` makes it an error. The module
   stubs hold `use crate_name as _;` lines for crates that no code uses yet. Remove the line
   when your code uses the crate.

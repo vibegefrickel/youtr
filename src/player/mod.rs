@@ -1,7 +1,10 @@
 //! Download and playback: run yt-dlp for one video, report its progress, find a file that is
 //! downloaded already, and start mpv on the file.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, bail};
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -11,32 +14,37 @@ use crate::{config::Config, model::VideoId, msg::Msg};
 
 /// Finds a downloaded video file by its id so the user can watch it without a new download.
 pub(crate) fn find_downloaded(download_dir: &Path, video: &VideoId) -> Option<PathBuf> {
-    let suffix = format!("[{}]", video.as_str());
-    let entries = std::fs::read_dir(download_dir).ok()?;
-    entries
-        .filter_map(Result::ok)
-        .filter(|entry| entry.path().is_file())
-        .filter(|entry| {
-            entry
-                .path()
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .is_some_and(|stem| stem.ends_with(&suffix))
-        })
-        .find(|entry| {
-            entry
-                .path()
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| is_video_extension(ext) && !is_temporary_extension(ext))
-        })
-        .map(|entry| entry.path())
+    video_files(download_dir)
+        .find(|(id, _)| id == video)
+        .map(|(_, path)| path)
 }
 
-/// Checks whether yt-dlp is still writing the file.
-fn is_temporary_extension(ext: &str) -> bool {
-    let ext = ext.to_ascii_lowercase();
-    ext == "part" || ext == "ytdl" || ext.starts_with("part-")
+/// The ids of the video files in the directory from one directory read, for the grid markers.
+pub(crate) fn downloaded_ids(download_dir: &Path) -> HashSet<VideoId> {
+    video_files(download_dir).map(|(id, _)| id).collect()
+}
+
+/// The video files of the directory with their ids. A missing directory has none.
+pub(crate) fn video_files(download_dir: &Path) -> impl Iterator<Item = (VideoId, PathBuf)> {
+    std::fs::read_dir(download_dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file())
+        .filter_map(|path| Some((video_id_of(&path)?, path)))
+}
+
+/// The id of a file named `<title> [<id>].<ext>`. Only a video container counts, so a thumbnail
+/// or a temporary file of yt-dlp (`.part`, `.part-Frag1`, `.ytdl`) gives no id.
+fn video_id_of(path: &Path) -> Option<VideoId> {
+    let extension = path.extension()?.to_str()?;
+    if !is_video_extension(extension) {
+        return None;
+    }
+    let stem = path.file_stem()?.to_str()?.strip_suffix(']')?;
+    let (_, id) = stem.rsplit_once('[')?;
+    (!id.is_empty()).then(|| VideoId::new(id))
 }
 
 /// Checks whether a file extension is a video container so thumbnails do not match.
@@ -52,6 +60,9 @@ fn yt_dlp_arguments(config: &Config, dir: &Path, video: &VideoId) -> Vec<String>
     let mut args = Vec::new();
     args.extend_from_slice(&config.yt_dlp_args);
     args.push("--no-playlist".into());
+    // A running live stream records for hours and an upcoming premiere fails. Both stay out.
+    args.push("--match-filter".into());
+    args.push("!is_live & live_status!=is_upcoming".into());
     args.push("--newline".into());
     args.push("--progress".into());
     args.push("--no-colors".into());
@@ -219,6 +230,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn downloaded_ids_take_only_video_files() {
+        let dir = tempdir().unwrap();
+        let names = [
+            "Title [abc12345678].mp4",
+            "Other [xyz12345678].mp4.part",
+            "Pic [pic12345678].webp",
+            "Frag [frg12345678].mp4.part-Frag1",
+        ];
+        for name in names {
+            fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        let ids = downloaded_ids(dir.path());
+        assert_eq!(ids, HashSet::from([VideoId::new("abc12345678")]));
+        assert!(downloaded_ids(&dir.path().join("missing")).is_empty());
+    }
+
+    #[test]
     fn find_downloaded_finds_matching_file() {
         let dir = tempdir().unwrap();
         fs::write(dir.path().join("Title [abc123].mp4"), b"").unwrap();
@@ -271,6 +299,8 @@ mod tests {
                 "--format",
                 "best",
                 "--no-playlist",
+                "--match-filter",
+                "!is_live & live_status!=is_upcoming",
                 "--newline",
                 "--progress",
                 "--no-colors",

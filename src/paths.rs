@@ -55,8 +55,14 @@ impl Paths {
         self.config_dir.join("channels.toml")
     }
 
-    /// The merged feeds of all channels.
+    /// The merged feeds of all channels. The name changed when youtr moved to the full-length
+    /// playlist feeds, so no old live stream or short survives in it.
     pub(crate) fn feeds_file(&self) -> PathBuf {
+        self.cache_dir.join("feeds-long-form.json")
+    }
+
+    /// The feeds file before the full-length playlist feeds. youtr erases it at the start.
+    pub(crate) fn legacy_feeds_file(&self) -> PathBuf {
         self.cache_dir.join("feeds.json")
     }
 

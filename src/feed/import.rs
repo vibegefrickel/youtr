@@ -1,5 +1,6 @@
 //! `youtr import <file>`: reads the `subscriptions.csv` of a Google Takeout export (columns
-//! `Channel Id`, `Channel Url`, `Channel Title`) and adds the channels to `channels.toml`.
+//! `Channel Id`, `Channel Url`, `Channel Title`, in any case) and adds the channels to
+//! `channels.toml`.
 //! Channels that are in the file already keep their place.
 
 use std::{collections::HashSet, path::Path};
@@ -37,7 +38,8 @@ pub(crate) fn run(paths: &Paths, file: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The channels of the CSV text, in file order. A BOM and cell padding are dropped.
+/// The channels of the CSV text, in file order. A BOM and cell padding are dropped. The column
+/// names ignore case, because Takeout writes `Channel Id` or `Channel ID`.
 fn read_rows(text: &str) -> anyhow::Result<Vec<Channel>> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut reader = csv::ReaderBuilder::new()
@@ -47,7 +49,7 @@ fn read_rows(text: &str) -> anyhow::Result<Vec<Channel>> {
     let column = |name: &str| {
         headers
             .iter()
-            .position(|header| header == name)
+            .position(|header| header.eq_ignore_ascii_case(name))
             .with_context(|| format!("the CSV has no `{name}` column"))
     };
     let (id_column, title_column) = (column("Channel Id")?, column("Channel Title")?);
@@ -105,6 +107,15 @@ mod tests {
     #[test]
     fn a_csv_without_rows_is_an_error() {
         assert!(read_rows("Channel Id,Channel Url,Channel Title\n").is_err());
+    }
+
+    #[test]
+    fn column_names_ignore_case_and_blank_lines_are_skipped() {
+        let text = "Channel ID,Channel URL,Channel title\nUC1,http://x,One\n\n\n\n";
+        let rows = read_rows(text).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id.as_str(), "UC1");
+        assert_eq!(rows[0].name, "One");
     }
 
     #[test]

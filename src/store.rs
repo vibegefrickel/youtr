@@ -26,8 +26,10 @@ pub(crate) struct Store {
 }
 
 impl Store {
-    /// Reads both files. A missing file is an empty store, a broken file is an error.
+    /// Reads both files. A missing file is an empty store, a broken file is an error. The old
+    /// feeds file holds live streams from the channel feeds, so it goes.
     pub(crate) fn load(paths: &Paths) -> anyhow::Result<Self> {
+        remove_legacy_feeds(&paths.legacy_feeds_file());
         Ok(Self {
             feeds: read_json(&paths.feeds_file())?.unwrap_or_default(),
             watched: read_json(&paths.watched_file())?.unwrap_or_default(),
@@ -50,7 +52,12 @@ impl Store {
                 |channel| match old.iter().position(|feed| feed.channel.id == channel.id) {
                     Some(index) => {
                         let mut feed = old.swap_remove(index);
+                        let avatar = feed.channel.avatar_url.take();
                         feed.channel = channel.clone();
+                        // A found avatar stays until `channels.toml` names one.
+                        if feed.channel.avatar_url.is_none() {
+                            feed.channel.avatar_url = avatar;
+                        }
                         feed
                     }
                     None => ChannelFeed::new(channel.clone()),
@@ -80,12 +87,35 @@ impl Store {
                 .filter(|video| !listed.contains(&video.id)),
         );
         sort_and_cap(&mut videos);
+        let avatar = known.channel.avatar_url.take();
         *known = ChannelFeed { videos, ..feed };
+        // The feed carries no avatar, so a fetch keeps the one that the store found.
+        if known.channel.avatar_url.is_none() {
+            known.channel.avatar_url = avatar;
+        }
     }
 
-    /// Marks a video as watched. Returns true when the video was not marked before.
-    pub(crate) fn mark_watched(&mut self, video: &VideoId) -> bool {
-        self.watched.insert(video.clone())
+    /// Stores the avatar that the channel page names. `true` when the URL is new.
+    pub(crate) fn set_avatar(&mut self, channel: &ChannelId, url: String) -> bool {
+        let Some(feed) = self
+            .feeds
+            .iter_mut()
+            .find(|feed| feed.channel.id == *channel)
+        else {
+            return false;
+        };
+        let changed = feed.channel.avatar_url.as_deref() != Some(url.as_str());
+        feed.channel.avatar_url = Some(url);
+        changed
+    }
+
+    /// The channels without an avatar, for one fetch of the channel page each.
+    pub(crate) fn channels_without_avatar(&self) -> Vec<ChannelId> {
+        self.feeds
+            .iter()
+            .filter(|feed| feed.channel.avatar_url.is_none())
+            .map(|feed| feed.channel.id.clone())
+            .collect()
     }
 
     /// The channel ids in display order: the channel with the newest full-length video first.
@@ -103,6 +133,16 @@ impl Store {
 fn sort_and_cap(videos: &mut Vec<Video>) {
     videos.sort_by_key(|video| std::cmp::Reverse(video.published));
     videos.truncate(MAX_VIDEOS);
+}
+
+/// Erases the feeds file of the channel feeds. It is a cache of public data, so an error only
+/// goes to the log.
+fn remove_legacy_feeds(path: &Path) {
+    match std::fs::remove_file(path) {
+        Ok(()) => tracing::info!(path = %path.display(), "erased the old feeds file"),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => tracing::warn!(path = %path.display(), %error, "erase the old feeds file"),
+    }
 }
 
 /// `None` when the file does not exist.
@@ -159,6 +199,38 @@ mod tests {
             views: Some(3),
         });
         feed
+    }
+
+    #[test]
+    fn merge_and_sync_keep_a_found_avatar() {
+        let mut store = Store::default();
+        store.merge(feed("UC1", 3));
+        assert_eq!(store.channels_without_avatar(), [ChannelId::new("UC1")]);
+        assert!(store.set_avatar(&ChannelId::new("UC1"), "https://a/x".to_owned()));
+        assert!(!store.set_avatar(&ChannelId::new("UC1"), "https://a/x".to_owned()));
+        store.merge(feed("UC1", 1));
+        let channels = [Channel {
+            id: ChannelId::new("UC1"),
+            name: "renamed".into(),
+            avatar_url: None,
+        }];
+        store.sync_channels(&channels);
+        assert_eq!(store.feeds[0].channel.name, "renamed");
+        assert_eq!(
+            store.feeds[0].channel.avatar_url.as_deref(),
+            Some("https://a/x")
+        );
+        assert!(store.channels_without_avatar().is_empty());
+    }
+
+    #[test]
+    fn load_erases_the_legacy_feeds_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(dir.path());
+        std::fs::create_dir_all(&paths.cache_dir).unwrap();
+        std::fs::write(paths.legacy_feeds_file(), "[]").unwrap();
+        Store::load(&paths).unwrap();
+        assert!(!paths.legacy_feeds_file().exists());
     }
 
     #[test]
@@ -288,13 +360,5 @@ mod tests {
         store.merge(feed_of("UC1", new));
         assert_eq!(store.feeds[0].videos.len(), MAX_VIDEOS);
         assert_eq!(store.feeds[0].videos[0].id.as_str(), "new0");
-    }
-
-    #[test]
-    fn mark_watched_reports_a_new_id_once() {
-        let mut store = Store::default();
-        let id = VideoId::new("abc");
-        assert!(store.mark_watched(&id));
-        assert!(!store.mark_watched(&id));
     }
 }

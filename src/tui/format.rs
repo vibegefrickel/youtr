@@ -24,22 +24,6 @@ pub(crate) fn age(published: DateTime<Utc>, now: DateTime<Utc>) -> String {
     format!("{count} {unit}{plural} ago")
 }
 
-/// The view count in the short form of YouTube, so the age line fits a narrow cell.
-pub(crate) fn views(count: u64) -> String {
-    let (unit, suffix) = match count {
-        0..1_000 => return count.to_string(),
-        1_000..1_000_000 => (1_000, "K"),
-        1_000_000..1_000_000_000 => (1_000_000, "M"),
-        _ => (1_000_000_000, "B"),
-    };
-    let tenths = count * 10 / unit;
-    match (tenths / 10, tenths % 10) {
-        (whole, 0) => format!("{whole}{suffix}"),
-        (whole, fraction) if whole < 10 => format!("{whole}.{fraction}{suffix}"),
-        (whole, _) => format!("{whole}{suffix}"),
-    }
-}
-
 /// Wraps on spaces into at most `lines` lines of `width` columns. A cut title ends in `…`, so
 /// the reader sees that text is missing.
 pub(crate) fn wrap_title(title: &str, width: usize, lines: usize) -> Vec<String> {
@@ -135,21 +119,18 @@ mod tests {
     }
 
     #[test]
-    fn views_use_the_short_form() {
-        assert_eq!(views(320), "320");
-        assert_eq!(views(1_000), "1K");
-        assert_eq!(views(1_520), "1.5K");
-        assert_eq!(views(320_400), "320K");
-        assert_eq!(views(999_999), "999K");
-        assert_eq!(views(1_100_000), "1.1M");
-        assert_eq!(views(2_000_000_000), "2B");
-    }
-
-    #[test]
     fn a_long_title_wraps_into_two_lines_with_an_ellipsis() {
         let lines = wrap_title("The quick brown fox jumps over the lazy dog", 15, 2);
         assert_eq!(lines, ["The quick brown", "fox jumps over…"]);
         assert!(lines.iter().all(|line| line.width() <= 15));
+    }
+
+    #[test]
+    fn a_long_title_cuts_to_one_line_with_an_ellipsis() {
+        let lines = wrap_title("Did the AI bubble just pop this week", 16, 1);
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].ends_with('…'), "{lines:?}");
+        assert!(lines[0].width() <= 16, "{lines:?}");
     }
 
     #[test]

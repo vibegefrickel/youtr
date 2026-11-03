@@ -1,18 +1,22 @@
 //! The session: the app state plus the work that the event loop starts. Refresh rounds,
 //! downloads and the player run here, and the messages of their tasks come back here.
 
-use std::path::{Path, PathBuf};
+use std::{
+    io::Write as _,
+    path::{Path, PathBuf},
+    process::Stdio,
+};
 
 use anyhow::Context;
 use chrono::{Local, Utc};
-use crossterm::event::Event;
+use crossterm::event::{Event, KeyEventKind};
 use ratatui::DefaultTerminal;
 use tokio::sync::mpsc;
 
 use crate::{
     config::Config,
     feed,
-    model::{Channel, VideoId},
+    model::{Channel, ChannelId, VideoId},
     msg::Msg,
     paths::Paths,
     player,
@@ -20,9 +24,9 @@ use crate::{
     thumbs::ThumbCache,
     tui::{
         app::{App, Command},
-        downloads, draw,
+        delete_pictures, draw,
         keys::KeyMap,
-        refresh_timer, terminal_events, tick,
+        terminal_events,
     },
 };
 
@@ -73,11 +77,12 @@ impl Session {
         mut messages: mpsc::UnboundedReceiver<Msg>,
     ) -> anyhow::Result<()> {
         let mut events = terminal_events()?;
-        let mut timer = refresh_timer(self.config.refresh_minutes);
         self.scan_downloads();
         self.start_round();
+        self.fetch_avatars(self.app.store.channels_without_avatar());
         loop {
             self.start_next_download();
+            delete_pictures(terminal.backend_mut(), &thumbs.take_evicted())?;
             terminal.draw(|frame| draw::draw(frame, &mut self.app, thumbs))?;
             tokio::select! {
                 event = events.recv() => match event {
@@ -90,7 +95,6 @@ impl Session {
                     None => return Ok(()),
                 },
                 Some(message) = messages.recv() => self.on_message(message),
-                () = tick(timer.as_mut()) => self.start_round(),
             }
         }
     }
@@ -100,15 +104,38 @@ impl Session {
         let Event::Key(key) = event else {
             return false;
         };
+        // The filter input takes the letters, so `q` and `j` go into the text.
+        if self.app.filtering && key.kind != KeyEventKind::Release {
+            self.app.filter_key(*key);
+            return false;
+        }
         let Some(action) = self.keys.action(*key) else {
             return false;
         };
         self.app.status.error = None;
         match self.app.apply(action) {
-            Some(Command::Quit) => return true,
-            Some(Command::Refresh) => self.start_round(),
+            Some(Command::Quit) => {
+                // The round saves at its end. A quit before that keeps the feeds that arrived.
+                if self.app.refreshing {
+                    self.save();
+                }
+                return true;
+            }
+            Some(Command::Refresh) => {
+                self.start_round();
+                // A manual refresh also looks for new avatars, in the background.
+                let channels = self
+                    .channels
+                    .iter()
+                    .map(|channel| channel.id.clone())
+                    .collect();
+                self.fetch_avatars(channels);
+            }
             Some(Command::Open(video)) => self.open(video),
             Some(Command::Marked { video, watched }) => self.marked(&video, watched),
+            Some(Command::MarkedAll(videos)) => self.marked_all(&videos),
+            Some(Command::Browse(url)) => self.report(open_in_browser(&url), "opened", &url),
+            Some(Command::Copy(url)) => self.report(copy_to_clipboard(&url), "copied", &url),
             None => {}
         }
         false
@@ -116,10 +143,7 @@ impl Session {
 
     fn on_message(&mut self, message: Msg) {
         match message {
-            Msg::FeedFetched(feed) => {
-                self.app.merge(feed);
-                self.save();
-            }
+            Msg::FeedFetched(feed) => self.app.merge(feed),
             Msg::FeedFailed { channel, error } => {
                 let name = self
                     .app
@@ -131,9 +155,11 @@ impl Session {
             Msg::RefreshDone => {
                 self.app.refreshing = false;
                 self.app.status.text = format!("refreshed {}", Local::now().format("%H:%M"));
+                self.save();
                 self.scan_downloads();
             }
-            Msg::ThumbReady { .. } | Msg::ThumbFailed { .. } => {}
+            Msg::ThumbReady { key } => tracing::trace!(%key, "a thumbnail is ready"),
+            Msg::ThumbFailed { key, error } => tracing::warn!(%key, %error, "a thumbnail failed"),
             Msg::DownloadProgress {
                 video,
                 percent,
@@ -151,7 +177,13 @@ impl Session {
                 self.app.failed.insert(video);
                 self.app.status.error = Some(format!("download failed: {error}"));
             }
-            Msg::PlayerExited { success, .. } => {
+            Msg::AvatarFound { channel, url } => {
+                if self.app.store.set_avatar(&channel, url) {
+                    self.save();
+                }
+            }
+            Msg::PlayerExited { video, success } => {
+                tracing::info!(%video, success, "mpv ended");
                 let text = if success { "mpv ended" } else { "mpv failed" };
                 text.clone_into(&mut self.app.status.text);
             }
@@ -171,9 +203,18 @@ impl Session {
         tokio::spawn(async move { feed::refresh_all(&config, channels, tx).await });
     }
 
+    /// Loads the avatars from the channel pages. Each one arrives as `Msg::AvatarFound`.
+    fn fetch_avatars(&self, channels: Vec<ChannelId>) {
+        if channels.is_empty() {
+            return;
+        }
+        let tx = self.tx.clone();
+        tokio::spawn(async move { feed::avatar::fetch_all(channels, tx).await });
+    }
+
     /// Reads the download directory and refills the queue of the automatic downloads.
     fn scan_downloads(&mut self) {
-        self.app.downloaded = downloads::downloaded_ids(&self.download_dir());
+        self.app.downloaded = player::downloaded_ids(&self.download_dir());
         self.app
             .rebuild_queue(self.config.auto_download_days, Utc::now());
     }
@@ -263,6 +304,30 @@ impl Session {
         }
     }
 
+    /// Erases the files of the videos that `W` marked, then saves one time.
+    fn marked_all(&mut self, videos: &[VideoId]) {
+        self.save();
+        let dir = self.download_dir();
+        for video in videos {
+            if self.app.downloaded.contains(video)
+                && let Some(path) = (self.find_file)(&dir, video)
+            {
+                self.delete_file(video, &path);
+            }
+        }
+    }
+
+    /// The status line names the URL, or the error of the helper program.
+    fn report(&mut self, result: anyhow::Result<()>, done: &str, url: &str) {
+        match result {
+            Ok(()) => self.app.status.text = format!("{done} {url}"),
+            Err(error) => {
+                tracing::warn!("{error:#}");
+                self.app.status.error = Some(format!("{error:#}"));
+            }
+        }
+    }
+
     /// The only place that deletes a file of the user: the video file of a watched video.
     fn delete_file(&mut self, video: &VideoId, path: &Path) {
         match std::fs::remove_file(path) {
@@ -307,6 +372,38 @@ fn progress(title: &str, percent: f32, eta: Option<&str>) -> String {
     text
 }
 
+/// `open` hands the URL to the default browser of macOS and returns after a moment.
+fn open_in_browser(url: &str) -> anyhow::Result<()> {
+    let status = std::process::Command::new("open")
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .context("run open")?;
+    anyhow::ensure!(status.success(), "open failed: {status}");
+    Ok(())
+}
+
+/// `pbcopy` puts the URL into the clipboard of macOS.
+fn copy_to_clipboard(url: &str) -> anyhow::Result<()> {
+    let mut child = std::process::Command::new("pbcopy")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .context("run pbcopy")?;
+    child
+        .stdin
+        .take()
+        .context("pbcopy has no stdin")?
+        .write_all(url.as_bytes())
+        .context("write to pbcopy")?;
+    let status = child.wait().context("wait for pbcopy")?;
+    anyhow::ensure!(status.success(), "pbcopy failed: {status}");
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
@@ -318,7 +415,7 @@ mod tests {
 
     /// The rule of `player::find_downloaded`, through the helper of the TUI.
     fn find_in(dir: &Path, video: &VideoId) -> Option<PathBuf> {
-        downloads::video_files(dir)
+        player::video_files(dir)
             .find(|(id, _)| id == video)
             .map(|(_, path)| path)
     }
@@ -410,6 +507,32 @@ mod tests {
     }
 
     #[test]
+    fn shift_w_then_y_marks_the_entry_and_erases_only_its_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = session(dir.path(), true);
+        session.on_message(Msg::FeedFetched(feed("UC1", "One", 3, 1)));
+        session.app.store.watched.insert(VideoId::new("UC1-2"));
+        let names = ["a [UC1-0].mp4", "c [UC1-2].mp4", "notes.txt"];
+        let folder = files(&session, &names);
+        session.scan_downloads();
+        press(&mut session, 'W');
+        assert_eq!(
+            session.app.status.question.as_deref(),
+            Some("mark 2 videos as watched and erase 1 file? y/n")
+        );
+        press(&mut session, 'y');
+        assert_eq!(session.app.status.question, None);
+        assert!(!folder.join(names[0]).exists());
+        assert!(folder.join(names[1]).exists() && folder.join(names[2]).exists());
+        let watched = Store::load(&session.paths).unwrap().watched;
+        assert!(
+            ["UC1-0", "UC1-1", "UC1-2"]
+                .iter()
+                .all(|id| watched.contains(&VideoId::new(*id)))
+        );
+    }
+
+    #[test]
     fn w_deletes_only_the_file_of_the_watched_video() {
         let dir = tempfile::tempdir().unwrap();
         let mut session = session(dir.path(), true);
@@ -443,13 +566,26 @@ mod tests {
     }
 
     #[test]
-    fn a_fetched_feed_merges_and_saves() {
+    fn a_refresh_round_merges_and_saves_at_its_end() {
         let dir = tempfile::tempdir().unwrap();
         let mut session = session(dir.path(), true);
         session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
         assert_eq!(session.app.videos().len(), 2);
+        assert!(Store::load(&session.paths).unwrap().feeds.is_empty());
+        session.on_message(Msg::RefreshDone);
         let saved = Store::load(&session.paths).unwrap();
         assert_eq!(saved.feeds.len(), 1);
+    }
+
+    #[test]
+    fn a_quit_during_a_round_saves_the_feeds() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = session(dir.path(), true);
+        session.app.refreshing = true;
+        session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+        let key = KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE);
+        assert!(session.on_event(&Event::Key(key)));
+        assert_eq!(Store::load(&session.paths).unwrap().feeds.len(), 1);
     }
 
     #[test]
@@ -458,7 +594,7 @@ mod tests {
         let mut session = session(dir.path(), true);
         session.on_message(Msg::FeedFetched(feed("UC1", "One", 1, 1)));
         session.on_message(Msg::FeedFailed {
-            channel: crate::model::ChannelId::new("UC1"),
+            channel: ChannelId::new("UC1"),
             error: "timeout".to_owned(),
         });
         assert_eq!(session.app.status.left(0), "One: timeout");

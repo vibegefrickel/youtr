@@ -3,6 +3,8 @@
 
 use std::collections::{HashSet, VecDeque};
 
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
 use crate::{
     model::{ChannelFeed, ChannelId, Video, VideoId},
     store::Store,
@@ -11,6 +13,10 @@ use crate::{
 
 /// The `All` grid stops here, so a long channel list keeps the grid fast.
 const ALL_LIMIT: usize = 200;
+/// The entries above the line of the channel pane: `All`, then `Unwatched`.
+pub(crate) const PINNED: usize = 2;
+/// The pinned entry with the unwatched videos of every channel.
+pub(crate) const UNWATCHED: usize = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pane {
@@ -29,12 +35,21 @@ pub(crate) enum Command {
         video: VideoId,
         watched: bool,
     },
+    /// The user confirmed `W`. Each of these videos is watched now and loses its file.
+    MarkedAll(Vec<VideoId>),
+    /// `o`: the URL goes to the browser.
+    Browse(String),
+    /// `y`: the URL goes to the clipboard.
+    Copy(String),
 }
 
 /// The left part of the status line. The download progress wins over the error, the error wins
 /// over the text.
 #[derive(Debug, Default)]
 pub(crate) struct Status {
+    /// A question that waits for `y`, or the filter while the user types it. It wins over
+    /// everything else.
+    pub(crate) question: Option<String>,
     pub(crate) text: String,
     pub(crate) error: Option<String>,
     pub(crate) progress: Option<String>,
@@ -43,6 +58,9 @@ pub(crate) struct Status {
 impl Status {
     /// The download progress stays in front, so a message during a download goes next to it.
     pub(crate) fn left(&self, queued: usize) -> String {
+        if let Some(question) = &self.question {
+            return question.clone();
+        }
         let progress = self.progress.as_ref().map(|progress| match queued {
             0 => progress.clone(),
             _ => format!("{progress} · {queued} queued"),
@@ -77,6 +95,12 @@ pub(crate) struct App {
     pub(crate) download: Option<VideoId>,
     /// The ids of the files in the download directory.
     pub(crate) downloaded: HashSet<VideoId>,
+    /// The videos of a `W` that waits for its `y`.
+    pub(crate) pending_marks: Option<Vec<VideoId>>,
+    /// The text of the `/` filter. The channel list shows only the names that contain it.
+    pub(crate) filter: String,
+    /// `true` while the user types the filter.
+    pub(crate) filtering: bool,
     /// The videos that wait for yt-dlp, the next one first.
     pub(crate) queue: VecDeque<VideoId>,
     /// The video that `Enter` asked for. Only this download starts mpv when it is done.
@@ -103,18 +127,21 @@ impl App {
             refreshing: false,
             download: None,
             downloaded: HashSet::new(),
+            pending_marks: None,
+            filter: String::new(),
+            filtering: false,
             queue: VecDeque::new(),
             play_after: None,
             failed: HashSet::new(),
         };
-        app.order = app.store.channels_by_latest();
+        app.refresh_order();
         app
     }
 
     /// `None` stands for the `All` entry.
     pub(crate) fn selected_channel(&self) -> Option<&ChannelId> {
         self.channel_cursor
-            .checked_sub(1)
+            .checked_sub(PINNED)
             .and_then(|index| self.order.get(index))
     }
 
@@ -133,6 +160,9 @@ impl App {
                 .feeds
                 .iter()
                 .flat_map(ChannelFeed::full_length)
+                .filter(|video| {
+                    self.channel_cursor != UNWATCHED || !self.store.watched.contains(&video.id)
+                })
                 .collect(),
             Some(channel) => self
                 .feed(channel)
@@ -178,7 +208,132 @@ impl App {
                 self.play_after = None;
             }
         }
+        // In `Unwatched` the video leaves the list, so the cursor must stay inside it.
+        self.video_cursor = self.video_cursor.min(self.videos().len().saturating_sub(1));
         Some(Command::Marked { video, watched })
+    }
+
+    /// The channels in display order that match the filter. The match ignores case.
+    fn refresh_order(&mut self) {
+        let filter = self.filter.to_lowercase();
+        let order = self.store.channels_by_latest();
+        self.order = order
+            .into_iter()
+            .filter(|channel| {
+                filter.is_empty()
+                    || self
+                        .feed(channel)
+                        .is_some_and(|feed| feed.channel.name.to_lowercase().contains(&filter))
+            })
+            .collect();
+    }
+
+    /// `/` moves to the channel pane and shows the input in the status line.
+    fn start_filter(&mut self) {
+        self.pane = Pane::Channels;
+        self.filtering = true;
+        self.status.question = Some(format!("/{}", self.filter));
+    }
+
+    /// A new filter puts the cursor on the first channel that matches, or on `All`.
+    fn set_filter(&mut self, filter: String) {
+        self.filter = filter;
+        self.refresh_order();
+        self.channel_cursor = if self.order.is_empty() { 0 } else { PINNED };
+        self.channel_scroll = 0;
+        self.video_cursor = 0;
+        self.video_scroll = 0;
+    }
+
+    /// A key while the user types the filter. Enter keeps the filter, Esc clears it.
+    pub(crate) fn filter_key(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Enter => self.filtering = false,
+            KeyCode::Esc => {
+                self.filtering = false;
+                self.set_filter(String::new());
+            }
+            KeyCode::Backspace => {
+                let mut filter = std::mem::take(&mut self.filter);
+                filter.pop();
+                self.set_filter(filter);
+            }
+            KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                let mut filter = std::mem::take(&mut self.filter);
+                filter.push(character);
+                self.set_filter(filter);
+            }
+            _ => {}
+        }
+        self.status.question = self.filtering.then(|| format!("/{}", self.filter));
+        if !self.filtering && !self.filter.is_empty() {
+            self.status.text = format!("filter: {} · Esc clears", self.filter);
+        }
+    }
+
+    /// The URL under the cursor: the video in the grid, the channel in the channel pane. `All`
+    /// and `Unwatched` have none.
+    fn cursor_url(&self) -> Option<String> {
+        match self.pane {
+            Pane::Videos => self.selected_video().map(|video| video.id.watch_url()),
+            Pane::Channels => self.selected_channel().map(ChannelId::url),
+        }
+    }
+
+    /// The unwatched full-length videos of the selected entry, also past the 200 of `All`.
+    fn entry_unwatched(&self) -> Vec<VideoId> {
+        let feeds: Vec<&ChannelFeed> = match self.selected_channel() {
+            Some(channel) => self.feed(channel).into_iter().collect(),
+            None => self.store.feeds.iter().collect(),
+        };
+        feeds
+            .into_iter()
+            .flat_map(ChannelFeed::full_length)
+            .filter(|video| !self.store.watched.contains(&video.id))
+            .map(|video| video.id.clone())
+            .collect()
+    }
+
+    /// `W` asks first, because the marks erase the downloaded files.
+    fn ask_mark_all(&mut self) {
+        let videos = self.entry_unwatched();
+        if videos.is_empty() {
+            "no unwatched videos".clone_into(&mut self.status.text);
+            return;
+        }
+        let files = videos
+            .iter()
+            .filter(|video| self.downloaded.contains(*video))
+            .count();
+        let plural = |count: usize| if count == 1 { "" } else { "s" };
+        let erase = match files {
+            0 => String::new(),
+            _ => format!(" and erase {files} file{}", plural(files)),
+        };
+        self.status.question = Some(format!(
+            "mark {} video{} as watched{erase}? y/n",
+            videos.len(),
+            plural(videos.len())
+        ));
+        self.pending_marks = Some(videos);
+    }
+
+    /// Marks the videos. They leave the queue, and no running download of them starts mpv.
+    fn mark_all(&mut self, videos: Vec<VideoId>) -> Command {
+        for video in &videos {
+            self.store.watched.insert(video.clone());
+        }
+        self.queue.retain(|queued| !videos.contains(queued));
+        if self
+            .play_after
+            .as_ref()
+            .is_some_and(|video| videos.contains(video))
+        {
+            self.play_after = None;
+        }
+        self.video_cursor = self.video_cursor.min(self.videos().len().saturating_sub(1));
+        self.status.text = format!("marked {} as watched", videos.len());
+        Command::MarkedAll(videos)
     }
 
     /// Merges a fetched feed. The cursors stay on the same channel and the same video, also
@@ -187,10 +342,15 @@ impl App {
         let channel = self.selected_channel().cloned();
         let video = self.selected_video().map(|video| video.id.clone());
         self.store.merge(feed);
-        self.order = self.store.channels_by_latest();
-        self.channel_cursor = channel
-            .and_then(|channel| self.order.iter().position(|known| *known == channel))
-            .map_or(0, |index| index + 1);
+        self.refresh_order();
+        self.channel_cursor = match channel {
+            Some(channel) => self
+                .order
+                .iter()
+                .position(|known| *known == channel)
+                .map_or(0, |index| index + PINNED),
+            None => self.channel_cursor.min(PINNED - 1),
+        };
         let videos = self.videos();
         let index = video.and_then(|video| videos.iter().position(|known| known.id == video));
         let last = videos.len().saturating_sub(1);
@@ -199,6 +359,28 @@ impl App {
 
     /// Gives the action its meaning in the current pane.
     pub(crate) fn apply(&mut self, action: Action) -> Option<Command> {
+        // A question takes the next key: `y` confirms it, every other key cancels it.
+        if let Some(videos) = self.pending_marks.take() {
+            self.status.question = None;
+            if action == Action::Yes {
+                return Some(self.mark_all(videos));
+            }
+            "nothing marked".clone_into(&mut self.status.text);
+            return None;
+        }
+        match action {
+            Action::MarkAllWatched => {
+                self.ask_mark_all();
+                return None;
+            }
+            Action::OpenInBrowser => return self.cursor_url().map(Command::Browse),
+            Action::Filter => {
+                self.start_filter();
+                return None;
+            }
+            Action::Yes => return self.cursor_url().map(Command::Copy),
+            _ => {}
+        }
         match action {
             Action::Quit => return Some(Command::Quit),
             Action::Refresh => return Some(Command::Refresh),
@@ -211,7 +393,7 @@ impl App {
     }
 
     fn apply_channels(&mut self, action: Action) -> Option<Command> {
-        let last = self.order.len();
+        let last = self.order.len() + PINNED - 1;
         let half = (self.channel_rows / 2).max(1);
         let target = match action {
             Action::Down => (self.channel_cursor + 1).min(last),
@@ -224,8 +406,19 @@ impl App {
                 self.pane = Pane::Videos;
                 return None;
             }
+            Action::Back if !self.filter.is_empty() => {
+                self.set_filter(String::new());
+                return None;
+            }
             Action::Back => return Some(Command::Quit),
-            Action::Left | Action::ToggleWatched | Action::Refresh | Action::Quit => {
+            Action::Left
+            | Action::ToggleWatched
+            | Action::MarkAllWatched
+            | Action::Yes
+            | Action::OpenInBrowser
+            | Action::Filter
+            | Action::Refresh
+            | Action::Quit => {
                 return None;
             }
         };
@@ -267,16 +460,24 @@ impl App {
                 self.pane = Pane::Channels;
                 cursor
             }
-            Action::Down | Action::Right | Action::Refresh | Action::Quit => cursor,
+            Action::Down
+            | Action::Right
+            | Action::MarkAllWatched
+            | Action::Yes
+            | Action::OpenInBrowser
+            | Action::Filter
+            | Action::Refresh
+            | Action::Quit => cursor,
         };
         self.keep_video_visible();
         None
     }
 
     /// Scrolls the channel pane so that the cursor entry is on the screen.
+    /// The pinned entries stay on top, so the scroll counts the channels below them only.
     pub(crate) fn keep_channel_visible(&mut self) {
-        self.channel_scroll =
-            visible_from(self.channel_scroll, self.channel_cursor, self.channel_rows);
+        let line = self.channel_cursor.saturating_sub(PINNED);
+        self.channel_scroll = visible_from(self.channel_scroll, line, self.channel_rows);
     }
 
     /// Scrolls the grid so that the cursor row is on the screen.
@@ -332,7 +533,7 @@ pub(crate) mod tests {
         store.merge(feed("UC1", "One", count, 1));
         let mut app = App::new(store, 2);
         app.grid_rows = 2;
-        app.apply(Action::Down);
+        app.apply(Action::Last);
         app.apply(Action::Enter);
         assert_eq!(app.pane, Pane::Videos);
         app
@@ -346,6 +547,9 @@ pub(crate) mod tests {
         let mut app = App::new(store, 2);
         assert_eq!(app.selected_channel(), None);
         assert_eq!(app.videos().len(), 4);
+        app.apply(Action::Down);
+        assert_eq!(app.channel_cursor, UNWATCHED);
+        assert_eq!(app.selected_channel(), None);
         app.apply(Action::Down);
         assert_eq!(app.selected_channel().map(ChannelId::as_str), Some("new"));
         app.apply(Action::Last);
@@ -474,6 +678,108 @@ pub(crate) mod tests {
         assert_eq!(app.selected_channel().map(ChannelId::as_str), Some("b"));
         app.merge(feed("b", "B", 2, 0));
         assert_eq!(app.selected_channel().map(ChannelId::as_str), Some("b"));
-        assert_eq!(app.channel_cursor, 1);
+        assert_eq!(app.channel_cursor, PINNED);
+    }
+
+    #[test]
+    fn o_and_y_hand_out_the_url_under_the_cursor() {
+        let mut app = grid(2);
+        assert_eq!(
+            app.apply(Action::OpenInBrowser),
+            Some(Command::Browse("https://youtu.be/UC1-0".to_owned()))
+        );
+        assert_eq!(
+            app.apply(Action::Yes),
+            Some(Command::Copy("https://youtu.be/UC1-0".to_owned()))
+        );
+        app.pane = Pane::Channels;
+        assert_eq!(
+            app.apply(Action::Yes),
+            Some(Command::Copy(
+                "https://www.youtube.com/channel/UC1".to_owned()
+            ))
+        );
+        app.apply(Action::First);
+        assert_eq!(app.apply(Action::OpenInBrowser), None);
+    }
+
+    #[test]
+    fn the_filter_narrows_the_channel_list_and_esc_clears_it() {
+        let mut store = Store::default();
+        store.merge(feed("a", "Rick Beato", 1, 1));
+        store.merge(feed("b", "Steve Wallis", 1, 2));
+        store.merge(feed("c", "Venus Theory", 1, 3));
+        let mut app = App::new(store, 2);
+        let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+        app.apply(Action::Filter);
+        assert!(app.filtering);
+        for character in "ST".chars() {
+            app.filter_key(key(KeyCode::Char(character)));
+        }
+        assert_eq!(app.status.left(0), "/ST");
+        let names = |app: &App| -> Vec<String> {
+            app.order
+                .iter()
+                .filter_map(|channel| app.feed(channel))
+                .map(|feed| feed.channel.name.clone())
+                .collect()
+        };
+        assert_eq!(names(&app), ["Steve Wallis"]);
+        assert_eq!(app.selected_channel().map(ChannelId::as_str), Some("b"));
+        app.filter_key(key(KeyCode::Backspace));
+        assert_eq!(names(&app), ["Steve Wallis", "Venus Theory"]);
+        app.filter_key(key(KeyCode::Char('q')));
+        assert!(names(&app).is_empty());
+        assert_eq!(app.channel_cursor, 0);
+        app.filter_key(key(KeyCode::Backspace));
+        app.filter_key(key(KeyCode::Enter));
+        assert!(!app.filtering);
+        assert_eq!(app.status.question, None);
+        assert_eq!(app.status.text, "filter: S · Esc clears");
+        assert_eq!(app.apply(Action::Back), None);
+        assert_eq!(names(&app).len(), 3);
+        assert_eq!(app.apply(Action::Back), Some(Command::Quit));
+    }
+
+    #[test]
+    fn mark_all_asks_first_and_any_other_key_cancels() {
+        let mut app = grid(3);
+        app.store.watched.insert(VideoId::new("UC1-2"));
+        app.downloaded.insert(VideoId::new("UC1-0"));
+        assert_eq!(app.apply(Action::MarkAllWatched), None);
+        assert_eq!(
+            app.status.left(0),
+            "mark 2 videos as watched and erase 1 file? y/n"
+        );
+        assert_eq!(app.apply(Action::Quit), None);
+        assert_eq!(app.status.question, None);
+        assert_eq!(app.store.watched.len(), 1);
+        app.apply(Action::MarkAllWatched);
+        let Some(Command::MarkedAll(videos)) = app.apply(Action::Yes) else {
+            panic!("`y` confirms the marks");
+        };
+        assert_eq!(videos.len(), 2);
+        assert_eq!(app.store.watched.len(), 3);
+        app.apply(Action::MarkAllWatched);
+        assert_eq!(app.status.question, None);
+        assert_eq!(app.status.text, "no unwatched videos");
+    }
+
+    #[test]
+    fn unwatched_shows_only_unwatched_videos_and_keeps_the_cursor_inside() {
+        let mut store = Store::default();
+        store.merge(feed("a", "A", 3, 1));
+        store.watched.insert(VideoId::new("a-0"));
+        let mut app = App::new(store, 2);
+        app.grid_rows = 2;
+        app.apply(Action::Down);
+        assert_eq!(app.videos().len(), 2);
+        app.apply(Action::Enter);
+        app.apply(Action::Last);
+        app.apply(Action::ToggleWatched);
+        assert_eq!(app.videos().len(), 1);
+        assert_eq!(app.video_cursor, 0);
+        app.merge(feed("a", "A", 3, 1));
+        assert_eq!(app.channel_cursor, UNWATCHED);
     }
 }

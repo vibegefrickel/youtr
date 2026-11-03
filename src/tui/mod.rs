@@ -10,16 +10,13 @@ mod grid;
 mod keys;
 mod session;
 
-use std::time::Duration;
+use std::io::{self, Write};
 
 use anyhow::Context;
 use crossterm::event::Event;
 use ratatui::{DefaultTerminal, Terminal, backend::CrosstermBackend};
 use ratatui_image::picker::Picker;
-use tokio::{
-    sync::mpsc,
-    time::{Instant, Interval, MissedTickBehavior},
-};
+use tokio::sync::mpsc;
 
 use crate::{
     config::{Channels, Config},
@@ -49,8 +46,24 @@ pub(crate) async fn run(config: Config, paths: Paths) -> anyhow::Result<()> {
     let result = session
         .event_loop(&mut terminal, &mut thumbs, messages)
         .await;
+    // The terminal keeps a picture until a delete. The next program must not inherit them.
+    if let Err(error) = delete_pictures(terminal.backend_mut(), &thumbs.kitty_ids()) {
+        tracing::warn!(%error, "delete the pictures at the end");
+    }
     ratatui::restore();
     result
+}
+
+/// Deletes Kitty pictures with their data in the terminal (`a=d,d=I`). The store of the
+/// terminal then stays small, so Ghostty never evicts a picture that is still on the screen.
+pub(crate) fn delete_pictures(out: &mut impl Write, ids: &[u32]) -> io::Result<()> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    for id in ids {
+        write!(out, "\x1b_Ga=d,d=I,i={id},q=2\x1b\\")?;
+    }
+    out.flush()
 }
 
 /// Raw mode and the alternate screen, as `ratatui::try_init` does it, but with the panic hook
@@ -58,9 +71,9 @@ pub(crate) async fn run(config: Config, paths: Paths) -> anyhow::Result<()> {
 fn init_terminal() -> anyhow::Result<DefaultTerminal> {
     install_panic_hook();
     crossterm::terminal::enable_raw_mode().context("enable raw mode")?;
-    crossterm::execute!(std::io::stdout(), crossterm::terminal::EnterAlternateScreen)
+    crossterm::execute!(io::stdout(), crossterm::terminal::EnterAlternateScreen)
         .context("enter the alternate screen")?;
-    Terminal::new(CrosstermBackend::new(std::io::stdout())).context("start the terminal")
+    Terminal::new(CrosstermBackend::new(io::stdout())).context("start the terminal")
 }
 
 /// A panic of the UI thread restores the terminal before its message. A panic of a background
@@ -81,7 +94,7 @@ fn install_panic_hook() {
 
 /// A thread reads the terminal, because crossterm's `EventStream` needs a `futures` crate to
 /// poll it. The channel ends when the reader fails.
-pub(crate) fn terminal_events() -> anyhow::Result<mpsc::UnboundedReceiver<std::io::Result<Event>>> {
+pub(crate) fn terminal_events() -> anyhow::Result<mpsc::UnboundedReceiver<io::Result<Event>>> {
     let (tx, rx) = mpsc::unbounded_channel();
     std::thread::Builder::new()
         .name("terminal-events".to_owned())
@@ -98,23 +111,20 @@ pub(crate) fn terminal_events() -> anyhow::Result<mpsc::UnboundedReceiver<std::i
     Ok(rx)
 }
 
-/// The first tick waits one full period, because the start runs its own round.
-pub(crate) fn refresh_timer(minutes: u32) -> Option<Interval> {
-    if minutes == 0 {
-        return None;
-    }
-    let period = Duration::from_secs(u64::from(minutes) * 60);
-    let mut timer = tokio::time::interval_at(Instant::now() + period, period);
-    timer.set_missed_tick_behavior(MissedTickBehavior::Delay);
-    Some(timer)
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-/// Never ends without a timer, so `select!` waits for the other branches only.
-pub(crate) async fn tick(timer: Option<&mut Interval>) {
-    match timer {
-        Some(timer) => {
-            timer.tick().await;
-        }
-        None => std::future::pending().await,
+    #[test]
+    fn delete_pictures_writes_one_quiet_delete_per_id() {
+        let mut out = Vec::new();
+        delete_pictures(&mut out, &[3, 17]).unwrap();
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "\x1b_Ga=d,d=I,i=3,q=2\x1b\\\x1b_Ga=d,d=I,i=17,q=2\x1b\\"
+        );
+        let mut out = Vec::new();
+        delete_pictures(&mut out, &[]).unwrap();
+        assert!(out.is_empty());
     }
 }

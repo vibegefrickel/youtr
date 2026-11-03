@@ -12,19 +12,28 @@ use std::{
 use anyhow::{Context as _, Result, bail};
 use image::DynamicImage;
 use lru::LruCache;
-use ratatui_image::{picker::Picker, protocol::StatefulProtocol};
+use ratatui_image::{
+    FontSize,
+    picker::{Capability, Picker, ProtocolType},
+    protocol::{StatefulProtocol, StatefulProtocolType, kitty::StatefulKitty},
+};
 use tokio::sync::mpsc;
 
 use crate::msg::Msg;
 
-/// The number of pictures that stay decoded. Older ones leave the cache first.
-const DEFAULT_CAPACITY: NonZeroUsize = NonZeroUsize::new(256).unwrap();
+/// The number of pictures that stay decoded. Older ones leave the cache first. Each one is
+/// about 1 MB in the terminal, and herdr stores each picture twice. 96 stay far below the
+/// 320 MB at which Ghostty evicts pictures, also visible ones, and also more than one screen.
+const DEFAULT_CAPACITY: NonZeroUsize = NonZeroUsize::new(96).unwrap();
 /// A picture wider than this gets a downscale, so an avatar does not cost a megabyte.
 const MAX_WIDTH: u32 = 640;
 /// The target box of the downscale. The ratio of a YouTube thumbnail is 16:9.
 const MAX_HEIGHT: u32 = 360;
 /// The key suffix for the grey variant that the TUI draws for a watched video.
 const WATCHED_SUFFIX: &str = ":watched";
+/// The key suffix of the channel pane picture. It shares the file of the plain key and has its
+/// own protocol, because one protocol in two sizes encodes again on every draw.
+const SMALL_SUFFIX: &str = ":small";
 /// How much the grey variant gets darker.
 const WATCHED_BRIGHTNESS: i32 = -60;
 /// A slow server must not block a thumbnail task for ever.
@@ -34,6 +43,13 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 type Results = Arc<Mutex<HashMap<String, Result<DynamicImage, String>>>>;
 
 /// The pictures that the TUI can draw right now, plus the downloads and decodes in flight.
+/// A drawable picture and the Kitty id that the terminal stores it under.
+struct Ready {
+    protocol: StatefulProtocol,
+    /// `None` for a protocol that is not Kitty.
+    kitty_id: Option<u32>,
+}
+
 pub(crate) struct ThumbCache {
     /// Makes a protocol from an image. It knows the font size and the graphics protocol.
     picker: Picker,
@@ -46,7 +62,12 @@ pub(crate) struct ThumbCache {
     /// The runtime of the tasks, so `get` also works on a thread outside the runtime.
     runtime: tokio::runtime::Handle,
     /// The drawable pictures. The least recently drawn one leaves first.
-    ready: LruCache<String, StatefulProtocol>,
+    ready: LruCache<String, Ready>,
+    /// The Kitty id of the next picture. youtr picks the ids itself, so it can delete a
+    /// picture in the terminal. ratatui-image sends a picture only once and never again.
+    next_kitty_id: u32,
+    /// The Kitty ids of the pictures that left the cache. The TUI deletes them in the terminal.
+    evicted: Vec<u32>,
     /// Keys with a task that has not been drained yet.
     in_flight: HashSet<String>,
     /// Keys that failed. They stay failed until the program restarts.
@@ -56,6 +77,11 @@ pub(crate) struct ThumbCache {
 }
 
 impl ThumbCache {
+    /// The pixel size of one terminal cell, so the TUI can size a 16:9 box.
+    pub(crate) fn cell_pixels(&self) -> FontSize {
+        self.picker.font_size()
+    }
+
     /// `picker` comes from the terminal query of the TUI. `dir` is `Paths::thumbs_dir()`.
     pub(crate) fn new(picker: Picker, dir: PathBuf, tx: mpsc::UnboundedSender<Msg>) -> Self {
         Self::with_capacity(picker, dir, tx, DEFAULT_CAPACITY)
@@ -68,7 +94,6 @@ impl ThumbCache {
         tx: mpsc::UnboundedSender<Msg>,
         capacity: NonZeroUsize,
     ) -> Self {
-        install_tls_provider();
         let user_agent = concat!("youtr/", env!("CARGO_PKG_VERSION"));
         let client = reqwest::Client::builder()
             .user_agent(user_agent)
@@ -83,6 +108,8 @@ impl ThumbCache {
             client,
             runtime: tokio::runtime::Handle::current(),
             ready: LruCache::new(capacity),
+            next_kitty_id: 1,
+            evicted: Vec::new(),
             in_flight: HashSet::new(),
             failed: HashSet::new(),
             results: Results::default(),
@@ -96,7 +123,7 @@ impl ThumbCache {
     pub(crate) fn get(&mut self, key: &str, url: &str) -> Option<&mut StatefulProtocol> {
         self.drain_results();
         if self.ready.contains(key) {
-            return self.ready.get_mut(key);
+            return self.ready.get_mut(key).map(|ready| &mut ready.protocol);
         }
         if !self.failed.contains(key) && !self.in_flight.contains(key) {
             self.spawn_load(key, url);
@@ -120,14 +147,57 @@ impl ThumbCache {
             self.in_flight.remove(&key);
             match result {
                 Ok(image) => {
-                    let protocol = self.picker.new_resize_protocol(image);
-                    self.ready.put(key, protocol);
+                    let ready = self.ready_picture(image);
+                    if let Some((_, old)) = self.ready.push(key, ready) {
+                        self.evicted.extend(old.kitty_id);
+                    }
                 }
                 Err(_) => {
                     self.failed.insert(key);
                 }
             }
         }
+    }
+
+    /// The protocol of a decoded picture. A Kitty picture gets the next id of the cache.
+    fn ready_picture(&mut self, image: DynamicImage) -> Ready {
+        if self.picker.protocol_type() != ProtocolType::Kitty {
+            return Ready {
+                protocol: self.picker.new_resize_protocol(image),
+                kitty_id: None,
+            };
+        }
+        let id = self.next_kitty_id;
+        self.next_kitty_id = self.next_kitty_id.wrapping_add(1).max(1);
+        let compress = self
+            .picker
+            .capabilities()
+            .contains(&Capability::KittyCompression);
+        let kitty = StatefulKitty::new(id, std::env::var_os("TMUX").is_some(), compress);
+        let protocol = StatefulProtocol::new(
+            image,
+            self.picker.font_size(),
+            None,
+            StatefulProtocolType::Kitty(kitty),
+        );
+        Ready {
+            protocol,
+            kitty_id: Some(id),
+        }
+    }
+
+    /// The Kitty ids of the pictures that left the cache since the last call. The TUI deletes
+    /// them in the terminal, so the store of the terminal stays small.
+    pub(crate) fn take_evicted(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.evicted)
+    }
+
+    /// Every Kitty id that the cache holds, so the TUI can delete all pictures when it quits.
+    pub(crate) fn kitty_ids(&self) -> Vec<u32> {
+        self.ready
+            .iter()
+            .filter_map(|(_, ready)| ready.kitty_id)
+            .collect()
     }
 
     /// Starts the task for one key and marks the key as in flight.
@@ -182,9 +252,10 @@ impl Task {
 
     /// The cache file wins over the network. A file that does not decode goes away, so the next start downloads it again.
     async fn load(&self) -> Result<DynamicImage> {
-        let (file_key, watched) = match self.key.strip_suffix(WATCHED_SUFFIX) {
+        let plain = self.key.strip_suffix(SMALL_SUFFIX).unwrap_or(&self.key);
+        let (file_key, watched) = match plain.strip_suffix(WATCHED_SUFFIX) {
             Some(plain) => (plain, true),
-            None => (self.key.as_str(), false),
+            None => (plain, false),
         };
         let path = self.dir.join(format!("{file_key}.jpg"));
         let bytes = match tokio::fs::read(&path).await {
@@ -231,16 +302,6 @@ impl Task {
     }
 }
 
-/// reqwest has no TLS provider of its own. The process installs ring once, and an installed one stays.
-fn install_tls_provider() {
-    if rustls::crypto::ring::default_provider()
-        .install_default()
-        .is_err()
-    {
-        tracing::debug!("a TLS provider is already installed");
-    }
-}
-
 /// Decodes the bytes, shrinks a wide picture and greys the watched variant, off the render thread.
 fn decode(bytes: &[u8], watched: bool) -> Result<DynamicImage> {
     let mut image = image::load_from_memory(bytes).context("decode failed")?;
@@ -262,6 +323,7 @@ mod tests {
 
     #[expect(deprecated, reason = "the only constructor that needs no terminal")]
     fn cache(dir: &Path, capacity: usize) -> (ThumbCache, mpsc::UnboundedReceiver<Msg>) {
+        crate::install_tls_provider();
         let (tx, rx) = mpsc::unbounded_channel();
         let picker = Picker::from_fontsize((8, 16).into());
         let capacity = NonZeroUsize::new(capacity).unwrap();
@@ -299,6 +361,17 @@ mod tests {
         assert!(cache.get("abc", NEVER).is_none());
         assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc"));
         assert!(cache.get("abc", NEVER).is_some());
+    }
+
+    #[tokio::test]
+    async fn small_key_shares_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("abc.jpg"), FIXTURE).unwrap();
+        let (mut cache, mut rx) = cache(dir.path(), 4);
+        assert!(cache.get("abc:small", NEVER).is_none());
+        assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc:small"));
+        assert!(cache.get("abc:small", NEVER).is_some());
+        assert!(!dir.path().join("abc:small.jpg").exists());
     }
 
     #[tokio::test]
@@ -340,6 +413,24 @@ mod tests {
         assert!(cache.get("a", NEVER).is_none());
         assert!(cache.in_flight.contains("a"));
         assert!(cache.get("c", NEVER).is_some());
+    }
+
+    #[tokio::test]
+    async fn an_evicted_kitty_picture_goes_out_for_a_delete() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut cache, mut rx) = cache(dir.path(), 2);
+        cache.picker.set_protocol_type(ProtocolType::Kitty);
+        for key in ["a", "b", "c"] {
+            std::fs::write(dir.path().join(format!("{key}.jpg")), FIXTURE).unwrap();
+            assert!(cache.get(key, NEVER).is_none());
+            assert!(matches!(next(&mut rx).await, Msg::ThumbReady { .. }));
+            assert!(cache.get(key, NEVER).is_some());
+        }
+        assert_eq!(cache.take_evicted(), [1]);
+        assert!(cache.take_evicted().is_empty());
+        let mut ids = cache.kitty_ids();
+        ids.sort_unstable();
+        assert_eq!(ids, [2, 3]);
     }
 
     #[tokio::test]

@@ -19,8 +19,6 @@ pub(crate) struct Config {
     /// The mpv program and the extra arguments before the file.
     pub(crate) mpv: String,
     pub(crate) mpv_args: Vec<String>,
-    /// How often the feeds refresh while the TUI runs. 0 turns the timer off.
-    pub(crate) refresh_minutes: u32,
     /// How many feeds youtr fetches at the same time.
     pub(crate) parallel_fetches: usize,
     /// Thumbnails per row in the video pane.
@@ -37,7 +35,6 @@ impl Default for Config {
             yt_dlp_args: Vec::new(),
             mpv: "mpv".into(),
             mpv_args: Vec::new(),
-            refresh_minutes: 30,
             parallel_fetches: 8,
             grid_columns: 2,
             auto_download_days: 7,

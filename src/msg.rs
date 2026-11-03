@@ -40,6 +40,11 @@ pub(crate) enum Msg {
         video: VideoId,
         error: String,
     },
+    /// The channel page named the avatar of the channel.
+    AvatarFound {
+        channel: ChannelId,
+        url: String,
+    },
     /// mpv ended, for the watched marker and the status line.
     PlayerExited {
         video: VideoId,

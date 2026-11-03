@@ -20,16 +20,35 @@ impl ChannelId {
         &self.0
     }
 
-    /// The public Atom feed of the channel. No API key, no login.
+    /// The public Atom feed of the full-length uploads: the `UULF` playlist of the channel. It
+    /// holds no shorts and no live streams. No API key, no login.
     pub(crate) fn feed_url(&self) -> String {
+        let rest = self.0.strip_prefix("UC").unwrap_or(&self.0);
+        format!("https://www.youtube.com/feeds/videos.xml?playlist_id=UULF{rest}")
+    }
+
+    /// The thumbnail cache key of an avatar. A short hash of the URL is part of it, so a new
+    /// avatar gets a new cache file. The key stays in `[A-Za-z0-9_-]`.
+    pub(crate) fn avatar_key(&self, url: &str) -> String {
+        // FNV-1a: stable across runs, unlike the hasher of the standard library.
+        let hash = url.bytes().fold(0x811c_9dc5_u32, |hash, byte| {
+            (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+        });
+        format!("{}-{hash:08x}", self.0)
+    }
+
+    /// The channel page, for `o` and `y` in the channel pane.
+    pub(crate) fn url(&self) -> String {
+        format!("https://www.youtube.com/channel/{}", self.0)
+    }
+
+    /// The feed of all uploads, for a channel without a `UULF` playlist. It holds shorts and
+    /// live streams too.
+    pub(crate) fn channel_feed_url(&self) -> String {
         format!(
             "https://www.youtube.com/feeds/videos.xml?channel_id={}",
             self.0
         )
-    }
-
-    pub(crate) fn url(&self) -> String {
-        format!("https://www.youtube.com/channel/{}", self.0)
     }
 }
 
@@ -53,7 +72,8 @@ impl VideoId {
         &self.0
     }
 
-    /// The URL that yt-dlp gets. The `yt` script of the dotfiles uses the same form.
+    /// The URL that yt-dlp gets, `o` opens and `y` copies. The `yt` script of the dotfiles uses
+    /// the same form.
     pub(crate) fn watch_url(&self) -> String {
         format!("https://youtu.be/{}", self.0)
     }
@@ -161,12 +181,30 @@ mod tests {
     }
 
     #[test]
+    fn the_avatar_key_follows_the_url() {
+        let channel = ChannelId::new("UC1");
+        let key = channel.avatar_key("https://a/1");
+        assert!(key.starts_with("UC1-") && key.len() == 12, "{key}");
+        assert_eq!(key, channel.avatar_key("https://a/1"));
+        assert_ne!(key, channel.avatar_key("https://a/2"));
+    }
+
+    #[test]
     fn urls() {
         assert_eq!(VideoId::new("abc").watch_url(), "https://youtu.be/abc");
         assert_eq!(
             VideoId::new("abc").thumbnail_url(),
             "https://i.ytimg.com/vi/abc/mqdefault.jpg"
         );
-        assert!(ChannelId::new("UC1").feed_url().ends_with("channel_id=UC1"));
+        assert!(
+            ChannelId::new("UCab")
+                .feed_url()
+                .ends_with("playlist_id=UULFab")
+        );
+        assert!(
+            ChannelId::new("UC1")
+                .channel_feed_url()
+                .ends_with("channel_id=UC1")
+        );
     }
 }
