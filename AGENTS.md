@@ -78,7 +78,8 @@ Logs: `~/.local/state/youtr/youtr.log`. `YOUTR_LOG=debug youtr` raises the level
 
 ### Tests
 
-- Unit tests sit next to the code in a `tests` module. Fixture files sit in a `fixtures/`
+- Unit tests sit next to the code in a `tests` module. A large `tests` module goes into a sibling
+  `tests.rs` file (`#[cfg(test)] mod tests;`). Fixture files sit in a `fixtures/`
   directory of the module.
 - No test calls youtube.com. A test that needs the network is `#[ignore]` and runs only with
   `just test-online`.
@@ -92,11 +93,13 @@ src/paths.rs       the XDG directories and the file names
 src/config.rs      config.toml (Config) and channels.toml (Channels)
 src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed
 src/msg.rs         Msg: what the background tasks send to the TUI loop
-src/feed/          fetch and parse the Atom feeds, the refresh round, the Takeout import
-src/store.rs       feeds-long-form.json and watched.json, merge, the channel order
-src/thumbs/        thumbnail download, decode, LRU, the Kitty placements (kitty.rs)
-src/player/        yt-dlp with progress, the downloaded-file lookup, mpv
-src/tui/           session (event loop, messages), app state, downloads, keys, draw, grid, format, help, mouse
+src/feed/          the feeds (mod.rs), the avatars (avatar.rs), the Takeout import (import.rs)
+src/store.rs       the feeds file, the watched list, the view file, merge, the channel order
+src/thumbs/        the cache and its LRU (mod.rs), the background load (load.rs), the Kitty commands (kitty.rs)
+src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the video files (files.rs), mpv (mpv.rs)
+src/tui/           terminal setup (mod.rs), session/ (event loop, messages, downloads, desktop), app/ (state,
+                   navigation, marks, filter, queue), draw/ (layout, channels, grid, pictures), keys, mouse,
+                   format, help
 docs/PLAN.md       the design, the milestones and the open questions
 packaging/         the Homebrew formula and the installer templates
 ```

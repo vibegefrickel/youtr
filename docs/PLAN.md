@@ -91,6 +91,7 @@ Measured on 2026-10-30 and 2026-11-03 against live feeds:
   first as `NotOutYet`. It reads the live status that yt-dlp prints before the filter, and the
   error texts of an announced or members-only video. The TUI hides such a video from the grid,
   the counts and the queue until the next start. A video that turns public shows up again.
+  A hidden video does not count for the channel order, the age or the picture of an entry.
 - **Automatic downloads**: on start and after each refresh round, youtr queues every unwatched
   full-length video of the last `auto_download_days` days (default 7, 0 turns it off), newest
   first. Enter on a video without a file moves it to the front of the queue. Only the video of
@@ -103,7 +104,7 @@ Measured on 2026-10-30 and 2026-11-03 against live feeds:
   selected entry after a `y`. A new mark erases the downloaded file. A watched video shows a
   grey, dimmed thumbnail.
 - **Grid size**: `+` and `-` change the grid columns between 1 and 6, `0` goes back to
-  `grid_columns`, as the zoom keys of viewr. youtr keeps the size in `view.json` in the state
+  `grid_columns` (clamped to 1 to 6), as the zoom keys of viewr. youtr keeps the size in `view.json` in the state
   directory. The terminal scales the pictures to their new cells, so no picture goes out
   again.
 - **Video URL**: `o`, `y`, the downloads and the streams use
@@ -126,11 +127,13 @@ src/paths.rs       the XDG directories and the file names
 src/config.rs      config.toml (Config) and channels.toml (Channels)
 src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed, the URLs and the avatar key
 src/msg.rs         Msg: what the background tasks send to the TUI loop
-src/feed/          fetch and parse the feeds, the refresh round, the avatars, the Takeout import
-src/store.rs       the feeds file and the watched list, merge, avatars, the channel order
-src/thumbs/        thumbnail download, decode, the LRU, the Kitty placements (kitty.rs)
-src/player/        yt-dlp with progress, the video files of the download directory, mpv
-src/tui/           session (event loop, messages), app state, downloads, keys, draw, grid, format, help, mouse
+src/feed/          the feeds (mod.rs), the avatars (avatar.rs), the Takeout import (import.rs)
+src/store.rs       the feeds file, the watched list, the view file, merge, the channel order
+src/thumbs/        the cache and its LRU (mod.rs), the background load (load.rs), the Kitty commands (kitty.rs)
+src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the video files (files.rs), mpv (mpv.rs)
+src/tui/           terminal setup (mod.rs), session/ (event loop, messages, downloads, desktop), app/ (state,
+                   navigation, marks, filter, queue), draw/ (layout, channels, grid, pictures), keys, mouse,
+                   format, help
 ```
 
 ## The screen
@@ -174,7 +177,8 @@ or a video and moves the focus. A double-click on a channel shows its videos. A 
 a video plays it. A right click streams the video, and a middle click toggles its watched mark.
 A click closes the help, cancels a `W` question and ends the filter input with the filter kept.
 The double-click compares the channel or the video, not the list position, so a refresh between
-the two clicks cannot hit another video.
+the two clicks cannot hit another video. The loop draws only after an event that can change the screen. A
+pointer move, a key release and a focus event get no draw.
 
 ## Keys
 
