@@ -76,6 +76,11 @@ impl Paths {
         self.state_dir.join("watched.json")
     }
 
+    /// The view settings that survive a restart: the grid size of `+` and `-`.
+    pub(crate) fn view_file(&self) -> PathBuf {
+        self.state_dir.join("view.json")
+    }
+
     pub(crate) fn log_file(&self) -> PathBuf {
         self.state_dir.join("youtr.log")
     }
@@ -99,6 +104,7 @@ impl Paths {
         println!("feeds     {}", self.feeds_file().display());
         println!("thumbs    {}", self.thumbs_dir().display());
         println!("watched   {}", self.watched_file().display());
+        println!("view      {}", self.view_file().display());
         println!("log       {}", self.log_file().display());
         println!(
             "downloads {}",

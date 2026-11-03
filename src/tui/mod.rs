@@ -7,10 +7,11 @@ mod downloads;
 mod draw;
 mod format;
 mod grid;
+mod help;
 mod keys;
 mod session;
 
-use std::io::{self, Write};
+use std::io;
 
 use anyhow::Context;
 use crossterm::event::Event;
@@ -47,23 +48,11 @@ pub(crate) async fn run(config: Config, paths: Paths) -> anyhow::Result<()> {
         .event_loop(&mut terminal, &mut thumbs, messages)
         .await;
     // The terminal keeps a picture until a delete. The next program must not inherit them.
-    if let Err(error) = delete_pictures(terminal.backend_mut(), &thumbs.kitty_ids()) {
+    if let Err(error) = thumbs.delete_all(terminal.backend_mut()) {
         tracing::warn!(%error, "delete the pictures at the end");
     }
     ratatui::restore();
     result
-}
-
-/// Deletes Kitty pictures with their data in the terminal (`a=d,d=I`). The store of the
-/// terminal then stays small, so Ghostty never evicts a picture that is still on the screen.
-pub(crate) fn delete_pictures(out: &mut impl Write, ids: &[u32]) -> io::Result<()> {
-    if ids.is_empty() {
-        return Ok(());
-    }
-    for id in ids {
-        write!(out, "\x1b_Ga=d,d=I,i={id},q=2\x1b\\")?;
-    }
-    out.flush()
 }
 
 /// Raw mode and the alternate screen, as `ratatui::try_init` does it, but with the panic hook
@@ -109,22 +98,4 @@ pub(crate) fn terminal_events() -> anyhow::Result<mpsc::UnboundedReceiver<io::Re
         })
         .context("start the terminal reader")?;
     Ok(rx)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn delete_pictures_writes_one_quiet_delete_per_id() {
-        let mut out = Vec::new();
-        delete_pictures(&mut out, &[3, 17]).unwrap();
-        assert_eq!(
-            String::from_utf8(out).unwrap(),
-            "\x1b_Ga=d,d=I,i=3,q=2\x1b\\\x1b_Ga=d,d=I,i=17,q=2\x1b\\"
-        );
-        let mut out = Vec::new();
-        delete_pictures(&mut out, &[]).unwrap();
-        assert!(out.is_empty());
-    }
 }

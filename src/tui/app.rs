@@ -13,6 +13,8 @@ use crate::{
 
 /// The `All` grid stops here, so a long channel list keeps the grid fast.
 const ALL_LIMIT: usize = 200;
+/// The most grid columns that `-` allows. More make a thumbnail too small to read.
+const MAX_COLUMNS: usize = 6;
 /// The entries above the line of the channel pane: `All`, then `Unwatched`.
 pub(crate) const PINNED: usize = 2;
 /// The pinned entry with the unwatched videos of every channel.
@@ -37,6 +39,10 @@ pub(crate) enum Command {
     },
     /// The user confirmed `W`. Each of these videos is watched now and loses its file.
     MarkedAll(Vec<VideoId>),
+    /// `p`: mpv plays the video as a stream.
+    Stream(VideoId),
+    /// `+`, `-` or `0` changed the grid. The session remembers the columns.
+    GridColumns(usize),
     /// `o`: the URL goes to the browser.
     Browse(String),
     /// `y`: the URL goes to the clipboard.
@@ -86,6 +92,8 @@ pub(crate) struct App {
     /// The first grid row on the screen.
     pub(crate) video_scroll: usize,
     pub(crate) columns: usize,
+    /// The columns of the config, for `0`.
+    pub(crate) default_columns: usize,
     /// The channel entries and the grid rows that the last draw had room for.
     pub(crate) channel_rows: usize,
     pub(crate) grid_rows: usize,
@@ -101,12 +109,17 @@ pub(crate) struct App {
     pub(crate) filter: String,
     /// `true` while the user types the filter.
     pub(crate) filtering: bool,
+    /// `true` while the help screen is open. The next key closes it.
+    pub(crate) help: bool,
     /// The videos that wait for yt-dlp, the next one first.
     pub(crate) queue: VecDeque<VideoId>,
     /// The video that `Enter` asked for. Only this download starts mpv when it is done.
     pub(crate) play_after: Option<VideoId>,
     /// The ids whose download failed. The automatic queue skips them until the next start.
     pub(crate) failed: HashSet<VideoId>,
+    /// Premieres and live streams that yt-dlp cannot download yet. The grid hides them until
+    /// the next start.
+    pub(crate) not_out_yet: HashSet<VideoId>,
 }
 
 impl App {
@@ -121,6 +134,7 @@ impl App {
             video_cursor: 0,
             video_scroll: 0,
             columns: usize::from(columns.max(1)),
+            default_columns: usize::from(columns.max(1)),
             channel_rows: 1,
             grid_rows: 1,
             status: Status::default(),
@@ -128,8 +142,10 @@ impl App {
             download: None,
             downloaded: HashSet::new(),
             pending_marks: None,
+            not_out_yet: HashSet::new(),
             filter: String::new(),
             filtering: false,
+            help: false,
             queue: VecDeque::new(),
             play_after: None,
             failed: HashSet::new(),
@@ -169,6 +185,7 @@ impl App {
                 .map(|feed| feed.full_length().collect())
                 .unwrap_or_default(),
         };
+        videos.retain(|video| !self.not_out_yet.contains(&video.id));
         videos.sort_by_key(|video| std::cmp::Reverse(video.published));
         if self.selected_channel().is_none() {
             videos.truncate(ALL_LIMIT);
@@ -193,6 +210,7 @@ impl App {
     pub(crate) fn unwatched(&self, feed: &ChannelFeed) -> usize {
         feed.full_length()
             .filter(|video| !self.store.watched.contains(&video.id))
+            .filter(|video| !self.not_out_yet.contains(&video.id))
             .count()
     }
 
@@ -208,8 +226,8 @@ impl App {
                 self.play_after = None;
             }
         }
-        // In `Unwatched` the video leaves the list, so the cursor must stay inside it.
-        self.video_cursor = self.video_cursor.min(self.videos().len().saturating_sub(1));
+        // In `Unwatched` the video leaves the list.
+        self.keep_cursor_inside();
         Some(Command::Marked { video, watched })
     }
 
@@ -275,7 +293,7 @@ impl App {
     /// and `Unwatched` have none.
     fn cursor_url(&self) -> Option<String> {
         match self.pane {
-            Pane::Videos => self.selected_video().map(|video| video.id.watch_url()),
+            Pane::Videos => self.selected_video().map(|video| video.id.url()),
             Pane::Channels => self.selected_channel().map(ChannelId::url),
         }
     }
@@ -331,7 +349,7 @@ impl App {
         {
             self.play_after = None;
         }
-        self.video_cursor = self.video_cursor.min(self.videos().len().saturating_sub(1));
+        self.keep_cursor_inside();
         self.status.text = format!("marked {} as watched", videos.len());
         Command::MarkedAll(videos)
     }
@@ -359,6 +377,18 @@ impl App {
 
     /// Gives the action its meaning in the current pane.
     pub(crate) fn apply(&mut self, action: Action) -> Option<Command> {
+        // The help screen takes the next key, whatever it is, and closes.
+        if self.help {
+            self.help = false;
+            return None;
+        }
+        if action == Action::Help {
+            self.help = true;
+            return None;
+        }
+        if matches!(action, Action::ZoomIn | Action::ZoomOut | Action::ZoomReset) {
+            return self.zoom(action);
+        }
         // A question takes the next key: `y` confirms it, every other key cancels it.
         if let Some(videos) = self.pending_marks.take() {
             self.status.question = None;
@@ -417,6 +447,11 @@ impl App {
             | Action::Yes
             | Action::OpenInBrowser
             | Action::Filter
+            | Action::Stream
+            | Action::Help
+            | Action::ZoomIn
+            | Action::ZoomOut
+            | Action::ZoomReset
             | Action::Refresh
             | Action::Quit => {
                 return None;
@@ -455,6 +490,11 @@ impl App {
                     .selected_video()
                     .map(|video| Command::Open(video.id.clone()));
             }
+            Action::Stream => {
+                return self
+                    .selected_video()
+                    .map(|video| Command::Stream(video.id.clone()));
+            }
             Action::ToggleWatched => return self.toggle_watched(),
             Action::Back => {
                 self.pane = Pane::Channels;
@@ -466,6 +506,10 @@ impl App {
             | Action::Yes
             | Action::OpenInBrowser
             | Action::Filter
+            | Action::Help
+            | Action::ZoomIn
+            | Action::ZoomOut
+            | Action::ZoomReset
             | Action::Refresh
             | Action::Quit => cursor,
         };
@@ -474,6 +518,27 @@ impl App {
     }
 
     /// Scrolls the channel pane so that the cursor entry is on the screen.
+    /// `+` makes the thumbnails larger with one column fewer, `-` smaller with one more.
+    fn zoom(&mut self, action: Action) -> Option<Command> {
+        let columns = match action {
+            Action::ZoomIn => self.columns.saturating_sub(1).max(1),
+            Action::ZoomOut => (self.columns + 1).min(MAX_COLUMNS),
+            _ => self.default_columns,
+        };
+        if columns == self.columns {
+            return None;
+        }
+        self.columns = columns;
+        let plural = if columns == 1 { "" } else { "s" };
+        self.status.text = format!("{columns} column{plural}");
+        Some(Command::GridColumns(columns))
+    }
+
+    /// A video that leaves the grid must not leave the cursor behind the last video.
+    pub(crate) fn keep_cursor_inside(&mut self) {
+        self.video_cursor = self.video_cursor.min(self.videos().len().saturating_sub(1));
+    }
+
     /// The pinned entries stay on top, so the scroll counts the channels below them only.
     pub(crate) fn keep_channel_visible(&mut self) {
         let line = self.channel_cursor.saturating_sub(PINNED);
@@ -520,8 +585,6 @@ pub(crate) mod tests {
                 title: format!("{name} video {index}"),
                 published: Utc::now() - Duration::days(days_ago + index as i64),
                 is_short: false,
-                description: String::new(),
-                views: Some(1_100_000),
             })
             .collect();
         feed
@@ -686,11 +749,19 @@ pub(crate) mod tests {
         let mut app = grid(2);
         assert_eq!(
             app.apply(Action::OpenInBrowser),
-            Some(Command::Browse("https://youtu.be/UC1-0".to_owned()))
+            Some(Command::Browse(
+                "https://www.youtube-nocookie.com/embed/UC1-0".to_owned()
+            ))
         );
         assert_eq!(
             app.apply(Action::Yes),
-            Some(Command::Copy("https://youtu.be/UC1-0".to_owned()))
+            Some(Command::Copy(
+                "https://www.youtube-nocookie.com/embed/UC1-0".to_owned()
+            ))
+        );
+        assert_eq!(
+            app.apply(Action::Stream),
+            Some(Command::Stream(VideoId::new("UC1-0")))
         );
         app.pane = Pane::Channels;
         assert_eq!(
@@ -739,6 +810,39 @@ pub(crate) mod tests {
         assert_eq!(app.apply(Action::Back), None);
         assert_eq!(names(&app).len(), 3);
         assert_eq!(app.apply(Action::Back), Some(Command::Quit));
+    }
+
+    #[test]
+    fn the_help_opens_with_a_question_mark_and_any_key_closes_it() {
+        let mut app = grid(2);
+        assert_eq!(app.apply(Action::Help), None);
+        assert!(app.help);
+        assert_eq!(
+            app.apply(Action::Quit),
+            None,
+            "q closes the help and does not quit"
+        );
+        assert!(!app.help);
+        assert_eq!(app.apply(Action::Quit), Some(Command::Quit));
+    }
+
+    #[test]
+    fn plus_and_minus_change_the_columns_within_their_limits() {
+        let mut app = grid(9);
+        assert_eq!(app.apply(Action::ZoomIn), Some(Command::GridColumns(1)));
+        assert_eq!(app.status.text, "1 column");
+        assert_eq!(app.apply(Action::ZoomIn), None, "one column is the least");
+        for _ in 0..10 {
+            app.apply(Action::ZoomOut);
+        }
+        assert_eq!(app.columns, MAX_COLUMNS);
+        assert_eq!(app.apply(Action::ZoomReset), Some(Command::GridColumns(2)));
+        app.pane = Pane::Channels;
+        assert_eq!(
+            app.apply(Action::ZoomOut),
+            Some(Command::GridColumns(3)),
+            "both panes"
+        );
     }
 
     #[test]

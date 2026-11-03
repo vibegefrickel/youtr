@@ -121,6 +121,8 @@ assert_is_empty = "allow"
 
 [dependencies]
 anyhow = "1"
+# The Kitty graphics commands send the pixels in base64.
+base64 = "0.22"
 # Dates of the feed entries. feed-rs uses the same crate.
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4.6", features = ["derive"] }

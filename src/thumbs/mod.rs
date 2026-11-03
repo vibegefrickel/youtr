@@ -1,5 +1,7 @@
 //! Pictures in the terminal: download a thumbnail into the cache directory, decode it off the
-//! render thread and draw it through the Kitty graphics protocol with ratatui-image.
+//! render thread and place it through the Kitty graphics protocol (`kitty.rs`).
+
+mod kitty;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -12,19 +14,20 @@ use std::{
 use anyhow::{Context as _, Result, bail};
 use image::DynamicImage;
 use lru::LruCache;
+use ratatui::layout::Rect;
 use ratatui_image::{
     FontSize,
-    picker::{Capability, Picker, ProtocolType},
-    protocol::{StatefulProtocol, StatefulProtocolType, kitty::StatefulKitty},
+    picker::{Picker, ProtocolType},
 };
 use tokio::sync::mpsc;
 
 use crate::msg::Msg;
 
-/// The number of pictures that stay decoded. Older ones leave the cache first. Each one is
-/// about 1 MB in the terminal, and herdr stores each picture twice. 96 stay far below the
-/// 320 MB at which Ghostty evicts pictures, also visible ones, and also more than one screen.
-const DEFAULT_CAPACITY: NonZeroUsize = NonZeroUsize::new(96).unwrap();
+/// The number of pictures that stay decoded and stored in the terminal. Older ones leave first.
+/// A thumbnail is 320x180, about 230 KB in the terminal, and herdr stores each picture twice.
+/// 256 pictures are about 120 MB in herdr, far below the 320 MB at which Ghostty evicts, and
+/// hold the grids of many channels, so a scroll back sends no picture again.
+const DEFAULT_CAPACITY: NonZeroUsize = NonZeroUsize::new(256).unwrap();
 /// A picture wider than this gets a downscale, so an avatar does not cost a megabyte.
 const MAX_WIDTH: u32 = 640;
 /// The target box of the downscale. The ratio of a YouTube thumbnail is 16:9.
@@ -32,7 +35,7 @@ const MAX_HEIGHT: u32 = 360;
 /// The key suffix for the grey variant that the TUI draws for a watched video.
 const WATCHED_SUFFIX: &str = ":watched";
 /// The key suffix of the channel pane picture. It shares the file of the plain key and has its
-/// own protocol, because one protocol in two sizes encodes again on every draw.
+/// own Kitty id, so the grid and the channel pane place it independently.
 const SMALL_SUFFIX: &str = ":small";
 /// How much the grey variant gets darker.
 const WATCHED_BRIGHTNESS: i32 = -60;
@@ -42,16 +45,15 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 /// The finished decodes that the tasks hand to `get`, by key.
 type Results = Arc<Mutex<HashMap<String, Result<DynamicImage, String>>>>;
 
-/// The pictures that the TUI can draw right now, plus the downloads and decodes in flight.
-/// A drawable picture and the Kitty id that the terminal stores it under.
+/// A decoded picture and the Kitty id that the terminal stores it under.
 struct Ready {
-    protocol: StatefulProtocol,
-    /// `None` for a protocol that is not Kitty.
-    kitty_id: Option<u32>,
+    id: u32,
+    image: image::RgbImage,
 }
 
+/// The pictures that the TUI can draw right now, plus the downloads and decodes in flight.
 pub(crate) struct ThumbCache {
-    /// Makes a protocol from an image. It knows the font size and the graphics protocol.
+    /// The answer of the terminal query: the cell size in pixels and the graphics protocol.
     picker: Picker,
     /// One file per key in the cache directory.
     dir: PathBuf,
@@ -63,11 +65,14 @@ pub(crate) struct ThumbCache {
     runtime: tokio::runtime::Handle,
     /// The drawable pictures. The least recently drawn one leaves first.
     ready: LruCache<String, Ready>,
-    /// The Kitty id of the next picture. youtr picks the ids itself, so it can delete a
-    /// picture in the terminal. ratatui-image sends a picture only once and never again.
+    /// The Kitty id of the next picture.
     next_kitty_id: u32,
-    /// The Kitty ids of the pictures that left the cache. The TUI deletes them in the terminal.
+    /// The Kitty ids of the pictures that left the cache. The next flush deletes them.
     evicted: Vec<u32>,
+    /// The cells of each picture in the frame that the TUI draws now.
+    frame: HashMap<u32, Rect>,
+    /// What the terminal holds already.
+    screen: kitty::Screen,
     /// Keys with a task that has not been drained yet.
     in_flight: HashSet<String>,
     /// Keys that failed. They stay failed until the program restarts.
@@ -110,25 +115,76 @@ impl ThumbCache {
             ready: LruCache::new(capacity),
             next_kitty_id: 1,
             evicted: Vec::new(),
+            frame: HashMap::new(),
+            screen: kitty::Screen::default(),
             in_flight: HashSet::new(),
             failed: HashSet::new(),
             results: Results::default(),
         }
     }
 
-    /// The drawable picture for `key` (a video id or a channel id) when it is decoded. Else
-    /// the cache starts the download and the decode in the background and returns `None`. A
-    /// `Msg::ThumbReady { key }` follows, and the next `get` returns the picture. The tasks run
-    /// on the runtime that was current in `new`, so `get` can run on any thread.
-    pub(crate) fn get(&mut self, key: &str, url: &str) -> Option<&mut StatefulProtocol> {
+    /// The pixel size of the picture for `key` (a video id or a channel id) when it is
+    /// decoded. Else the cache starts the download and the decode in the background and returns
+    /// `None`. A `Msg::ThumbReady { key }` follows, and the next `get` returns the size. The
+    /// tasks run on the runtime that was current in `new`, so `get` can run on any thread. A
+    /// terminal without the Kitty protocol gets no pictures.
+    pub(crate) fn get(&mut self, key: &str, url: &str) -> Option<(u32, u32)> {
+        if self.picker.protocol_type() != ProtocolType::Kitty {
+            return None;
+        }
         self.drain_results();
-        if self.ready.contains(key) {
-            return self.ready.get_mut(key).map(|ready| &mut ready.protocol);
+        if let Some(ready) = self.ready.get(key) {
+            return Some(ready.image.dimensions());
         }
         if !self.failed.contains(key) && !self.in_flight.contains(key) {
             self.spawn_load(key, url);
         }
         None
+    }
+
+    /// Puts the picture of `key` on these cells in the frame that the TUI draws now.
+    pub(crate) fn place_picture(&mut self, key: &str, cells: Rect) {
+        if let Some(ready) = self.ready.peek(key) {
+            self.frame.insert(ready.id, cells);
+        }
+    }
+
+    /// Sends the placements of the drawn frame, after `terminal.draw`. The pictures that the
+    /// frame did not place lose their placement, the dropped pictures go from the terminal.
+    pub(crate) fn flush(&mut self, out: &mut impl std::io::Write) -> std::io::Result<()> {
+        let Self {
+            ready,
+            frame,
+            evicted,
+            screen,
+            ..
+        } = self;
+        let pixels = |id: u32| {
+            ready
+                .iter()
+                .find(|(_, ready)| ready.id == id)
+                .map(|(_, ready)| {
+                    (
+                        ready.image.width(),
+                        ready.image.height(),
+                        ready.image.as_raw().as_slice(),
+                    )
+                })
+        };
+        let result = screen.update(out, frame, evicted, pixels);
+        frame.clear();
+        evicted.clear();
+        result
+    }
+
+    /// After a resize the screen is empty, so the next flush places every picture again.
+    pub(crate) fn forget_placements(&mut self) {
+        self.screen.forget_placements();
+    }
+
+    /// Deletes every picture in the terminal. youtr calls it when it quits.
+    pub(crate) fn delete_all(&self, out: &mut impl std::io::Write) -> std::io::Result<()> {
+        kitty::delete_all(out, &self.screen.sent())
     }
 
     /// Moves the finished decodes into the LRU or the failed set, on the render thread.
@@ -147,9 +203,14 @@ impl ThumbCache {
             self.in_flight.remove(&key);
             match result {
                 Ok(image) => {
-                    let ready = self.ready_picture(image);
+                    let id = self.next_kitty_id;
+                    self.next_kitty_id = self.next_kitty_id.wrapping_add(1).max(1);
+                    let ready = Ready {
+                        id,
+                        image: image.to_rgb8(),
+                    };
                     if let Some((_, old)) = self.ready.push(key, ready) {
-                        self.evicted.extend(old.kitty_id);
+                        self.evicted.push(old.id);
                     }
                 }
                 Err(_) => {
@@ -157,47 +218,6 @@ impl ThumbCache {
                 }
             }
         }
-    }
-
-    /// The protocol of a decoded picture. A Kitty picture gets the next id of the cache.
-    fn ready_picture(&mut self, image: DynamicImage) -> Ready {
-        if self.picker.protocol_type() != ProtocolType::Kitty {
-            return Ready {
-                protocol: self.picker.new_resize_protocol(image),
-                kitty_id: None,
-            };
-        }
-        let id = self.next_kitty_id;
-        self.next_kitty_id = self.next_kitty_id.wrapping_add(1).max(1);
-        let compress = self
-            .picker
-            .capabilities()
-            .contains(&Capability::KittyCompression);
-        let kitty = StatefulKitty::new(id, std::env::var_os("TMUX").is_some(), compress);
-        let protocol = StatefulProtocol::new(
-            image,
-            self.picker.font_size(),
-            None,
-            StatefulProtocolType::Kitty(kitty),
-        );
-        Ready {
-            protocol,
-            kitty_id: Some(id),
-        }
-    }
-
-    /// The Kitty ids of the pictures that left the cache since the last call. The TUI deletes
-    /// them in the terminal, so the store of the terminal stays small.
-    pub(crate) fn take_evicted(&mut self) -> Vec<u32> {
-        std::mem::take(&mut self.evicted)
-    }
-
-    /// Every Kitty id that the cache holds, so the TUI can delete all pictures when it quits.
-    pub(crate) fn kitty_ids(&self) -> Vec<u32> {
-        self.ready
-            .iter()
-            .filter_map(|(_, ready)| ready.kitty_id)
-            .collect()
     }
 
     /// Starts the task for one key and marks the key as in flight.
@@ -325,7 +345,8 @@ mod tests {
     fn cache(dir: &Path, capacity: usize) -> (ThumbCache, mpsc::UnboundedReceiver<Msg>) {
         crate::install_tls_provider();
         let (tx, rx) = mpsc::unbounded_channel();
-        let picker = Picker::from_fontsize((8, 16).into());
+        let mut picker = Picker::from_fontsize((8, 16).into());
+        picker.set_protocol_type(ProtocolType::Kitty);
         let capacity = NonZeroUsize::new(capacity).unwrap();
         (
             ThumbCache::with_capacity(picker, dir.to_path_buf(), tx, capacity),
@@ -416,21 +437,44 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_evicted_kitty_picture_goes_out_for_a_delete() {
+    async fn placed_pictures_go_out_and_an_evicted_one_gets_deleted() {
         let dir = tempfile::tempdir().unwrap();
         let (mut cache, mut rx) = cache(dir.path(), 2);
-        cache.picker.set_protocol_type(ProtocolType::Kitty);
-        for key in ["a", "b", "c"] {
+        let flush = |cache: &mut ThumbCache| {
+            let mut out = Vec::new();
+            cache.flush(&mut out).unwrap();
+            String::from_utf8(out).unwrap()
+        };
+        for (index, key) in ["a", "b", "c"].into_iter().enumerate() {
             std::fs::write(dir.path().join(format!("{key}.jpg")), FIXTURE).unwrap();
             assert!(cache.get(key, NEVER).is_none());
             assert!(matches!(next(&mut rx).await, Msg::ThumbReady { .. }));
-            assert!(cache.get(key, NEVER).is_some());
+            assert_eq!(cache.get(key, NEVER), Some((320, 180)));
+            cache.place_picture(key, Rect::new(0, 0, 8, 3));
+            let out = flush(&mut cache);
+            let id = index + 1;
+            assert!(
+                out.contains(&format!("a=t,f=24,t=d,s=320,v=180,i={id},")),
+                "{key}"
+            );
+            assert!(out.contains(&format!("a=p,i={id},p=1,c=8,r=3")), "{key}");
+            // `c` pushes `a` out of the LRU of 2, so its flush deletes `a` in the terminal.
+            let deleted = out.contains("\x1b_Ga=d,d=I,i=1,q=2\x1b\\");
+            assert_eq!(deleted, key == "c", "{key}: {out:?}");
         }
-        assert_eq!(cache.take_evicted(), [1]);
-        assert!(cache.take_evicted().is_empty());
-        let mut ids = cache.kitty_ids();
-        ids.sort_unstable();
-        assert_eq!(ids, [2, 3]);
+        let mut out = Vec::new();
+        cache.delete_all(&mut out).unwrap();
+        assert_eq!(String::from_utf8(out).unwrap().matches("d=I").count(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_terminal_without_kitty_gets_no_pictures() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut cache, _rx) = cache(dir.path(), 2);
+        cache.picker.set_protocol_type(ProtocolType::Halfblocks);
+        std::fs::write(dir.path().join("a.jpg"), FIXTURE).unwrap();
+        assert_eq!(cache.get("a", NEVER), None);
+        assert!(cache.in_flight.is_empty(), "no load starts");
     }
 
     #[tokio::test]

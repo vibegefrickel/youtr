@@ -11,7 +11,7 @@ use ratatui::{
     text::Line,
     widgets::Paragraph,
 };
-use ratatui_image::{FilterType, FontSize, Resize, StatefulImage, protocol::StatefulProtocol};
+use ratatui_image::FontSize;
 use unicode_width::UnicodeWidthStr;
 
 use crate::{
@@ -19,12 +19,10 @@ use crate::{
     thumbs::ThumbCache,
     tui::{
         app::{App, PINNED, Pane, UNWATCHED},
-        format, grid,
+        format, grid, help,
     },
 };
 
-/// The keys that the status line names, so a new user finds the basics.
-const HINT: &str = "r refresh · Enter play · w watched · q quit";
 /// The channel picture: 2 rows high, about 16:9 with a terminal cell of 1:2.
 const CHANNEL_PICTURE_WIDTH: u16 = 6;
 const CHANNEL_PANE_MIN_WIDTH: u16 = 24;
@@ -34,14 +32,21 @@ const PINNED_ROWS: u16 = PINNED as u16 * 2 + 1;
 /// The source of the pictures. The TUI passes the thumbnail cache, a test passes a fake that
 /// starts no download.
 pub(crate) trait Pictures {
-    fn picture(&mut self, key: &str, url: &str) -> Option<&mut StatefulProtocol>;
+    /// The pixel size of the picture when it is ready. Else its load starts.
+    fn picture(&mut self, key: &str, url: &str) -> Option<(u32, u32)>;
+    /// Puts the picture on these cells in the frame that the TUI draws now.
+    fn place(&mut self, key: &str, cells: Rect);
     /// The pixel size of one terminal cell.
     fn font_size(&self) -> FontSize;
 }
 
 impl Pictures for ThumbCache {
-    fn picture(&mut self, key: &str, url: &str) -> Option<&mut StatefulProtocol> {
+    fn picture(&mut self, key: &str, url: &str) -> Option<(u32, u32)> {
         self.get(key, url)
+    }
+
+    fn place(&mut self, key: &str, cells: Rect) {
+        self.place_picture(key, cells);
     }
 
     fn font_size(&self) -> FontSize {
@@ -67,6 +72,9 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
         Constraint::Min(0),
     ])
     .areas(main);
+    // Kitty draws pictures above the text, so the help screen hides them all.
+    let mut hidden = Hidden(pictures);
+    let pictures: &mut dyn Pictures = if app.help { &mut hidden } else { hidden.0 };
     draw_channels(frame, app, pictures, channels);
     grid::draw_videos(frame, app, pictures, videos);
     let separator = (channels.height > PINNED_ROWS).then(|| Rect {
@@ -76,6 +84,24 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
     });
     draw_lines(frame, app.pane, divider, rule, separator);
     draw_status(frame, app, status);
+    if app.help {
+        help::draw(frame);
+    }
+}
+
+/// The pictures while the help screen is open: they load as usual and get no placement.
+struct Hidden<'a>(&'a mut dyn Pictures);
+
+impl Pictures for Hidden<'_> {
+    fn picture(&mut self, key: &str, url: &str) -> Option<(u32, u32)> {
+        self.0.picture(key, url)
+    }
+
+    fn place(&mut self, _key: &str, _cells: Rect) {}
+
+    fn font_size(&self) -> FontSize {
+        self.0.font_size()
+    }
 }
 
 /// The divider between the panes, the line under the pinned entries and the rule above the
@@ -252,39 +278,65 @@ fn draw_channel_entry(
 /// The channel avatar. Until the channel page names it, and for the pinned entries, the
 /// thumbnail of the newest video stands in.
 fn draw_picture(frame: &mut Frame<'_>, pictures: &mut dyn Pictures, entry: &Entry<'_>, area: Rect) {
-    let protocol = match &entry.avatar {
-        Some((key, url)) => pictures.picture(key, url),
-        // An own key, because one protocol in two sizes encodes again on every draw.
-        None => entry.latest.and_then(|video| {
-            pictures.picture(&format!("{}:small", video.id), &video.id.thumbnail_url())
-        }),
+    // The newest thumbnail gets an own key here, so the grid places it independently.
+    let picture = match &entry.avatar {
+        Some((key, url)) => Some((key.clone(), (*url).to_owned())),
+        None => entry
+            .latest
+            .map(|video| (format!("{}:small", video.id), video.id.thumbnail_url())),
     };
-    if let Some(protocol) = protocol {
-        render_centered(frame, protocol, area);
-    } else {
+    let placed = picture.is_some_and(|(key, url)| place_centered(pictures, &key, &url, area));
+    if !placed {
         let fill = "░".repeat(usize::from(area.width));
         let lines = vec![Line::from(fill.clone()), Line::from(fill)];
         frame.render_widget(Paragraph::new(lines).dark_gray(), area);
     }
 }
 
-/// Scales the picture up or down to fit the area, keeps its aspect and centers it.
-pub(crate) fn render_centered(frame: &mut Frame<'_>, protocol: &mut StatefulProtocol, area: Rect) {
-    let resize = Resize::Scale(Some(FilterType::Triangle));
-    let size = protocol.size_for(resize.clone(), area.as_size());
-    let centered = Rect {
-        x: area.x + area.width.saturating_sub(size.width) / 2,
-        y: area.y + area.height.saturating_sub(size.height) / 2,
-        width: size.width.min(area.width),
-        height: size.height.min(area.height),
+/// Places the picture in the middle of the area, as large as its aspect allows, in whole cells.
+/// `false` while the picture loads.
+pub(crate) fn place_centered(
+    pictures: &mut dyn Pictures,
+    key: &str,
+    url: &str,
+    area: Rect,
+) -> bool {
+    let Some(size) = pictures.picture(key, url) else {
+        return false;
     };
-    frame.render_stateful_widget(StatefulImage::new().resize(resize), centered, protocol);
+    pictures.place(key, centered_cells(size, pictures.font_size(), area));
+    true
+}
+
+/// The cells of a picture of `size` pixels that fills `area` without a change of its aspect.
+pub(crate) fn centered_cells((width, height): (u32, u32), font: FontSize, area: Rect) -> Rect {
+    let (cell_width, cell_height) = (f64::from(font.width.max(1)), f64::from(font.height.max(1)));
+    let (area_width, area_height) = (
+        f64::from(area.width) * cell_width,
+        f64::from(area.height) * cell_height,
+    );
+    let scale = (area_width / f64::from(width.max(1))).min(area_height / f64::from(height.max(1)));
+    let cells = |pixels: u32, cell: f64, limit: u16| {
+        let count = (f64::from(pixels) * scale / cell).round();
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "the count is rounded, positive and at most the area"
+        )]
+        let count = count.clamp(1.0, f64::from(limit)) as u16;
+        count
+    };
+    let columns = cells(width, cell_width, area.width.max(1));
+    let rows = cells(height, cell_height, area.height.max(1));
+    Rect {
+        x: area.x + (area.width - columns) / 2,
+        y: area.y + (area.height - rows) / 2,
+        width: columns,
+        height: rows,
+    }
 }
 
 fn draw_status(frame: &mut Frame<'_>, app: &App, area: Rect) {
-    let hint_width = u16::try_from(HINT.width() + 1).unwrap_or(u16::MAX);
-    let [left, right] =
-        Layout::horizontal([Constraint::Min(0), Constraint::Length(hint_width)]).areas(area);
     let style = if app.status.error.is_some() {
         Style::new().fg(Color::Red)
     } else {
@@ -292,16 +344,13 @@ fn draw_status(frame: &mut Frame<'_>, app: &App, area: Rect) {
     };
     frame.render_widget(
         Paragraph::new(app.status.left(app.queue.len())).style(style),
-        left,
+        area,
     );
-    frame.render_widget(Paragraph::new(HINT).dim().right_aligned(), right);
 }
 
 #[cfg(test)]
 mod tests {
-    use image::DynamicImage;
     use ratatui::{Terminal, backend::TestBackend, buffer::Cell};
-    use ratatui_image::picker::Picker;
 
     use super::*;
     use crate::{model::VideoId, store::Store, tui::app::tests::feed};
@@ -309,12 +358,16 @@ mod tests {
     /// Starts no download: one key has a picture, every other key has none.
     struct FakePictures {
         key: String,
-        protocol: StatefulProtocol,
+        placed: Vec<(String, Rect)>,
     }
 
     impl Pictures for FakePictures {
-        fn picture(&mut self, key: &str, _url: &str) -> Option<&mut StatefulProtocol> {
-            (key == self.key).then_some(&mut self.protocol)
+        fn picture(&mut self, key: &str, _url: &str) -> Option<(u32, u32)> {
+            (key == self.key).then_some((320, 180))
+        }
+
+        fn place(&mut self, key: &str, cells: Rect) {
+            self.placed.push((key.to_owned(), cells));
         }
 
         fn font_size(&self) -> FontSize {
@@ -337,15 +390,49 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_fills_its_area_in_whole_cells_and_sits_in_the_middle() {
+        let font = FontSize {
+            width: 10,
+            height: 20,
+        };
+        let thumbnail = centered_cells((320, 180), font, Rect::new(5, 2, 30, 10));
+        assert_eq!(thumbnail, Rect::new(5, 3, 30, 8));
+        let avatar = centered_cells((88, 88), font, Rect::new(0, 0, 6, 2));
+        assert_eq!(avatar, Rect::new(1, 0, 4, 2));
+    }
+
+    #[test]
+    fn the_help_screen_covers_the_panes_and_hides_the_pictures() {
+        let mut store = Store::default();
+        store.merge(feed("UC1", "Alpha", 2, 1));
+        let mut app = App::new(store, 2);
+        app.help = true;
+        let mut pictures = FakePictures {
+            key: "UC1-0".to_owned(),
+            placed: Vec::new(),
+        };
+        let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, &mut app, &mut pictures))
+            .unwrap();
+        let text = screen(&terminal);
+        assert!(
+            text.contains("youtr keys") && text.contains("any key closes"),
+            "{text}"
+        );
+        assert!(text.contains("stream, no download"), "{text}");
+        assert!(pictures.placed.is_empty(), "no picture over the help box");
+    }
+
+    #[test]
     fn a_long_age_never_cuts_the_count() {
         let mut store = Store::default();
         // The store keeps 100 videos per channel, so the count is 100.
         store.merge(feed("UC1", "Alpha", 120, 330));
         let mut app = App::new(store, 2);
-        let picker = Picker::halfblocks();
         let mut pictures = FakePictures {
             key: String::new(),
-            protocol: picker.new_resize_protocol(DynamicImage::new_rgb8(32, 18)),
+            placed: Vec::new(),
         };
         let mut terminal = Terminal::new(TestBackend::new(60, 20)).unwrap();
         terminal
@@ -366,10 +453,9 @@ mod tests {
         let mut app = App::new(store, 3);
         app.downloaded.insert(VideoId::new("UC2-0"));
         app.status.text = "refreshed 12:00".to_owned();
-        let picker = Picker::halfblocks();
         let mut pictures = FakePictures {
             key: "UC1-0".to_owned(),
-            protocol: picker.new_resize_protocol(DynamicImage::new_rgb8(32, 18)),
+            placed: Vec::new(),
         };
         let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
         terminal
@@ -383,7 +469,6 @@ mod tests {
             "Unwatched",
             "Alpha video 0",
             "refreshed 12:00",
-            HINT,
             "● 2 days ago",
             "UC2-0",
             "✓ 3 days ago",
@@ -393,11 +478,22 @@ mod tests {
                 "{expected:?} is missing in\n{text}"
             );
         }
-        for gone in ["channels", "1.1M"] {
-            assert!(!text.contains(gone), "{gone:?} is still in\n{text}");
-        }
+        assert!(
+            !text.contains("channels"),
+            "a pane title is still in\n{text}"
+        );
         assert!(text.contains("┴"), "the joint is missing in\n{text}");
         assert_eq!((app.channel_rows, app.grid_rows), (11, 3));
+        assert_eq!(
+            pictures.placed.len(),
+            1,
+            "only the loaded thumbnail gets a placement"
+        );
+        assert_eq!(pictures.placed[0].0, "UC1-0");
+        assert!(
+            !text.contains("UC1-0"),
+            "a placed picture draws no placeholder"
+        );
         assert!(
             text.contains("─┤"),
             "the line under All is missing in\n{text}"

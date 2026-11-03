@@ -20,11 +20,11 @@ use crate::{
     msg::Msg,
     paths::Paths,
     player,
-    store::Store,
+    store::{Store, View},
     thumbs::ThumbCache,
     tui::{
         app::{App, Command},
-        delete_pictures, draw,
+        draw,
         keys::KeyMap,
         terminal_events,
     },
@@ -41,9 +41,6 @@ pub(crate) struct Session {
     tx: mpsc::UnboundedSender<Msg>,
     app: App,
     keys: KeyMap,
-    /// `player::find_downloaded`. A test puts a lookup with the same rule here, because the
-    /// player stub of the worktree finds nothing.
-    find_file: fn(&Path, &VideoId) -> Option<PathBuf>,
 }
 
 impl Session {
@@ -55,6 +52,10 @@ impl Session {
         tx: mpsc::UnboundedSender<Msg>,
     ) -> Self {
         let mut app = App::new(store, config.grid_columns);
+        // The size of the last `+` or `-` wins over the config.
+        if let Some(columns) = View::load(&paths).grid_columns {
+            app.columns = usize::from(columns.clamp(1, 6));
+        }
         if channels.is_empty() {
             NO_CHANNELS.clone_into(&mut app.status.text);
         }
@@ -65,11 +66,10 @@ impl Session {
             tx,
             app,
             keys: KeyMap::default(),
-            find_file: player::find_downloaded,
         }
     }
 
-    /// Draws after every event: a key, a message of a background task or a timer tick.
+    /// Draws after every event: a key or a message of a background task.
     pub(crate) async fn event_loop(
         &mut self,
         terminal: &mut DefaultTerminal,
@@ -82,11 +82,15 @@ impl Session {
         self.fetch_avatars(self.app.store.channels_without_avatar());
         loop {
             self.start_next_download();
-            delete_pictures(terminal.backend_mut(), &thumbs.take_evicted())?;
             terminal.draw(|frame| draw::draw(frame, &mut self.app, thumbs))?;
+            // The pictures go out after the text, as direct placements on their cells.
+            thumbs.flush(terminal.backend_mut())?;
             tokio::select! {
                 event = events.recv() => match event {
                     Some(Ok(event)) => {
+                        if matches!(event, Event::Resize(..)) {
+                            thumbs.forget_placements();
+                        }
                         if self.on_event(&event) {
                             return Ok(());
                         }
@@ -120,6 +124,15 @@ impl Session {
                     self.save();
                 }
                 return true;
+            }
+            Some(Command::GridColumns(columns)) => self.remember_columns(columns),
+            Some(Command::Stream(video)) => {
+                match player::stream(&self.config, &video, self.tx.clone()) {
+                    Ok(()) => {
+                        self.app.status.text = format!("streaming \"{}\"", self.title(&video));
+                    }
+                    Err(error) => self.app.status.error = Some(format!("{error:#}")),
+                }
             }
             Some(Command::Refresh) => {
                 self.start_round();
@@ -177,6 +190,13 @@ impl Session {
                 self.app.failed.insert(video);
                 self.app.status.error = Some(format!("download failed: {error}"));
             }
+            Msg::NotOutYet { video } => {
+                self.finish_download(&video);
+                tracing::info!(%video, "not out yet, hidden until the next start");
+                self.app.status.text = format!("\"{}\" is not out yet", self.title(&video));
+                self.app.not_out_yet.insert(video);
+                self.app.keep_cursor_inside();
+            }
             Msg::AvatarFound { channel, url } => {
                 if self.app.store.set_avatar(&channel, url) {
                     self.save();
@@ -231,6 +251,7 @@ impl Session {
         tokio::spawn(async move {
             let message = match player::download(&config, &dir, &video, tx.clone()).await {
                 Ok(path) => Msg::DownloadDone { video, path },
+                Err(error) if player::is_not_out_yet(&error) => Msg::NotOutYet { video },
                 Err(error) => Msg::DownloadFailed {
                     video,
                     error: format!("{error:#}"),
@@ -271,7 +292,7 @@ impl Session {
 
     /// `Enter` plays a file that exists, else the video downloads first.
     fn open(&mut self, video: VideoId) {
-        match (self.find_file)(&self.download_dir(), &video) {
+        match player::find_downloaded(&self.download_dir(), &video) {
             Some(path) => {
                 self.app.downloaded.insert(video.clone());
                 self.play(&video, &path);
@@ -299,7 +320,7 @@ impl Session {
                 .rebuild_queue(self.config.auto_download_days, Utc::now());
             return;
         }
-        if let Some(path) = (self.find_file)(&self.download_dir(), video) {
+        if let Some(path) = player::find_downloaded(&self.download_dir(), video) {
             self.delete_file(video, &path);
         }
     }
@@ -310,10 +331,22 @@ impl Session {
         let dir = self.download_dir();
         for video in videos {
             if self.app.downloaded.contains(video)
-                && let Some(path) = (self.find_file)(&dir, video)
+                && let Some(path) = player::find_downloaded(&dir, video)
             {
                 self.delete_file(video, &path);
             }
+        }
+    }
+
+    /// Saves the grid size of `+` and `-`. The size of the config needs no entry.
+    fn remember_columns(&mut self, columns: usize) {
+        let view = View {
+            grid_columns: (columns != self.app.default_columns)
+                .then(|| u16::try_from(columns).unwrap_or(u16::MAX)),
+        };
+        if let Err(error) = view.save(&self.paths) {
+            tracing::warn!("{error:#}");
+            self.app.status.error = Some(format!("save the grid size: {error:#}"));
         }
     }
 
@@ -413,13 +446,6 @@ mod tests {
     use super::*;
     use crate::tui::app::{Pane, tests::feed};
 
-    /// The rule of `player::find_downloaded`, through the helper of the TUI.
-    fn find_in(dir: &Path, video: &VideoId) -> Option<PathBuf> {
-        player::video_files(dir)
-            .find(|(id, _)| id == video)
-            .map(|(_, path)| path)
-    }
-
     /// Writes empty files into the download directory of the session.
     fn files(session: &Session, names: &[&str]) -> PathBuf {
         let dir = session.download_dir();
@@ -453,9 +479,7 @@ mod tests {
             mpv: root.join("no-mpv").display().to_string(),
             ..Config::default()
         };
-        let mut session = Session::new(config, paths, channels, Store::default(), tx);
-        session.find_file = find_in;
-        session
+        Session::new(config, paths, channels, Store::default(), tx)
     }
 
     #[tokio::test]
@@ -586,6 +610,38 @@ mod tests {
         let key = KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE);
         assert!(session.on_event(&Event::Key(key)));
         assert_eq!(Store::load(&session.paths).unwrap().feeds.len(), 1);
+    }
+
+    #[test]
+    fn a_video_that_is_not_out_yet_leaves_the_grid_and_the_queue() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = session(dir.path(), true);
+        session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+        session.app.download = Some(VideoId::new("UC1-0"));
+        session.on_message(Msg::NotOutYet {
+            video: VideoId::new("UC1-0"),
+        });
+        assert_eq!(session.app.download, None);
+        assert_eq!(session.app.videos().len(), 1);
+        assert_eq!(session.app.status.text, "\"One video 0\" is not out yet");
+        session.app.rebuild_queue(7, Utc::now());
+        assert!(!session.app.queue.contains(&VideoId::new("UC1-0")));
+    }
+
+    #[test]
+    fn the_grid_size_survives_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut first = session(dir.path(), true);
+        press(&mut first, '-');
+        assert_eq!(View::load(&first.paths).grid_columns, Some(3));
+        let again = session(dir.path(), true);
+        assert_eq!(again.app.columns, 3);
+        press(&mut first, '0');
+        assert_eq!(
+            View::load(&first.paths),
+            View::default(),
+            "the config size needs no entry"
+        );
     }
 
     #[test]

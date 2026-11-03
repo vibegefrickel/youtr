@@ -40,6 +40,11 @@ pub(crate) enum Msg {
         video: VideoId,
         error: String,
     },
+    /// The video is a premiere, a live stream or for members first. The TUI hides it until the
+    /// next start.
+    NotOutYet {
+        video: VideoId,
+    },
     /// The channel page named the avatar of the channel.
     AvatarFound {
         channel: ChannelId,

@@ -149,9 +149,8 @@ fn draw_cell(
     } else {
         video.id.to_string()
     };
-    match pictures.picture(&key, &video.id.thumbnail_url()) {
-        Some(protocol) => draw::render_centered(frame, protocol, picture),
-        None => frame.render_widget(Paragraph::new(video.id.as_str()).dim().centered(), picture),
+    if !draw::place_centered(pictures, &key, &video.id.thumbnail_url(), picture) {
+        frame.render_widget(Paragraph::new(video.id.as_str()).dim().centered(), picture);
     }
     let text = if state.watched {
         Style::new().add_modifier(Modifier::DIM)

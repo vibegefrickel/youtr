@@ -44,12 +44,16 @@ the TUI.
 | `h` / `l` | left pane / right pane, or move in the row |
 | `g` `g` / `G` | first / last |
 | `Enter` | play the video. If the file is not downloaded yet, download it first. |
+| `p` | stream the video in mpv, without a download |
 | `r` | refresh all feeds and the channel avatars |
 | `w` | mark the video as watched, or unmark it. A new mark erases the downloaded file. |
 | `W` | mark every unwatched video of the selected entry as watched. youtr asks first. |
 | `o` | open the video or the channel in the browser |
 | `y` | copy the URL of the video or the channel |
 | `/` | filter the channel list by name. `Esc` clears the filter. |
+| `+` / `-` | larger / smaller thumbnails, one grid column fewer / more. youtr keeps the size. |
+| `0` | the thumbnail size of `grid_columns` |
+| `?` | show every key. Any key closes the help. |
 | `q` | quit |
 
 ## Configuration

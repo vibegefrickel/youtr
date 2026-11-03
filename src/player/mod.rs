@@ -1,5 +1,5 @@
 //! Download and playback: run yt-dlp for one video, report its progress, find a file that is
-//! downloaded already, and start mpv on the file.
+//! downloaded already, and start mpv on the file or on the stream.
 
 use std::{
     collections::HashSet,
@@ -72,9 +72,12 @@ fn yt_dlp_arguments(config: &Config, dir: &Path, video: &VideoId) -> Vec<String>
     args.push("%(title)s [%(id)s].%(ext)s".into());
     args.push("--progress-template".into());
     args.push("download:youtr-progress %(progress._percent_str)s %(progress._eta_str)s".into());
+    // The live status prints before the match filter runs, so a skip is visible.
+    args.push("--print".into());
+    args.push(format!("pre_process:{STATUS_PREFIX}%(live_status)s"));
     args.push("--print".into());
     args.push("after_move:filepath".into());
-    args.push(video.watch_url());
+    args.push(video.url());
     args
 }
 
@@ -138,10 +141,12 @@ pub(crate) async fn download(
         lines
     });
 
-    let mut path = None;
+    let mut run = Run::default();
     let mut reader = BufReader::new(stdout).lines();
     while let Some(line) = reader.next_line().await? {
-        if line.starts_with("youtr-progress ") {
+        if let Some(status) = line.strip_prefix(STATUS_PREFIX) {
+            run.live_status = Some(status.trim().to_owned());
+        } else if line.starts_with("youtr-progress ") {
             if let Some((percent, eta)) = parse_progress(&line) {
                 drop(tx.send(Msg::DownloadProgress {
                     video: video.clone(),
@@ -150,39 +155,88 @@ pub(crate) async fn download(
                 }));
             }
         } else if !line.trim().is_empty() {
-            path = Some(PathBuf::from(line));
+            run.path = Some(PathBuf::from(line));
         }
     }
 
     let status = child.wait().await?;
-    let stderr_lines = stderr_task.await.unwrap_or_default();
+    run.stderr = stderr_task.await.unwrap_or_default();
+    run.exit = status.code();
+    run.outcome(&config.yt_dlp)
+}
 
-    if !status.success() {
-        let code = status
-            .code()
-            .map_or_else(|| "signal".to_owned(), |code| code.to_string());
-        bail!(
-            "{} exited with status {}\n{}",
-            config.yt_dlp,
-            code,
-            stderr_lines.join("\n")
-        );
-    }
+/// The line prefix of the live status that yt-dlp prints before its match filter runs.
+const STATUS_PREFIX: &str = "youtr-status ";
 
-    let Some(path) = path else {
-        bail!(
-            "{} finished but did not print the output file path",
-            config.yt_dlp
-        );
-    };
-    if !path.exists() {
-        bail!(
-            "{} printed a path that does not exist: {}",
-            config.yt_dlp,
-            path.display()
-        );
+/// The error texts of yt-dlp for a video that is announced but not out yet, or out for the
+/// members of the channel first.
+const NOT_OUT_YET_TEXTS: [&str; 4] = [
+    "live event will begin",
+    "Premieres in",
+    "Premiere will begin",
+    "members-only content",
+];
+
+/// The video is an upcoming premiere, a live stream or a video for the members first, so yt-dlp
+/// writes no file yet. The TUI hides such a video until the next start.
+#[derive(Debug)]
+pub(crate) struct NotOutYet;
+
+impl std::fmt::Display for NotOutYet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the video is not out yet: a premiere, a live stream or members first")
     }
-    Ok(path)
+}
+
+impl std::error::Error for NotOutYet {}
+
+/// `true` when the download error means that the video is not out yet.
+pub(crate) fn is_not_out_yet(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<NotOutYet>().is_some()
+}
+
+/// What one yt-dlp run left behind, so a pure function can decide the outcome.
+#[derive(Debug, Default)]
+struct Run {
+    /// The exit code. `None` when a signal ended yt-dlp.
+    exit: Option<i32>,
+    path: Option<PathBuf>,
+    live_status: Option<String>,
+    /// The last 20 lines of stderr.
+    stderr: Vec<String>,
+}
+
+impl Run {
+    /// The written file, `NotOutYet`, or an error with the exit status and the stderr lines.
+    fn outcome(self, program: &str) -> anyhow::Result<PathBuf> {
+        let announced = self
+            .stderr
+            .iter()
+            .any(|line| NOT_OUT_YET_TEXTS.iter().any(|text| line.contains(text)));
+        let live = matches!(self.live_status.as_deref(), Some("is_upcoming" | "is_live"));
+        if announced || (self.path.is_none() && live) {
+            return Err(NotOutYet.into());
+        }
+        if self.exit != Some(0) {
+            let status = self
+                .exit
+                .map_or_else(|| "signal".to_owned(), |code| code.to_string());
+            bail!(
+                "{program} exited with status {status}\n{}",
+                self.stderr.join("\n")
+            );
+        }
+        let Some(path) = self.path else {
+            bail!("{program} finished but did not print the output file path");
+        };
+        if !path.exists() {
+            bail!(
+                "{program} printed a path that does not exist: {}",
+                path.display()
+            );
+        }
+        Ok(path)
+    }
 }
 
 /// Starts mpv on the file in its own window and returns at once. `Msg::PlayerExited` follows
@@ -193,11 +247,72 @@ pub(crate) fn play(
     video: &VideoId,
     tx: mpsc::UnboundedSender<Msg>,
 ) -> anyhow::Result<()> {
+    let arguments = [path.as_os_str().to_owned()];
+    spawn_mpv(
+        config,
+        &arguments,
+        std::process::Stdio::null(),
+        None,
+        video,
+        tx,
+    )
+}
+
+/// Plays the video without a download: yt-dlp writes the stream to its stdout and mpv reads it
+/// from its stdin. mpv cannot fetch the stream URLs itself, because YouTube answers its requests
+/// with 403. When mpv ends, the yt-dlp process ends too.
+pub(crate) fn stream(
+    config: &Config,
+    video: &VideoId,
+    tx: mpsc::UnboundedSender<Msg>,
+) -> anyhow::Result<()> {
+    let mut source = tokio::process::Command::new(&config.yt_dlp)
+        .args(stream_arguments(config, video))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .with_context(|| format!("{} not found", config.yt_dlp))?;
+    let output = source.stdout.take().context("yt-dlp stdout is not piped")?;
+    let input: std::process::Stdio = output.try_into().context("pipe yt-dlp into mpv")?;
+    // `-` reads stdin. The window opens at once, so it shows while the stream buffers.
+    let arguments = ["--force-window=immediate".into(), "-".into()];
+    spawn_mpv(config, &arguments, input, Some(source), video, tx)
+}
+
+/// The yt-dlp command line of a stream to stdout. A format of `yt_dlp_args` wins over ours.
+fn stream_arguments(config: &Config, video: &VideoId) -> Vec<String> {
+    let mut args = config.yt_dlp_args.clone();
+    let picks_format = args
+        .iter()
+        .any(|arg| arg == "-f" || arg.starts_with("--format") || arg.starts_with("-f"));
+    if !picks_format {
+        args.extend(["-f".into(), STREAM_FORMAT.into()]);
+    }
+    args.extend(["--no-playlist", "--quiet", "--no-warnings", "-o", "-"].map(str::to_owned));
+    args.push(video.url());
+    args
+}
+
+/// Separate video and audio up to 1080p, merged into the pipe, else the best single file.
+const STREAM_FORMAT: &str = "bv*[height<=1080]+ba/b";
+
+/// One mpv in its own window. A task waits for its end, ends the stream source when there is
+/// one, and sends `Msg::PlayerExited`.
+fn spawn_mpv(
+    config: &Config,
+    arguments: &[std::ffi::OsString],
+    input: std::process::Stdio,
+    source: Option<tokio::process::Child>,
+    video: &VideoId,
+    tx: mpsc::UnboundedSender<Msg>,
+) -> anyhow::Result<()> {
     let mut command = tokio::process::Command::new(&config.mpv);
     command
         .args(&config.mpv_args)
-        .arg(path)
-        .stdin(std::process::Stdio::null())
+        .args(arguments)
+        .stdin(input)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     tracing::debug!(program = %config.mpv, ?command, "spawn mpv");
@@ -212,6 +327,11 @@ pub(crate) fn play(
             Ok(status) => status.success(),
             Err(_) => false,
         };
+        if let Some(mut source) = source
+            && let Err(error) = source.kill().await
+        {
+            tracing::debug!(%error, "the stream source ended already");
+        }
         drop(tx.send(Msg::PlayerExited {
             video: video_clone,
             success,
@@ -284,6 +404,50 @@ mod tests {
         assert!(found.is_none());
     }
 
+    fn run(exit: Option<i32>, path: Option<&Path>, live: Option<&str>, stderr: &[&str]) -> Run {
+        Run {
+            exit,
+            path: path.map(Path::to_path_buf),
+            live_status: live.map(str::to_owned),
+            stderr: stderr.iter().map(|line| (*line).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn a_filtered_or_announced_video_is_not_out_yet() {
+        let skipped = run(Some(0), None, Some("is_upcoming"), &[]).outcome("yt-dlp");
+        assert!(is_not_out_yet(&skipped.unwrap_err()));
+        let live = run(Some(0), None, Some("is_live"), &[]).outcome("yt-dlp");
+        assert!(is_not_out_yet(&live.unwrap_err()));
+        let announced = run(
+            Some(1),
+            None,
+            None,
+            &["ERROR: [youtube] abc: This live event will begin in a few moments."],
+        );
+        assert!(is_not_out_yet(&announced.outcome("yt-dlp").unwrap_err()));
+        let premiere = run(
+            Some(1),
+            None,
+            None,
+            &["ERROR: [youtube] abc: Premieres in 3 hours"],
+        );
+        assert!(is_not_out_yet(&premiere.outcome("yt-dlp").unwrap_err()));
+    }
+
+    #[test]
+    fn other_failures_keep_their_message() {
+        let error = run(Some(1), None, None, &["ERROR: no network"])
+            .outcome("yt-dlp")
+            .unwrap_err();
+        assert!(!is_not_out_yet(&error));
+        assert!(format!("{error}").contains("status 1"));
+        let silent = run(Some(0), None, Some("not_live"), &[]).outcome("yt-dlp");
+        assert!(!is_not_out_yet(&silent.unwrap_err()));
+        let signal = run(None, None, None, &[]).outcome("yt-dlp");
+        assert!(format!("{}", signal.unwrap_err()).contains("signal"));
+    }
+
     #[test]
     fn yt_dlp_arguments_builds_command() {
         let config = Config {
@@ -311,8 +475,10 @@ mod tests {
                 "--progress-template",
                 "download:youtr-progress %(progress._percent_str)s %(progress._eta_str)s",
                 "--print",
+                "pre_process:youtr-status %(live_status)s",
+                "--print",
                 "after_move:filepath",
-                "https://youtu.be/abc123",
+                "https://www.youtube-nocookie.com/embed/abc123",
             ]
         );
     }
@@ -410,5 +576,56 @@ mod tests {
                 success: true,
             } if id.as_str() == "abc123"
         ));
+    }
+
+    #[tokio::test]
+    async fn stream_pipes_yt_dlp_into_mpv() {
+        let dir = tempdir().unwrap();
+        let executable = |name: &str, body: String| {
+            use std::os::unix::fs::PermissionsExt;
+            let path = dir.path().join(name);
+            fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            path.display().to_string()
+        };
+        let arguments = dir.path().join("arguments");
+        let input = dir.path().join("input");
+        let config = Config {
+            yt_dlp: executable("yt-dlp", "echo \"stream of $@\"\n".into()),
+            mpv: executable(
+                "mpv",
+                format!(
+                    "printf '%s\\n' \"$@\" > '{}'\ncat > '{}'\n",
+                    arguments.display(),
+                    input.display()
+                ),
+            ),
+            ..Default::default()
+        };
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        stream(&config, &VideoId::new("abc123"), tx).unwrap();
+        assert!(matches!(
+            rx.recv().await,
+            Some(Msg::PlayerExited { success: true, .. })
+        ));
+        assert_eq!(
+            fs::read_to_string(&arguments).unwrap(),
+            "--force-window=immediate\n-\n"
+        );
+        assert_eq!(
+            fs::read_to_string(&input).unwrap(),
+            "stream of -f bv*[height<=1080]+ba/b --no-playlist --quiet --no-warnings -o - https://www.youtube-nocookie.com/embed/abc123\n"
+        );
+    }
+
+    #[test]
+    fn a_format_of_the_config_wins_over_the_stream_format() {
+        let config = Config {
+            yt_dlp_args: vec!["-f".into(), "18".into()],
+            ..Default::default()
+        };
+        let args = stream_arguments(&config, &VideoId::new("abc123"));
+        assert_eq!(args.iter().filter(|arg| *arg == "-f").count(), 1);
+        assert_eq!(args[..2], ["-f", "18"]);
     }
 }

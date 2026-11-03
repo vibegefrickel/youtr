@@ -38,6 +38,7 @@ impl App {
                 .filter(|video| video.published >= since)
                 .filter(|video| !self.store.watched.contains(&video.id))
                 .filter(|video| !self.failed.contains(&video.id))
+                .filter(|video| !self.not_out_yet.contains(&video.id))
                 .filter(|video| self.waits(&video.id))
                 .collect();
             videos.sort_by_key(|video| std::cmp::Reverse(video.published));

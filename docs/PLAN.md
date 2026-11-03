@@ -1,81 +1,116 @@
 # youtr plan
 
-youtr is a terminal browser for the YouTube channels that you follow. It is a YouTube RSS
-downloader on demand. It reads the public Atom feed of each channel, shows the full-length
-videos as a thumbnail grid, downloads a selected video with yt-dlp and plays the file in mpv.
-It never calls the YouTube API, and it never needs a login.
+youtr is a terminal browser for the YouTube channels that you follow. It reads the public
+Atom feed of each channel, shows the full-length videos as a thumbnail grid, downloads the
+recent unwatched videos with yt-dlp and plays a file in mpv. It never calls the YouTube API,
+and it never needs a login.
 
 ## Facts that the plan rests on
 
-Measured on 2026-10-30 against a live channel feed:
+Measured on 2026-10-30 and 2026-11-03 against live feeds:
 
-- `https://www.youtube.com/feeds/videos.xml?channel_id=<UC...>` answers with Atom XML and the
-  15 newest entries. The feed carries the title, the publish date, a thumbnail URL, the
-  description and the view count. It carries no duration.
-- The feed marks a short itself. The `<link rel="alternate">` of a short points to
-  `https://www.youtube.com/shorts/<id>`. A full-length video points to
-  `https://www.youtube.com/watch?v=<id>`. youtr hides every entry with a `/shorts/` link.
-- A second signal agrees. A request to `https://www.youtube.com/shorts/<id>` answers 200 for a
-  short and 303 to `/watch?v=<id>` for a full-length video. youtr does not need this request.
-- `https://i.ytimg.com/vi/<id>/mqdefault.jpg` is the 320x180 thumbnail without letterbox
-  bars, about 7 KB. The feed names `hqdefault.jpg`, which is 480x360 with black bars.
-- The feed carries no channel avatar. The channel page `https://www.youtube.com/channel/<id>`
-  names it in `<meta property="og:image">`. Measured on 2026-11-03: the page is 1.3 to 2.4 MB
-  and loads in 0.5 to 0.9 s without a consent page. The avatar URL ends in `=s900-...`. With
-  `=s88-...` the JPEG is 2 to 5 KB.
-- Google Takeout exports the subscriptions as `subscriptions.csv` with the columns
-  `Channel Id`, `Channel Url` and `Channel Title`. YouTube removed the OPML export.
-- The feed `id` is `yt:channel:X6OQ...` without the `UC` prefix. `parse` adds the prefix. The
-  entry `id` is `yt:video:<id>` with the full video id.
+- `https://www.youtube.com/feeds/videos.xml?channel_id=<UC...>` is the channel feed. It
+  answers with Atom XML and the 15 newest uploads, shorts and live streams included. An entry
+  carries the title, the publish date, a thumbnail URL, the description and the view count. It
+  carries no duration. youtr reads the id, the title, the date and the links only.
+- Each channel has the playlist `UULF<id without UC>` with its full-length uploads.
+  `feeds/videos.xml?playlist_id=UULF...` answers with the 15 newest of them, without shorts and
+  without live streams. In 4 channels with streams, this feed held 0 live streams and every
+  full-length video of the channel feed. A channel without full-length videos answers 404.
+  `UULV` is the playlist of the live streams.
+- The feed `id` omits the `UC` of the channel id: `yt:channel:X6OQ...` in the channel feed,
+  `yt:playlist:UULFX6OQ...` in the playlist feed. The playlist feed has the title `Videos`.
+  The author is the channel in both feeds. The entry `id` is `yt:video:<id>`.
+- The channel feed marks a short with a `<link rel="alternate">` to
+  `https://www.youtube.com/shorts/<id>`.
 - feed-rs 3 fails on an empty `<media:description></media:description>` with "missing text".
   YouTube writes this element for a video without a description. `parse` removes the element
   before it parses the feed.
-- Measured on 2026-11-03: each channel has the playlist `UULF<id without UC>` with its
-  full-length uploads. `feeds/videos.xml?playlist_id=UULF...` answers with the 15 newest of
-  them, without shorts and without live streams. In 4 channels with streams, the playlist
-  feed held 0 live streams and every full-length video of the channel feed. Its feed `id` is
-  `yt:playlist:UULF...`, its title is `Videos`, and its author is the channel. A channel
-  without full-length videos answers 404. `UULV` is the playlist of the live streams.
-- Takeout writes the header `Channel ID,Channel URL,Channel title` too. The import matches
-  the column names in any case.
-- ratatui-image sends a Kitty picture one time and draws placeholders after that. Ghostty
-  evicts stored pictures at 320 MB, and herdr stores each picture twice. A picture that the
-  terminal evicts does not come back.
+- `https://i.ytimg.com/vi/<id>/mqdefault.jpg` is the 320x180 thumbnail without letterbox
+  bars, about 7 KB. The feed names `hqdefault.jpg`, which is 480x360 with black bars.
+- The feed carries no channel avatar. The channel page `https://www.youtube.com/channel/<id>`
+  names it in `<meta property="og:image">`. The page is 1.3 to 2.4 MB and loads in 0.5 to
+  0.9 s without a consent page. The avatar URL ends in `=s900-...`. With `=s88-...` the JPEG is
+  2 to 5 KB.
+- Google Takeout exports the subscriptions as `subscriptions.csv`. The header is
+  `Channel Id,Channel Url,Channel Title` or `Channel ID,Channel URL,Channel title`. YouTube
+  removed the OPML export.
+- ratatui-image draws a Kitty picture with Unicode placeholders and a virtual placement
+  (`U=1`). herdr 0.9.5 turns these placeholders into placements of its own, one per row of
+  cells. In youtr under herdr, all pictures vanished after some scrolling, while the bytes
+  that youtr sent were correct (measured on 2026-11-03 with a recording of the terminal
+  output). viewr places its pictures directly with `a=p`, `c=` and `r=` and keeps them in the
+  same herdr.
+- Ghostty evicts stored pictures at 320 MB, and herdr stores each picture twice.
+- yt-dlp with `--print` is quiet and writes no progress lines without `--progress`.
+- mpv 0.41 cannot stream a YouTube URL itself: its yt-dlp hook gets the stream URLs, and
+  googlevideo.com answers the follow-up requests of ffmpeg with 403. yt-dlp to stdout, piped
+  into mpv, plays merged 1080p (measured on 2026-11-03).
+- When the match filter rejects a video, yt-dlp writes nothing and exits with 0.
+  `--print "pre_process:..."` runs before the filter and names `%(live_status)s`. An old
+  announced stream fails with "This live event will begin in a few moments".
+- A video for the members first is in the `UUMO` playlist only, not in the `UULF` feed and not
+  in the channel feed. Measured on 2026-11-03 at Amazonian with 2 such videos. yt-dlp fails on
+  it with "Join this channel to get access to members-only content". When the video turns
+  public, it is in the `UULF` feed.
 
 ## Decisions
 
 - **Rust binary crate** with the setup of viewr and schnattr: ratatui 0.30, crossterm 0.29,
-  tokio, clap, serde, toml, tracing. The lint table, the formatter, `just check`, cargo-deny,
-  the pre-commit hook and the release recipes are copies of viewr.
-- **Feeds** through reqwest with rustls and feed-rs 3. One fetch per channel, 8 at a time,
-  on start and on `r`. youtr has no refresh timer (decided 2026-11-03). A fetch merges into the store. Old videos stay, so the
-  grid holds more than the 15 entries of one fetch.
-- **Full-length playlist feeds** (decided 2026-11-03). youtr fetches the `UULF` playlist feed
-  of each channel, so no live stream and no short reaches the store. On a 404 it fetches the
-  channel feed. The store file is `feeds-long-form.json`. youtr erases the old `feeds.json`,
-  because its videos came from the channel feeds with the live streams.
+  ratatui-image 11, tokio, reqwest with rustls (ring), feed-rs 3, clap, serde, toml, tracing.
+  The lint table, the formatter, `just check`, cargo-deny, the pre-commit hook and the release
+  recipes are copies of viewr.
+- **Feeds** come from the `UULF` playlist feed of each channel, so no live stream and no short
+  reaches the store. On a 404, youtr fetches the channel feed and hides its `/shorts/` links.
+  It fetches 8 feeds at a time, on start and on `r`. youtr has no refresh timer.
+- **Store**: a fetch merges into `feeds-long-form.json` in the cache directory. Old videos
+  stay, at most 100 per channel, newest first. The watched list is `watched.json` in the
+  state directory. youtr erases the older `feeds.json`, because its videos came from the
+  channel feeds with the live streams.
 - **Channel order** follows schnattr: the channel with the newest full-length video is at the
-  top. The `/shorts/` filter stays for the channel feed of the fallback.
-- **Pictures** through ratatui-image 11 and the Kitty graphics protocol, as in schnattr. The
-  terminal is Ghostty. Thumbnails cache on disk as files named by the video id. The thumbnail
-  cache picks the Kitty id of each picture and keeps 96 pictures. When a picture leaves the
-  cache, the TUI deletes it in the terminal with `a=d,d=I`. At the end, it deletes all of
-  them. So the store of the terminal stays near 100 MB and no visible picture gets evicted.
-- **Download** through the `yt-dlp` program, one video at a time, into `~/Downloads/youtube`
-  as the `yt` script of the dotfiles does. The output template is
-  `%(title)s [%(id)s].%(ext)s`, so youtr finds a downloaded file by its id. If the file exists,
-  Enter plays it at once.
-- **Automatic downloads** (decided 2026-10-30). On start and after each refresh round, youtr
-  queues every unwatched full-length video of the last `auto_download_days` days (default 7,
-  0 turns it off), newest first. One yt-dlp runs at a time. Enter on a video without a file
-  moves it to the front of the queue. The grid marks a downloaded file with `✓`, the running
-  download with `↓` and a queued video with `…`.
-- **Playback** through the `mpv` program in its own window. Playback marks nothing.
-- **Watched** (decided 2026-10-30). The key `w` toggles the watched mark of the video under
-  the cursor. When `w` marks a video as watched, youtr erases its downloaded file. A watched
-  video shows a grey, dimmed static thumbnail. An unwatched video shows the color thumbnail.
-  The thumbs module serves the grey variant under the key `<id>:watched`.
-- **Viewer only.** The TUI adds, removes and edits nothing. `youtr import` writes
+  top.
+- **Avatars** come from the `og:image` of the channel page, at 88 px. The start fetches the
+  missing ones, 4 pages at a time. A manual `r` fetches all of them again in the background.
+  The store keeps the URL. The cache key of the picture holds a hash of the URL, so a new
+  avatar gets a new file. A channel without an avatar shows its newest thumbnail.
+- **Pictures** go out as Kitty direct placements, as in viewr (`src/thumbs/kitty.rs`).
+  ratatui-image only answers the terminal query for the cell size. The thumbnail cache keeps
+  256 decoded pictures with their Kitty ids. The draw computes the centered cells of each
+  picture, and after `terminal.draw` the cache sends what changed: a new picture one time
+  (`a=t`, RGB), a new or moved placement (`a=p,c=,r=,C=1`), a removed placement (`d=i`), and
+  a picture that left the cache (`d=I`). The terminal scales a picture to its cells. A
+  resize places every picture again. At the end, youtr deletes all of them. The key
+  `<id>:watched` is the grey, dimmed variant. The key `<id>:small` is the channel pane copy
+  of a thumbnail. Both share the file of `<id>`.
+- **Downloads** run through `yt-dlp`, one at a time, into `~/Downloads/youtube`. The output
+  template is `%(title)s [%(id)s].%(ext)s`, so youtr finds a file by its id. A file counts
+  only with a video container extension. Each run gets
+  `--match-filter "!is_live & live_status!=is_upcoming"`, so a live stream or a premiere writes
+  no file.
+- **Not out yet**: the player reports a premiere, a live stream or a video for the members
+  first as `NotOutYet`. It reads the live status that yt-dlp prints before the filter, and the
+  error texts of an announced or members-only video. The TUI hides such a video from the grid,
+  the counts and the queue until the next start. A video that turns public shows up again.
+- **Automatic downloads**: on start and after each refresh round, youtr queues every unwatched
+  full-length video of the last `auto_download_days` days (default 7, 0 turns it off), newest
+  first. Enter on a video without a file moves it to the front of the queue. Only the video of
+  Enter starts mpv after its download.
+- **Playback** runs through `mpv` in its own window. Playback marks nothing. `p` streams the
+  video without a download: yt-dlp writes `bv*[height<=1080]+ba/b` to its stdout, and mpv
+  reads it from its stdin. A format in `yt_dlp_args` wins. When mpv ends, youtr ends the
+  yt-dlp process.
+- **Watched**: `w` toggles the mark of one video, and `W` marks every unwatched video of the
+  selected entry after a `y`. A new mark erases the downloaded file. A watched video shows a
+  grey, dimmed thumbnail.
+- **Grid size**: `+` and `-` change the grid columns between 1 and 6, `0` goes back to
+  `grid_columns`, as the zoom keys of viewr. youtr keeps the size in `view.json` in the state
+  directory. The terminal scales the pictures to their new cells, so no picture goes out
+  again.
+- **Video URL**: `o`, `y`, the downloads and the streams use
+  `https://www.youtube-nocookie.com/embed/<id>`. The browser gets no tracking cookies from
+  it, and yt-dlp reads it as a normal video. The channel page has no nocookie form, so `o` on
+  a channel opens `youtube.com`.
+- **Viewer only**: the TUI adds, removes and edits no channel. `youtr import` writes
   `channels.toml` from a Takeout CSV. The user edits `channels.toml` by hand for the rest.
 - **Files** follow XDG also on macOS: `~/.config/youtr/`, `~/.cache/youtr/` and
   `~/.local/state/youtr/`. `YOUTR_HOME` moves all three for tests and for a second profile.
@@ -85,21 +120,18 @@ Measured on 2026-10-30 against a live channel feed:
 ## Layout
 
 ```
-Cargo.toml, justfile, deny.toml, clippy.toml, rustfmt.toml   the shared setup (orchestrator)
-src/main.rs        clap: `youtr`, `youtr import <csv>`, `youtr refresh`, `youtr paths`, logging, tokio
+src/main.rs        clap: `youtr`, `youtr import <csv>`, `youtr refresh`, `youtr paths`, logging,
+                   the TLS provider, tokio
 src/paths.rs       the XDG directories and the file names
 src/config.rs      config.toml (Config) and channels.toml (Channels)
-src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed
+src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed, the URLs and the avatar key
 src/msg.rs         Msg: what the background tasks send to the TUI loop
-src/feed/          fetch and parse the Atom feeds, refresh round, Takeout import   worker feed
-src/store.rs       feeds.json and watched.json, merge, channel order               worker feed
-src/thumbs/        thumbnail download, decode, Kitty drawing, LRU                   worker thumbs
-src/player/        yt-dlp with progress, downloaded-file lookup, mpv                worker player
-src/tui/           app state, layout, keys, draw, event loop                        worker tui
+src/feed/          fetch and parse the feeds, the refresh round, the avatars, the Takeout import
+src/store.rs       the feeds file and the watched list, merge, avatars, the channel order
+src/thumbs/        thumbnail download, decode, the LRU, the Kitty placements (kitty.rs)
+src/player/        yt-dlp with progress, the video files of the download directory, mpv
+src/tui/           session (event loop, messages), app state, downloads, keys, draw, grid, format, help
 ```
-
-The shared files are `main.rs`, `model.rs`, `msg.rs`, `config.rs` and `paths.rs`. Workers do
-not change them. They write the needed change into their report.
 
 ## The screen
 
@@ -112,122 +144,68 @@ not change them. They write the needed change into their report.
  [pic] Veritasium    │ └──────────────────┘ └──────────────────┘
        2 days ago  3 │ ┌──────────────────┐ ┌──────────────────┐
 ─────────────────────┴──────────────────────────────────────────
-Downloading "Title" 42% (0:51 left) · 5 queued   r refresh · w · q
+Downloading "Title" 42% (0:51 left) · 5 queued
 ```
 
-The screen has no pane frames and no pane titles, as in schnattr. One vertical line divides
-the channel pane from the grid. One rule sits above the status line. The rule is yellow under
-the focused pane. `All` and `Unwatched` stay at the top of the channel pane, with a line under
-them. Only the channels under that line scroll. `Unwatched` shows the unwatched full-length
-videos of every channel. A video that `w` marks leaves that grid at once. The channel pane
-takes about 30 percent of the width. The grid has 2 columns by default (`grid_columns`). One
-frame holds the thumbnail, one title line and one line with the state markers and the age.
-The frame of the selected video is yellow. youtr shows no view count. The picture is 16:9 in
-pixels. It scales up or down to fill its area and sits in the middle in whole cells, as in
-viewr. The status line shows the download progress, the last error and the keys.
+- The screen has no pane frames and no pane titles, as in schnattr. One vertical line divides
+  the channel pane from the grid. One rule sits above the status line. The rule is yellow
+  under the focused pane.
+- `All` and `Unwatched` stay at the top of the channel pane, with a line under them. Only the
+  channels under that line scroll. `All` shows the newest 200 full-length videos of every
+  channel. `Unwatched` shows the unwatched ones. A video that `w` marks leaves that grid at
+  once.
+- A channel entry shows the avatar, the name, the age of the newest video and the count of
+  unwatched videos. A long age gets cut with `…`, the count never.
+- The channel pane takes about 30 percent of the width. The grid has 2 columns by default
+  (`grid_columns`). One frame holds the thumbnail, one title line and one line with the state
+  markers and the age. The frame of the selected video is yellow. youtr shows no view count.
+- The markers are `●` watched, `✓` downloaded, `↓` downloads now and `…` queued.
+- The picture is 16:9 in pixels. It scales up or down to fill its area and sits in the middle
+  in whole cells, as in viewr.
+- The status line shows a question or the filter input first, then the download progress
+  and the last error. It names no keys. `?` opens a help screen with every key, in two
+  columns as in schnattr, or in one column on a narrow screen. While the help is open, youtr
+  places no picture, because Kitty draws pictures above the text.
 
 ## Keys
 
 | Key | Channel pane | Video pane |
 |-----|--------------|------------|
-| `j` / `k`, `Down` / `Up` | next / previous channel | next / previous row |
-| `h` / `l`, `Left` / `Right` | `l` enters the videos of the channel | `h` / `l` move in the row, `h` in column 0 returns to the channels |
-| `g` `g` / `G` | first / last channel | first / last video |
-| `Ctrl-d` / `Ctrl-u` | half a page | half a page |
-| `Enter` | enters the videos of the channel | downloads, then plays. If the file exists, plays. |
+| `j` / `k`, `Down` / `Up` | next / previous entry | next / previous row |
+| `h` / `l`, `Left` / `Right` | `l` enters the videos of the entry | `h` / `l` move in the row, `h` in column 0 returns to the channels |
+| `g` `g` / `G`, `Home` / `End` | first / last entry | first / last video |
+| `Ctrl-d` / `Ctrl-u`, `PageDown` / `PageUp` | half a page | half a page |
+| `Enter` | enters the videos of the entry | plays the file. Without a file, downloads first, then plays. |
+| `p` | nothing | streams the video in mpv, without a download |
 | `r` | refreshes all feeds and the avatars | refreshes all feeds and the avatars |
 | `w` | nothing | toggles the watched mark. A new mark erases the downloaded file. |
-| `W` | marks every unwatched video of the entry, after a `y` | marks every unwatched video of the grid, after a `y` |
+| `W` | marks every unwatched video of the entry, after a `y` | the same for the entry of the grid |
 | `o` | opens the channel page in the browser | opens the video in the browser |
-| `y` | copies the URL of the channel | copies the URL of the video |
+| `y` | copies the URL of the channel. During a question, confirms it. | copies the URL of the video. During a question, confirms it. |
 | `/` | filters the channel list by name | moves to the channel pane and filters |
-| `q`, `Esc` | quits. With a filter, `Esc` clears it. | `Esc` returns to the channels, `q` quits |
+| `+` / `-`, `0` | one grid column fewer / more, the columns of the config | the same |
+| `?` | opens the help screen | opens the help screen |
+| `q`, `Esc`, `Ctrl-c` | quit. With a filter, `Esc` clears it. | `Esc` returns to the channels, `q` quits |
 
-The first channel pane entry is `All`. It shows the newest full-length videos of every channel
-in one grid.
+During a question, every key other than `y` cancels it. During the filter input, the letters
+go into the filter, Enter keeps it and Esc clears it.
 
 ## Milestones
 
-### M0: scaffold (done 2026-10-30)
+- **M0, scaffold** (2026-10-30): the repository setup, the shared types, the module stubs and
+  this plan.
+- **M1, four parallel workers** (2026-10-30): `player`, `thumbs`, `feed` and `tui`, each with
+  an AI pre-review and an automatic fix round.
+- **M2, integration** (2026-10-30 to 2026-10-31): one TLS provider in `main.rs`, one rule for
+  the video files, one store save per refresh round, the yt-dlp match filter, the first real
+  run with the channel list of the maintainer.
+- **M3, polish** (2026-11-03): the full-length playlist feeds, the pinned `Unwatched` entry,
+  the layout of schnattr, 16:9 thumbnails, the Kitty picture cleanup, the avatars, `W`, `o`,
+  `y` and `/`, no refresh timer, `p` for streams, the hidden videos that are not out yet.
 
-The repository setup, the shared types, the module stubs and this plan. `just check` passes.
+## Open work
 
-### M1: four workers in parallel (done 2026-10-30)
-
-| Branch | Scope | Tier | Goal |
-|--------|-------|------|------|
-| `feed` | `src/feed/**`, `src/store.rs` | normal | Fetch, parse and merge the feeds. Save and load the store. Import the Takeout CSV. `youtr refresh` works. |
-| `tui` | `src/tui/**` | heavy | The two panes, the status line, the keys, the event loop, the refresh timer. Draws against the store and placeholder boxes for the pictures. |
-| `thumbs` | `src/thumbs/**` | normal | Download, cache and decode the thumbnails. An LRU of Kitty protocols. `ThumbCache::get` returns the drawable picture or `None` while it loads. |
-| `player` | `src/player/**` | cheap | Run yt-dlp with `--newline` and a progress template. Parse the progress. Find a downloaded file by id. Start mpv detached and report its exit. |
-
-Done when, for every worker:
-
-- `just check` passes.
-- The module has unit tests with fixture data. No test calls youtube.com. A network test is
-  `#[ignore]` and runs with `just test-online`.
-- The report names every change that a shared file needs, with the exact lines.
-
-The feed worker saves a real feed as a fixture under `src/feed/fixtures/`. The parse test
-makes sure that the short in the fixture gets `is_short = true`.
-
-Progress:
-
-- `player` merged 2026-10-30 (`e10fdb7`). `download` returns the path and sends
-  `Msg::DownloadProgress` only. The TUI task that awaits it sends `Msg::DownloadDone` and
-  `Msg::DownloadFailed`. `find_downloaded` accepts video containers only, so a thumbnail
-  file from `--write-thumbnail` does not open in mpv.
-- The tui worker adds `auto_download_days` to `Config`. That is the one allowed change to a
-  shared file in M1.
-- `thumbs` merged 2026-10-30 (`68c19af`). `ThumbCache::get` drains the finished decodes into an
-  LRU of 256 protocols. The key `<id>:watched` is the grey variant and shares the cache file.
-  `new` must run inside the tokio runtime. The TUI draws a protocol with
-  `frame.render_stateful_widget(StatefulImage::default(), area, protocol)`.
-- `feed` merged 2026-10-30 (`99334e1`). `Store::merge` keeps the old videos and caps at 100 per
-- `tui` merged 2026-10-30 (`524ceb1`). The files are `mod.rs`, `session.rs`, `app.rs`,
-  `downloads.rs`, `keys.rs`, `draw.rs`, `grid.rs` and `format.rs`. A thread reads the crossterm
-  events, because youtr has no `futures` crate for `EventStream`. Only the video of `Enter`
-  plays after its download. A failed automatic download waits until the next start. `Enter`
-  retries it. The channel pane asks for the key `<id>:small`.
-
-### M2: integration (orchestrator or one worker)
-
-- Done 2026-10-30 in the main checkout: the ring TLS provider installs once in
-  `main.rs`, the two module installs are gone, the `dead_code` expectation is gone, the thumbs
-  module knows the `:small` key, and the unused `ChannelId::url` and `Store::mark_watched` are
-  gone.
-- Run youtr against the real channel list of the maintainer. This needs the Takeout
-  `subscriptions.csv`.
-- Fix what the first real session shows.
-- Done 2026-10-31 in the main checkout:
-  - `player::video_files` holds the one rule for the video containers. `find_downloaded`,
-    `downloaded_ids` and the TUI use it.
-  - The TUI saves the store once at `RefreshDone`, not after each feed.
-  - crossterm has no `event-stream` feature. A thread reads the terminal events.
-  - Every yt-dlp run gets `--match-filter "!is_live & live_status!=is_upcoming"`. The feed has
-    no live flag. yt-dlp then writes no file for a live stream or a premiere, and the id goes
-    into the failed set.
-
-### M3: polish
-
-- Done 2026-11-03 in the main checkout:
-  - `W` marks every unwatched video of the selected entry as watched: `All`, `Unwatched` or
-    one channel, in both panes. The status line asks first, because the marks erase the
-    downloaded files: `mark 35 videos as watched and erase 4 files? y/n`. `y` confirms, any
-    other key cancels.
-  - The channel avatar from the `og:image` of the channel page, at 88 px. The start fetches
-    the missing avatars, 4 pages at a time. A manual `r` fetches all of them again in the
-    background. The store keeps the URL. The cache key of the picture holds a hash of the
-    URL, so a new avatar gets a new file. The pinned entries and a channel without an avatar
-    show the newest thumbnail.
-  - `o` opens the video or the channel page with `open`. `y` copies the URL with `pbcopy`.
-  - `/` filters the channel list by name, without case. The status line shows the input.
-    Enter keeps the filter, Esc clears it.
-  - youtr has no refresh timer. It refreshes on start and on `r`. `refresh_minutes` is gone
-    from `config.toml`.
-- The first release: `just release`, Homebrew tap, installer. The maintainer runs it.
-
-## Open questions
-
-- Stream instead of download: mpv plays a YouTube URL through yt-dlp itself. The plan downloads
-  first, as the task says. A `p` key for direct streaming is cheap to add later.
+- The first release: `just release`, the Homebrew tap and the installer. The maintainer runs
+  it.
+- A video that is not out yet shows in the grid until its first download attempt. The queue
+  tries the newest videos first, so this time is short after the start.

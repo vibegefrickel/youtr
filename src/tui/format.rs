@@ -1,4 +1,4 @@
-//! The short texts of the grid: the age of a video, its view count and its wrapped title.
+//! The short texts of the grid: the age of a video and its cut title.
 
 use chrono::{DateTime, Utc};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};

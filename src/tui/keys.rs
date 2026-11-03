@@ -25,6 +25,16 @@ pub(crate) enum Action {
     OpenInBrowser,
     /// `/`: starts the filter of the channel list.
     Filter,
+    /// `p`: plays the video as a stream, without a download.
+    Stream,
+    /// `?`: opens the help screen.
+    Help,
+    /// `+`: fewer grid columns, so larger thumbnails.
+    ZoomIn,
+    /// `-`: more grid columns, so smaller thumbnails.
+    ZoomOut,
+    /// `0`: the grid columns of the config.
+    ZoomReset,
     Back,
     Quit,
 }
@@ -66,6 +76,11 @@ impl KeyMap {
             KeyCode::Char('y') => Action::Yes,
             KeyCode::Char('o') => Action::OpenInBrowser,
             KeyCode::Char('/') => Action::Filter,
+            KeyCode::Char('p') => Action::Stream,
+            KeyCode::Char('?') => Action::Help,
+            KeyCode::Char('+' | '=') => Action::ZoomIn,
+            KeyCode::Char('-') => Action::ZoomOut,
+            KeyCode::Char('0') => Action::ZoomReset,
             KeyCode::Esc => Action::Back,
             KeyCode::Char('q') => Action::Quit,
             _ => return None,
@@ -116,6 +131,12 @@ mod tests {
             (KeyCode::Char('y'), Action::Yes),
             (KeyCode::Char('o'), Action::OpenInBrowser),
             (KeyCode::Char('/'), Action::Filter),
+            (KeyCode::Char('p'), Action::Stream),
+            (KeyCode::Char('?'), Action::Help),
+            (KeyCode::Char('+'), Action::ZoomIn),
+            (KeyCode::Char('='), Action::ZoomIn),
+            (KeyCode::Char('-'), Action::ZoomOut),
+            (KeyCode::Char('0'), Action::ZoomReset),
             (KeyCode::Esc, Action::Back),
             (KeyCode::Char('q'), Action::Quit),
         ] {

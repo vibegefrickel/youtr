@@ -22,7 +22,6 @@ const CHANNEL_PREFIX: &str = "yt:channel:";
 /// The id of the full-length playlist feed: `yt:playlist:UULF` and the channel id without `UC`.
 const LONG_FORM_PREFIX: &str = "yt:playlist:UULF";
 const VIDEO_PREFIX: &str = "yt:video:";
-const DESCRIPTION_LINES: usize = 3;
 const FETCH_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Parses the Atom XML of a channel feed or of a full-length playlist feed. A `/shorts/` link
@@ -90,7 +89,6 @@ fn parse_entry(channel: &ChannelId, entry: &feed_rs::model::Entry) -> Option<Vid
         tracing::debug!(entry = %entry.id, "skip an entry without a date");
         return None;
     };
-    let media = entry.media.first();
     Some(Video {
         id: VideoId::new(id),
         channel: channel.clone(),
@@ -104,30 +102,12 @@ fn parse_entry(channel: &ChannelId, entry: &feed_rs::model::Entry) -> Option<Vid
             .links
             .iter()
             .any(|link| link.href.contains("/shorts/")),
-        description: media
-            .and_then(|media| media.description.as_ref())
-            .map(|text| first_lines(&text.content))
-            .unwrap_or_default(),
-        views: media
-            .and_then(|media| media.community.as_ref())
-            .and_then(|community| community.stats_views)
-            .filter(|views| *views > 0),
     })
 }
 
 /// The publish date, or the update date when the entry has no publish date.
 fn entry_date(entry: &feed_rs::model::Entry) -> Option<DateTime<Utc>> {
     entry.published.or(entry.updated)
-}
-
-/// The first non-empty lines of a description, trimmed, for the detail line.
-fn first_lines(text: &str) -> String {
-    text.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .take(DESCRIPTION_LINES)
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 /// One HTTP client for a whole refresh round, so the connections are reused.
@@ -325,7 +305,6 @@ mod tests {
         );
         assert!(feed.videos.iter().any(|video| video.is_short));
         assert!(feed.videos.iter().any(|video| !video.is_short));
-        assert!(feed.videos.iter().any(|video| video.views.is_some()));
         assert!(
             feed.videos
                 .windows(2)
@@ -344,11 +323,6 @@ mod tests {
     #[test]
     fn rejects_text_that_is_no_feed() {
         assert!(parse(b"not xml").is_err());
-    }
-
-    #[test]
-    fn keeps_the_first_description_lines() {
-        assert_eq!(first_lines("\n a \n\n b\nc\nd"), "a\nb\nc");
     }
 
     #[tokio::test]

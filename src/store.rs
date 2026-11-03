@@ -8,7 +8,7 @@ use std::{
 };
 
 use anyhow::Context;
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{
     model::{Channel, ChannelFeed, ChannelId, Video, VideoId},
@@ -145,6 +145,29 @@ fn remove_legacy_feeds(path: &Path) {
     }
 }
 
+/// The view settings that survive a restart.
+#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct View {
+    /// The grid columns of `+` and `-`. `None` means `grid_columns` of the config.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) grid_columns: Option<u16>,
+}
+
+impl View {
+    /// A missing or broken file means the config, because the view is no data to lose.
+    pub(crate) fn load(paths: &Paths) -> Self {
+        read_json(&paths.view_file())
+            .inspect_err(|error| tracing::warn!("{error:#}"))
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn save(&self, paths: &Paths) -> anyhow::Result<()> {
+        write_json(&paths.view_file(), self)
+    }
+}
+
 /// `None` when the file does not exist.
 fn read_json<T: DeserializeOwned>(path: &Path) -> anyhow::Result<Option<T>> {
     let bytes = match std::fs::read(path) {
@@ -195,8 +218,6 @@ mod tests {
             title: "t".into(),
             published: Utc::now() - chrono::Duration::days(latest_days_ago),
             is_short: false,
-            description: String::new(),
-            views: Some(3),
         });
         feed
     }
@@ -221,6 +242,20 @@ mod tests {
             Some("https://a/x")
         );
         assert!(store.channels_without_avatar().is_empty());
+    }
+
+    #[test]
+    fn the_view_round_trips_and_a_broken_file_is_the_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(dir.path());
+        assert_eq!(View::load(&paths), View::default());
+        let view = View {
+            grid_columns: Some(3),
+        };
+        view.save(&paths).unwrap();
+        assert_eq!(View::load(&paths), view);
+        std::fs::write(paths.view_file(), "nope").unwrap();
+        assert_eq!(View::load(&paths), View::default());
     }
 
     #[test]
@@ -303,8 +338,6 @@ mod tests {
             title: id.into(),
             published: Utc::now() - chrono::Duration::days(days_ago),
             is_short: false,
-            description: String::new(),
-            views: None,
         }
     }
 

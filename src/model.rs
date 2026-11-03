@@ -58,7 +58,7 @@ impl fmt::Display for ChannelId {
     }
 }
 
-/// The 11-character id of a video, as in `https://youtu.be/<id>`.
+/// The 11-character id of a video, as in `https://www.youtube-nocookie.com/embed/<id>`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub(crate) struct VideoId(String);
@@ -72,10 +72,10 @@ impl VideoId {
         &self.0
     }
 
-    /// The URL that yt-dlp gets, `o` opens and `y` copies. The `yt` script of the dotfiles uses
-    /// the same form.
-    pub(crate) fn watch_url(&self) -> String {
-        format!("https://youtu.be/{}", self.0)
+    /// The URL that yt-dlp gets, `o` opens and `y` copies. The nocookie domain of YouTube sets
+    /// no tracking cookies in the browser, and yt-dlp reads it like a normal video URL.
+    pub(crate) fn url(&self) -> String {
+        format!("https://www.youtube-nocookie.com/embed/{}", self.0)
     }
 
     /// The 320x180 thumbnail without letterbox bars. The feed names `hqdefault.jpg`
@@ -110,11 +110,6 @@ pub(crate) struct Video {
     pub(crate) published: DateTime<Utc>,
     /// The feed links a short as `https://www.youtube.com/shorts/<id>`. youtr hides it.
     pub(crate) is_short: bool,
-    /// The first lines of the description, for the detail line under the grid.
-    #[serde(default)]
-    pub(crate) description: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) views: Option<u64>,
 }
 
 /// The feed of one channel as youtr keeps it: the newest entries first, shorts included, so
@@ -159,8 +154,6 @@ mod tests {
             title: id.into(),
             published: Utc::now() - chrono::Duration::days(days_ago),
             is_short,
-            description: String::new(),
-            views: None,
         }
     }
 
@@ -191,7 +184,10 @@ mod tests {
 
     #[test]
     fn urls() {
-        assert_eq!(VideoId::new("abc").watch_url(), "https://youtu.be/abc");
+        assert_eq!(
+            VideoId::new("abc").url(),
+            "https://www.youtube-nocookie.com/embed/abc"
+        );
         assert_eq!(
             VideoId::new("abc").thumbnail_url(),
             "https://i.ytimg.com/vi/abc/mqdefault.jpg"

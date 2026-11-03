@@ -94,9 +94,9 @@ src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed
 src/msg.rs         Msg: what the background tasks send to the TUI loop
 src/feed/          fetch and parse the Atom feeds, the refresh round, the Takeout import
 src/store.rs       feeds-long-form.json and watched.json, merge, the channel order
-src/thumbs/        thumbnail download, decode, Kitty drawing, LRU
+src/thumbs/        thumbnail download, decode, LRU, the Kitty placements (kitty.rs)
 src/player/        yt-dlp with progress, the downloaded-file lookup, mpv
-src/tui/           session (event loop, messages), app state, downloads, keys, draw, grid, format
+src/tui/           session (event loop, messages), app state, downloads, keys, draw, grid, format, help
 docs/PLAN.md       the design, the milestones and the open questions
 packaging/         the Homebrew formula and the installer templates
 ```
