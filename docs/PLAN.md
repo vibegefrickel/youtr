@@ -130,7 +130,7 @@ src/feed/          fetch and parse the feeds, the refresh round, the avatars, th
 src/store.rs       the feeds file and the watched list, merge, avatars, the channel order
 src/thumbs/        thumbnail download, decode, the LRU, the Kitty placements (kitty.rs)
 src/player/        yt-dlp with progress, the video files of the download directory, mpv
-src/tui/           session (event loop, messages), app state, downloads, keys, draw, grid, format, help
+src/tui/           session (event loop, messages), app state, downloads, keys, draw, grid, format, help, mouse
 ```
 
 ## The screen

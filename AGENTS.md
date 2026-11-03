@@ -96,7 +96,7 @@ src/feed/          fetch and parse the Atom feeds, the refresh round, the Takeou
 src/store.rs       feeds-long-form.json and watched.json, merge, the channel order
 src/thumbs/        thumbnail download, decode, LRU, the Kitty placements (kitty.rs)
 src/player/        yt-dlp with progress, the downloaded-file lookup, mpv
-src/tui/           session (event loop, messages), app state, downloads, keys, draw, grid, format, help
+src/tui/           session (event loop, messages), app state, downloads, keys, draw, grid, format, help, mouse
 docs/PLAN.md       the design, the milestones and the open questions
 packaging/         the Homebrew formula and the installer templates
 ```
