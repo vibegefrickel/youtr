@@ -2,7 +2,10 @@
 //! so the files sit next to the dotfiles of the user: `~/.config/youtr`, `~/.cache/youtr` and
 //! `~/.local/state/youtr`.
 
-use std::path::{Path, PathBuf};
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+};
 
 use anyhow::Context;
 
@@ -21,21 +24,21 @@ pub(crate) struct Paths {
 }
 
 impl Paths {
-    /// Reads `HOME` and the `XDG_*_HOME` variables. `YOUTR_HOME` puts all three directories
-    /// below one root, for tests and for a second profile.
+    /// Reads `HOME`, `YOUTR_HOME` and the `XDG_*_HOME` variables of the process.
     pub(crate) fn from_env() -> anyhow::Result<Self> {
-        let home = PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?);
-        if let Some(root) = std::env::var_os("YOUTR_HOME") {
-            let root = PathBuf::from(root);
-            return Ok(Self {
-                config_dir: root.join("config"),
-                cache_dir: root.join("cache"),
-                state_dir: root.join("state"),
-                home,
-            });
+        Self::from_vars(|name| std::env::var_os(name))
+    }
+
+    /// `YOUTR_HOME` puts all three directories below one root, for tests and for a second
+    /// profile. An XDG variable that is empty counts as unset, as the specification says.
+    pub(crate) fn from_vars(lookup: impl Fn(&str) -> Option<OsString>) -> anyhow::Result<Self> {
+        let value = |name: &str| lookup(name).filter(|value| !value.is_empty());
+        let home = PathBuf::from(value("HOME").context("HOME is not set or empty")?);
+        if let Some(root) = value("YOUTR_HOME") {
+            return Ok(Self::below(Path::new(&root), home));
         }
         let xdg = |variable: &str, fallback: &str| {
-            std::env::var_os(variable)
+            value(variable)
                 .map_or_else(|| home.join(fallback), PathBuf::from)
                 .join("youtr")
         };
@@ -45,6 +48,16 @@ impl Paths {
             state_dir: xdg("XDG_STATE_HOME", ".local/state"),
             home,
         })
+    }
+
+    /// All three directories below one root.
+    pub(crate) fn below(root: &Path, home: PathBuf) -> Self {
+        Self {
+            config_dir: root.join("config"),
+            cache_dir: root.join("cache"),
+            state_dir: root.join("state"),
+            home,
+        }
     }
 
     pub(crate) fn config_file(&self) -> PathBuf {
@@ -136,5 +149,88 @@ mod tests {
             paths().expand_home(Path::new("/tmp/x")),
             PathBuf::from("/tmp/x")
         );
+    }
+
+    fn lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
+        let pairs: Vec<(String, String)> = pairs
+            .iter()
+            .map(|(name, value)| ((*name).into(), (*value).into()))
+            .collect();
+        move |name| {
+            pairs
+                .iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| OsString::from(value))
+        }
+    }
+
+    #[test]
+    fn without_variables_the_directories_sit_below_home() {
+        let paths = Paths::from_vars(lookup(&[("HOME", "/Users/me")])).unwrap();
+        assert_eq!(paths.config_dir, PathBuf::from("/Users/me/.config/youtr"));
+        assert_eq!(paths.cache_dir, PathBuf::from("/Users/me/.cache/youtr"));
+        assert_eq!(
+            paths.state_dir,
+            PathBuf::from("/Users/me/.local/state/youtr")
+        );
+        assert_eq!(paths.home, PathBuf::from("/Users/me"));
+    }
+
+    #[test]
+    fn the_xdg_variables_move_each_directory() {
+        let paths = Paths::from_vars(lookup(&[
+            ("HOME", "/Users/me"),
+            ("XDG_CONFIG_HOME", "/x/c"),
+            ("XDG_CACHE_HOME", "/x/k"),
+            ("XDG_STATE_HOME", "/x/s"),
+        ]))
+        .unwrap();
+        assert_eq!(paths.config_dir, PathBuf::from("/x/c/youtr"));
+        assert_eq!(paths.cache_dir, PathBuf::from("/x/k/youtr"));
+        assert_eq!(paths.state_dir, PathBuf::from("/x/s/youtr"));
+    }
+
+    #[test]
+    fn an_empty_xdg_variable_counts_as_unset() {
+        let paths =
+            Paths::from_vars(lookup(&[("HOME", "/Users/me"), ("XDG_CACHE_HOME", "")])).unwrap();
+        assert_eq!(paths.cache_dir, PathBuf::from("/Users/me/.cache/youtr"));
+    }
+
+    #[test]
+    fn youtr_home_wins_over_the_xdg_variables() {
+        let paths = Paths::from_vars(lookup(&[
+            ("HOME", "/Users/me"),
+            ("YOUTR_HOME", "/tmp/x"),
+            ("XDG_CONFIG_HOME", "/x/c"),
+        ]))
+        .unwrap();
+        assert_eq!(paths.config_dir, PathBuf::from("/tmp/x/config"));
+        assert_eq!(paths.cache_dir, PathBuf::from("/tmp/x/cache"));
+        assert_eq!(paths.state_dir, PathBuf::from("/tmp/x/state"));
+        assert_eq!(paths.home, PathBuf::from("/Users/me"));
+    }
+
+    #[test]
+    fn a_missing_or_empty_home_is_an_error() {
+        let missing = Paths::from_vars(lookup(&[("YOUTR_HOME", "/tmp/x")])).unwrap_err();
+        assert_eq!(missing.to_string(), "HOME is not set or empty");
+        assert!(Paths::from_vars(lookup(&[("HOME", "")])).is_err());
+    }
+
+    #[test]
+    fn below_names_the_three_directories() {
+        let paths = Paths::below(Path::new("/r"), PathBuf::from("/h"));
+        assert_eq!(paths.config_file(), PathBuf::from("/r/config/config.toml"));
+        assert_eq!(
+            paths.feeds_file(),
+            PathBuf::from("/r/cache/feeds-long-form.json")
+        );
+        assert_eq!(paths.log_file(), PathBuf::from("/r/state/youtr.log"));
+    }
+
+    #[test]
+    fn print_runs_for_the_default_config_smoke() {
+        paths().print(&Config::default());
     }
 }

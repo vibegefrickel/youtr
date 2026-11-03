@@ -17,7 +17,7 @@ use tokio::{sync::mpsc, task::JoinHandle};
 
 use crate::{
     config::Config,
-    model::{Channel, VideoId},
+    model::{Channel, VideoId, YOUTUBE_URL},
     msg::Msg,
     paths::Paths,
     store::{Store, View},
@@ -42,6 +42,9 @@ pub(crate) struct Session {
     keys: KeyMap,
     /// The running avatar pass.
     avatars: Option<JoinHandle<()>>,
+    /// The site of the feeds and the channel pages. A test points it at a local server.
+    site: String,
+    helpers: desktop::Helpers,
 }
 
 impl Session {
@@ -68,6 +71,8 @@ impl Session {
             app,
             keys: KeyMap::default(),
             avatars: None,
+            site: YOUTUBE_URL.into(),
+            helpers: desktop::Helpers::default(),
         }
     }
 

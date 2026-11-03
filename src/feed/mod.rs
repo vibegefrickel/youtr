@@ -8,5 +8,4 @@ pub(crate) mod import;
 mod parse;
 mod refresh;
 
-pub(crate) use fetch::http_client;
 pub(crate) use refresh::{refresh_all, refresh_once};

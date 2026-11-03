@@ -18,8 +18,10 @@ use crate::{
 };
 
 /// Fetches `config.parallel_fetches` channels at a time. Each result goes out as
-/// `Msg::FeedFetched` or `Msg::FeedFailed`, and `Msg::RefreshDone` ends the round.
+/// `Msg::FeedFetched` or `Msg::FeedFailed`, and `Msg::RefreshDone` ends the round. `base` is
+/// the site, `YOUTUBE_URL` outside of the tests.
 pub(crate) async fn refresh_all(
+    base: &str,
     config: &Config,
     channels: Vec<Channel>,
     tx: mpsc::UnboundedSender<Msg>,
@@ -37,9 +39,10 @@ pub(crate) async fn refresh_all(
     let mut tasks = JoinSet::new();
     for channel in channels {
         let (client, permits, tx) = (client.clone(), Arc::clone(&permits), tx.clone());
+        let base = base.to_owned();
         tasks.spawn(async move {
             let _permit = permits.acquire().await;
-            fetch_and_send(&client, channel, &tx).await
+            fetch_and_send(&client, &base, channel, &tx).await
         });
     }
     while let Some(result) = tasks.join_next().await {
@@ -75,10 +78,11 @@ fn send_failures(channels: &[Channel], error: &anyhow::Error, tx: &mpsc::Unbound
 /// `false` when the TUI quit.
 async fn fetch_and_send(
     client: &reqwest::Client,
+    base: &str,
     channel: Channel,
     tx: &mpsc::UnboundedSender<Msg>,
 ) -> bool {
-    let msg = match fetch(client, &channel).await {
+    let msg = match fetch(client, base, &channel).await {
         Ok(feed) => Msg::FeedFetched(feed),
         Err(error) => {
             tracing::warn!(channel = %channel.id, error = format!("{error:#}"), "a feed failed");
@@ -93,7 +97,7 @@ async fn fetch_and_send(
 
 /// `youtr refresh`: one round without the TUI, merged into the store and saved.
 #[expect(clippy::print_stdout, reason = "`youtr refresh` is a CLI command")]
-pub(crate) async fn refresh_once(config: &Config, paths: &Paths) -> anyhow::Result<()> {
+pub(crate) async fn refresh_once(base: &str, config: &Config, paths: &Paths) -> anyhow::Result<()> {
     let channels = Channels::load(paths)?.channels;
     if channels.is_empty() {
         bail!("no channels: run `youtr import <subscriptions.csv>`");
@@ -101,7 +105,7 @@ pub(crate) async fn refresh_once(config: &Config, paths: &Paths) -> anyhow::Resu
     let mut store = Store::load(paths)?;
     store.sync_channels(&channels);
     let (tx, mut rx) = mpsc::unbounded_channel();
-    refresh_all(config, channels, tx).await;
+    refresh_all(base, config, channels, tx).await;
     let (mut fetched, mut failed) = (0_usize, 0_usize);
     while let Ok(msg) = rx.try_recv() {
         match msg {
@@ -117,4 +121,139 @@ pub(crate) async fn refresh_once(config: &Config, paths: &Paths) -> anyhow::Resu
     let videos: usize = store.feeds.iter().map(|feed| feed.videos.len()).sum();
     println!("{fetched} feeds fetched, {failed} failed, {videos} videos");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        http::server::{Reply, Server},
+        model::{ChannelId, YOUTUBE_URL},
+    };
+
+    const FEED: &[u8] = include_bytes!("fixtures/feed.xml");
+
+    fn channel(id: &str) -> Channel {
+        Channel {
+            id: ChannelId::new(id),
+            name: format!("name {id}"),
+            avatar_url: None,
+        }
+    }
+
+    async fn round(server: &Server, ids: &[&str], parallel: usize) -> Vec<Msg> {
+        crate::install_tls_provider();
+        let config = Config {
+            parallel_fetches: parallel,
+            ..Config::default()
+        };
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let channels = ids.iter().map(|id| channel(id)).collect();
+        refresh_all(server.base(), &config, channels, tx).await;
+        let mut messages = Vec::new();
+        while let Ok(message) = rx.try_recv() {
+            messages.push(message);
+        }
+        messages
+    }
+
+    #[tokio::test]
+    async fn a_round_sends_each_feed_and_then_done() {
+        let server = Server::start(vec![("playlist_id=", Reply::ok(FEED))]).await;
+        let messages = round(&server, &["UCa", "UCb", "UCc"], 2).await;
+        assert_eq!(messages.len(), 4);
+        assert!(matches!(messages.last(), Some(Msg::RefreshDone)));
+        let mut names: Vec<&str> = messages
+            .iter()
+            .filter_map(|message| match message {
+                Msg::FeedFetched(feed) => Some(feed.channel.name.as_str()),
+                _ => None,
+            })
+            .collect();
+        names.sort_unstable();
+        assert_eq!(names, ["name UCa", "name UCb", "name UCc"]);
+    }
+
+    #[tokio::test]
+    async fn a_failed_feed_does_not_stop_the_round() {
+        let server = Server::start(vec![
+            ("UULFgood", Reply::ok(FEED)),
+            ("UULFbad", Reply::status(500)),
+        ])
+        .await;
+        let messages = round(&server, &["UCgood", "UCbad"], 0).await;
+        let failed: Vec<&str> = messages
+            .iter()
+            .filter_map(|message| match message {
+                Msg::FeedFailed { channel, error } if error.contains("500") => {
+                    Some(channel.as_str())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(failed, ["UCbad"]);
+        assert_eq!(messages.len(), 3);
+        assert!(matches!(messages.last(), Some(Msg::RefreshDone)));
+    }
+
+    #[tokio::test]
+    async fn a_round_without_channels_only_ends() {
+        let server = Server::start(Vec::new()).await;
+        let messages = round(&server, &[], 4).await;
+        assert!(matches!(messages.as_slice(), [Msg::RefreshDone]));
+    }
+
+    #[tokio::test]
+    async fn a_round_ends_quietly_when_the_receiver_is_gone() {
+        let server = Server::start(vec![("playlist_id=", Reply::ok(FEED))]).await;
+        crate::install_tls_provider();
+        let (tx, rx) = mpsc::unbounded_channel();
+        drop(rx);
+        let config = Config::default();
+        let run = refresh_all(server.base(), &config, vec![channel("UCa")], tx);
+        tokio::time::timeout(std::time::Duration::from_secs(20), run)
+            .await
+            .unwrap();
+        assert_eq!(server.requests().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_once_run_merges_the_feeds_and_saves_them() {
+        crate::install_tls_provider();
+        let server = Server::start(vec![
+            ("UULFgood", Reply::ok(FEED)),
+            ("UULFbad", Reply::status(500)),
+        ])
+        .await;
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path(), dir.path().to_path_buf());
+        let channels = Channels {
+            channels: vec![channel("UCgood"), channel("UCbad")],
+        };
+        channels.save(&paths).unwrap();
+        refresh_once(server.base(), &Config::default(), &paths)
+            .await
+            .unwrap();
+        let store = Store::load(&paths).unwrap();
+        assert_eq!(store.feeds.len(), 2);
+        let videos = |id: &str| {
+            let feed = store
+                .feeds
+                .iter()
+                .find(|feed| feed.channel.id.as_str() == id);
+            feed.map_or(0, |feed| feed.videos.len())
+        };
+        assert!(videos("UCgood") > 0);
+        assert_eq!(videos("UCbad"), 0);
+    }
+
+    #[tokio::test]
+    async fn the_once_run_needs_channels() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path(), dir.path().to_path_buf());
+        let error = refresh_once(YOUTUBE_URL, &Config::default(), &paths)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("no channels"));
+    }
 }

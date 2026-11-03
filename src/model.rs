@@ -6,6 +6,9 @@ use std::{collections::HashSet, fmt};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+/// The site that the feeds and the channel pages come from.
+pub(crate) const YOUTUBE_URL: &str = "https://www.youtube.com";
+
 /// The `UC...` id of a channel, as in `https://www.youtube.com/channel/UC...`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -22,9 +25,9 @@ impl ChannelId {
 
     /// The public Atom feed of the full-length uploads: the `UULF` playlist of the channel. It
     /// holds no shorts and no live streams. No API key, no login.
-    pub(crate) fn feed_url(&self) -> String {
+    pub(crate) fn feed_url(&self, base: &str) -> String {
         let rest = self.0.strip_prefix("UC").unwrap_or(&self.0);
-        format!("https://www.youtube.com/feeds/videos.xml?playlist_id=UULF{rest}")
+        format!("{base}/feeds/videos.xml?playlist_id=UULF{rest}")
     }
 
     /// The thumbnail cache key of an avatar. A short hash of the URL is part of it, so a new
@@ -39,16 +42,18 @@ impl ChannelId {
 
     /// The channel page, for `o` and `y` in the channel pane.
     pub(crate) fn url(&self) -> String {
-        format!("https://www.youtube.com/channel/{}", self.0)
+        self.page_url(YOUTUBE_URL)
+    }
+
+    /// The channel page below `base`, which a test points at a local server.
+    pub(crate) fn page_url(&self, base: &str) -> String {
+        format!("{base}/channel/{}", self.0)
     }
 
     /// The feed of all uploads, for a channel without a `UULF` playlist. It holds shorts and
     /// live streams too.
-    pub(crate) fn channel_feed_url(&self) -> String {
-        format!(
-            "https://www.youtube.com/feeds/videos.xml?channel_id={}",
-            self.0
-        )
+    pub(crate) fn channel_feed_url(&self, base: &str) -> String {
+        format!("{base}/feeds/videos.xml?channel_id={}", self.0)
     }
 }
 
@@ -205,12 +210,12 @@ mod tests {
         );
         assert!(
             ChannelId::new("UCab")
-                .feed_url()
+                .feed_url(YOUTUBE_URL)
                 .ends_with("playlist_id=UULFab")
         );
         assert!(
             ChannelId::new("UC1")
-                .channel_feed_url()
+                .channel_feed_url(YOUTUBE_URL)
                 .ends_with("channel_id=UC1")
         );
     }

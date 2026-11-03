@@ -115,7 +115,7 @@ impl Session {
     }
 
     /// The only place that deletes a file of the user: the video file of a watched video.
-    fn delete_file(&mut self, video: &VideoId, path: &Path) {
+    pub(super) fn delete_file(&mut self, video: &VideoId, path: &Path) {
         match std::fs::remove_file(path) {
             Ok(()) => {
                 tracing::info!(path = %path.display(), "deleted a watched video");

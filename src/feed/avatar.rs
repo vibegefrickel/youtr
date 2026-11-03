@@ -18,8 +18,12 @@ const OG_IMAGE: &str = "<meta property=\"og:image\" content=\"";
 const AVATAR_SIZE: u32 = 88;
 
 /// Sends `Msg::AvatarFound` for each channel. A failure goes to the log only, because the
-/// newest thumbnail stands in.
-pub(crate) async fn fetch_all(channels: Vec<ChannelId>, tx: mpsc::UnboundedSender<Msg>) {
+/// newest thumbnail stands in. `base` is the site, `YOUTUBE_URL` outside of the tests.
+pub(crate) async fn fetch_all(
+    base: &str,
+    channels: Vec<ChannelId>,
+    tx: mpsc::UnboundedSender<Msg>,
+) {
     if channels.is_empty() {
         return;
     }
@@ -34,9 +38,10 @@ pub(crate) async fn fetch_all(channels: Vec<ChannelId>, tx: mpsc::UnboundedSende
     let mut tasks = JoinSet::new();
     for channel in channels {
         let (client, permits) = (client.clone(), Arc::clone(&permits));
+        let base = base.to_owned();
         tasks.spawn(async move {
             let _permit = permits.acquire_owned().await;
-            let result = fetch(&client, &channel).await;
+            let result = fetch(&client, &base, &channel).await;
             (channel, result)
         });
     }
@@ -56,9 +61,13 @@ pub(crate) async fn fetch_all(channels: Vec<ChannelId>, tx: mpsc::UnboundedSende
     }
 }
 
-async fn fetch(client: &reqwest::Client, channel: &ChannelId) -> anyhow::Result<String> {
+async fn fetch(
+    client: &reqwest::Client,
+    base: &str,
+    channel: &ChannelId,
+) -> anyhow::Result<String> {
     let response = client
-        .get(channel.url())
+        .get(channel.page_url(base))
         .send()
         .await
         .context("fetch the channel page")?;
@@ -93,6 +102,70 @@ fn resized(url: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        http::server::{Reply, Server},
+        model::YOUTUBE_URL,
+    };
+
+    const PAGE: &str = "<meta property=\"og:image\" content=\"https://yt3.example/a=s900-c-k\">";
+
+    async fn avatars(server: &Server, ids: &[&str]) -> Vec<Msg> {
+        crate::install_tls_provider();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let channels = ids.iter().map(|id| ChannelId::new(*id)).collect();
+        fetch_all(server.base(), channels, tx).await;
+        let mut messages = Vec::new();
+        while let Ok(message) = rx.try_recv() {
+            messages.push(message);
+        }
+        messages
+    }
+
+    #[tokio::test]
+    async fn a_channel_page_gives_the_small_avatar() {
+        let server = Server::start(vec![("/channel/UCa", Reply::ok(PAGE))]).await;
+        let messages = avatars(&server, &["UCa"]).await;
+        assert!(matches!(
+            messages.as_slice(),
+            [Msg::AvatarFound { channel, url }]
+                if channel.as_str() == "UCa" && url == "https://yt3.example/a=s88-c-k"
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_failing_page_sends_nothing_and_the_others_still_load() {
+        let server = Server::start(vec![
+            ("/channel/UCgood", Reply::ok(PAGE)),
+            ("/channel/UCbad", Reply::status(500)),
+            ("/channel/UCplain", Reply::ok("<html>")),
+        ])
+        .await;
+        let messages = avatars(&server, &["UCbad", "UCplain", "UCgood", "UCmissing"]).await;
+        assert!(
+            matches!(messages.as_slice(), [Msg::AvatarFound { channel, .. }] if channel.as_str() == "UCgood")
+        );
+    }
+
+    #[tokio::test]
+    async fn no_channels_send_no_request() {
+        let server = Server::start(Vec::new()).await;
+        assert!(avatars(&server, &[]).await.is_empty());
+        assert!(server.requests().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_fetch_stops_when_the_receiver_is_gone() {
+        let server = Server::start(vec![("/channel/", Reply::ok(PAGE))]).await;
+        crate::install_tls_provider();
+        let (tx, rx) = mpsc::unbounded_channel();
+        drop(rx);
+        let channels = vec![ChannelId::new("UCa"), ChannelId::new("UCb")];
+        let run = fetch_all(server.base(), channels, tx);
+        tokio::time::timeout(std::time::Duration::from_secs(20), run)
+            .await
+            .unwrap();
+        assert!(!server.requests().is_empty());
+    }
 
     #[test]
     fn the_og_image_gives_a_small_avatar() {
@@ -126,9 +199,13 @@ mod tests {
     async fn fetches_a_real_avatar() {
         crate::install_tls_provider();
         let client = super::super::fetch::feed_client().unwrap();
-        let url = fetch(&client, &ChannelId::new("UCJquYOG5EL82sKTfH9aMA9Q"))
-            .await
-            .unwrap();
+        let url = fetch(
+            &client,
+            YOUTUBE_URL,
+            &ChannelId::new("UCJquYOG5EL82sKTfH9aMA9Q"),
+        )
+        .await
+        .unwrap();
         assert!(url.contains("=s88-"), "{url}");
     }
 }

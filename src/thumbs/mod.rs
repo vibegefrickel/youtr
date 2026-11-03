@@ -82,7 +82,7 @@ impl ThumbCache {
         tx: mpsc::UnboundedSender<Msg>,
         capacity: NonZeroUsize,
     ) -> Self {
-        let client = crate::feed::http_client(REQUEST_TIMEOUT)
+        let client = crate::http::http_client(REQUEST_TIMEOUT)
             .inspect_err(|error| {
                 tracing::error!(error = format!("{error:#}"), "no thumbnail downloads");
             })

@@ -6,35 +6,29 @@ use anyhow::{Context, bail};
 
 use crate::{
     feed::parse::parse,
+    http::http_client,
     model::{Channel, ChannelFeed},
 };
 
 const FETCH_TIMEOUT: Duration = Duration::from_secs(20);
-
-/// The client of the feeds, the avatars and the thumbnails. A clone shares its connections.
-pub(crate) fn http_client(timeout: Duration) -> anyhow::Result<reqwest::Client> {
-    reqwest::Client::builder()
-        .user_agent(concat!("youtr/", env!("CARGO_PKG_VERSION")))
-        .timeout(timeout)
-        .build()
-        .context("build the HTTP client")
-}
 
 pub(super) fn feed_client() -> anyhow::Result<reqwest::Client> {
     http_client(FETCH_TIMEOUT)
 }
 
 /// The full-length playlist feed, or the channel feed for a channel without one. The name and
-/// the avatar of `channels.toml` win over the feed.
+/// the avatar of `channels.toml` win over the feed. `base` is the site, `YOUTUBE_URL` outside
+/// of the tests.
 pub(super) async fn fetch(
     client: &reqwest::Client,
+    base: &str,
     channel: &Channel,
 ) -> anyhow::Result<ChannelFeed> {
-    let bytes = if let Some(bytes) = get(client, &channel.id.feed_url()).await? {
+    let bytes = if let Some(bytes) = get(client, &channel.id.feed_url(base)).await? {
         bytes
     } else {
         tracing::debug!(channel = %channel.id, "no full-length playlist, use the channel feed");
-        get(client, &channel.id.channel_feed_url())
+        get(client, &channel.id.channel_feed_url(base))
             .await?
             .context("the channel feed answered with status 404")?
     };
@@ -64,18 +58,102 @@ async fn get(client: &reqwest::Client, url: &str) -> anyhow::Result<Option<Vec<u
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::ChannelId;
+    use crate::{
+        http::server::{Reply, Server},
+        model::{ChannelId, YOUTUBE_URL},
+    };
+
+    const FEED: &[u8] = include_bytes!("fixtures/feed.xml");
+
+    fn channel(name: &str) -> Channel {
+        Channel {
+            id: ChannelId::new("UCX6OQ3DkcsbYNE6H8uQQuVA"),
+            name: name.into(),
+            avatar_url: Some("https://yt3/avatar".into()),
+        }
+    }
+
+    async fn fetch_from(server: &Server, channel: &Channel) -> anyhow::Result<ChannelFeed> {
+        crate::install_tls_provider();
+        fetch(&feed_client().unwrap(), server.base(), channel).await
+    }
+
+    #[tokio::test]
+    async fn the_playlist_feed_gives_the_videos_with_the_config_name_and_avatar() {
+        let server = Server::start(vec![("playlist_id=UULF", Reply::ok(FEED))]).await;
+        let feed = fetch_from(&server, &channel("My Name")).await.unwrap();
+        assert!(!feed.videos.is_empty());
+        assert_eq!(feed.channel.name, "My Name");
+        assert_eq!(
+            feed.channel.avatar_url.as_deref(),
+            Some("https://yt3/avatar")
+        );
+        assert_eq!(server.requests().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn an_empty_config_name_keeps_the_name_of_the_feed() {
+        let server = Server::start(vec![("playlist_id=", Reply::ok(FEED))]).await;
+        let feed = fetch_from(&server, &channel("")).await.unwrap();
+        assert_eq!(feed.channel.name, "MrBeast");
+    }
+
+    #[tokio::test]
+    async fn a_404_on_the_playlist_falls_back_to_the_channel_feed() {
+        let server = Server::start(vec![("channel_id=", Reply::ok(FEED))]).await;
+        let feed = fetch_from(&server, &channel("")).await.unwrap();
+        assert!(!feed.videos.is_empty());
+        let requests = server.requests();
+        assert!(requests[0].contains("playlist_id=UULFX6OQ3DkcsbYNE6H8uQQuVA"));
+        assert!(requests[1].contains("channel_id=UCX6OQ3DkcsbYNE6H8uQQuVA"));
+    }
+
+    #[tokio::test]
+    async fn a_404_on_both_feeds_is_an_error() {
+        let server = Server::start(Vec::new()).await;
+        let error = fetch_from(&server, &channel("")).await.unwrap_err();
+        assert!(format!("{error:#}").contains("404"), "{error:#}");
+    }
+
+    #[tokio::test]
+    async fn a_500_is_an_error_without_the_fallback() {
+        let server = Server::start(vec![("playlist_id=", Reply::status(500))]).await;
+        let error = fetch_from(&server, &channel("")).await.unwrap_err();
+        assert!(format!("{error:#}").contains("500"), "{error:#}");
+        assert_eq!(server.requests().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_body_that_ends_early_is_an_error() {
+        let reply = Reply::ok(FEED).cut_after(100);
+        let server = Server::start(vec![("playlist_id=", reply)]).await;
+        let error = fetch_from(&server, &channel("")).await.unwrap_err();
+        assert!(format!("{error:#}").contains("read the feed"), "{error:#}");
+    }
+
+    #[tokio::test]
+    async fn a_body_that_is_no_feed_is_an_error() {
+        let server = Server::start(vec![("playlist_id=", Reply::ok("<html>"))]).await;
+        assert!(fetch_from(&server, &channel("")).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_server_that_is_gone_is_an_error() {
+        let server = Server::start(Vec::new()).await;
+        let base = server.base().to_owned();
+        drop(server);
+        crate::install_tls_provider();
+        let result = fetch(&feed_client().unwrap(), &base, &channel("")).await;
+        assert!(format!("{:#}", result.unwrap_err()).contains("fetch the feed"));
+    }
 
     #[tokio::test]
     #[ignore = "calls youtube.com; run with `just test-online`"]
     async fn fetches_a_real_feed() {
         crate::install_tls_provider();
-        let channel = Channel {
-            id: ChannelId::new("UCX6OQ3DkcsbYNE6H8uQQuVA"),
-            name: String::new(),
-            avatar_url: None,
-        };
-        let feed = fetch(&feed_client().unwrap(), &channel).await.unwrap();
+        let feed = fetch(&feed_client().unwrap(), YOUTUBE_URL, &channel(""))
+            .await
+            .unwrap();
         assert!(!feed.videos.is_empty());
     }
 }

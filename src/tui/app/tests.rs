@@ -347,7 +347,9 @@ fn the_config_columns_stay_within_the_limits() {
 #[test]
 fn a_hidden_newest_video_moves_its_channel_down_and_keeps_the_cursor() {
     let mut store = Store::default();
-    store.merge(feed("a", "A", 2, 1));
+    let mut older = feed("a", "A", 2, 1);
+    older.videos[1].published -= Duration::hours(1);
+    store.merge(older);
     store.merge(feed("b", "B", 1, 2));
     let mut app = App::new(store, 2);
     app.apply(Action::Down);

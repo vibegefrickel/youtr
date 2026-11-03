@@ -7,9 +7,12 @@ use crossterm::event::KeyEvent;
 
 use super::*;
 use crate::{
+    http::server::{Reply, Server},
     model::ChannelId,
-    tui::app::{Pane, tests::feed},
+    tui::app::{Command, Pane, tests::feed},
 };
+
+const FEED: &[u8] = include_bytes!("../../feed/fixtures/feed.xml");
 
 /// Writes empty files into the download directory of the session.
 fn files(session: &Session, names: &[&str]) -> PathBuf {
@@ -28,23 +31,50 @@ fn press(session: &mut Session, character: char) {
 
 /// A session on a tempdir. `with_channel` follows the channel `UC1`.
 fn session(root: &Path, with_channel: bool) -> Session {
-    let paths = Paths {
-        config_dir: root.join("config"),
-        cache_dir: root.join("cache"),
-        state_dir: root.join("state"),
-        home: root.to_path_buf(),
-    };
+    wired(root, with_channel).0
+}
+
+/// The session and the receiver of the messages of its tasks.
+fn wired(root: &Path, with_channel: bool) -> (Session, mpsc::UnboundedReceiver<Msg>) {
+    let paths = Paths::below(root, root.to_path_buf());
     let channels = with_channel
         .then(|| feed("UC1", "One", 2, 1).channel)
         .into_iter()
         .collect();
-    let (tx, _messages) = mpsc::unbounded_channel();
-    // A program that does not exist, so no test starts mpv.
+    let (tx, messages) = mpsc::unbounded_channel();
+    // Programs that do not exist, so no test starts yt-dlp or mpv by accident.
     let config = Config {
         mpv: root.join("no-mpv").display().to_string(),
+        yt_dlp: root.join("no-yt-dlp").display().to_string(),
         ..Config::default()
     };
-    Session::new(config, paths, channels, Store::default(), tx)
+    let session = Session::new(config, paths, channels, Store::default(), tx);
+    (session, messages)
+}
+
+/// An executable shell script in `dir`. Returns its path for a config value.
+fn script(dir: &Path, name: &str, body: &str) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join(name);
+    std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path.display().to_string()
+}
+
+async fn next(messages: &mut mpsc::UnboundedReceiver<Msg>) -> Msg {
+    tokio::time::timeout(std::time::Duration::from_secs(20), messages.recv())
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+fn mouse(kind: MouseEventKind) -> Event {
+    Event::Mouse(crossterm::event::MouseEvent {
+        kind,
+        column: 1,
+        row: 1,
+        modifiers: KeyModifiers::NONE,
+    })
 }
 
 #[tokio::test]
@@ -301,4 +331,379 @@ async fn a_running_avatar_pass_starts_no_second_one() {
     session.avatars = Some(running);
     session.fetch_avatars(vec![ChannelId::new("UC1")]);
     assert_eq!(session.avatars.as_ref().map(JoinHandle::id), Some(id));
+}
+
+#[tokio::test]
+async fn a_refresh_round_fetches_the_feeds_and_the_avatars_of_the_site() {
+    crate::install_tls_provider();
+    let page = "<meta property=\"og:image\" content=\"https://yt3.example/a=s900-c\">";
+    let server = Server::start(vec![
+        ("playlist_id=UULF1", Reply::ok(FEED)),
+        ("/channel/UC1", Reply::ok(page)),
+    ])
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = wired(dir.path(), true);
+    session.site = server.base().to_owned();
+    session.app.store.sync_channels(&session.channels);
+    assert!(!session.run(Some(Command::Refresh)));
+    assert!(session.app.refreshing);
+    assert_eq!(session.app.status.left(0), "refreshing…");
+    while session.app.refreshing || session.app.store.channels_without_avatar().len() == 1 {
+        let message = next(&mut messages).await;
+        session.on_message(message);
+    }
+    assert_eq!(session.app.store.feeds.len(), 1);
+    assert_eq!(Store::load(&session.paths).unwrap().feeds.len(), 1);
+    let saved = Store::load(&session.paths).unwrap();
+    assert_eq!(
+        saved.feeds[0].channel.avatar_url.as_deref(),
+        Some("https://yt3.example/a=s88-c")
+    );
+}
+
+#[tokio::test]
+async fn a_failed_feed_shows_the_name_and_the_error() {
+    crate::install_tls_provider();
+    let server = Server::start(vec![("playlist_id=", Reply::status(500))]).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = wired(dir.path(), true);
+    session.site = server.base().to_owned();
+    assert!(session.start_round());
+    let Msg::FeedFailed { channel, error } = next(&mut messages).await else {
+        panic!("expected a failed feed");
+    };
+    session.on_message(Msg::FeedFailed { channel, error });
+    let error = session.app.status.error.clone().unwrap();
+    assert!(
+        error.starts_with("UC1: ") && error.contains("500"),
+        "{error}"
+    );
+    assert!(matches!(next(&mut messages).await, Msg::RefreshDone));
+}
+
+#[tokio::test]
+async fn a_download_reports_its_progress_and_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = wired(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    let folder = files(&session, &["One video 0 [UC1-0].mp4"]);
+    let file = folder.join("One video 0 [UC1-0].mp4");
+    session.config.yt_dlp = script(
+        dir.path(),
+        "yt-dlp",
+        &format!("echo 'youtr-progress  50.0% x'\necho '{}'", file.display()),
+    );
+    session.app.request_download(VideoId::new("UC1-1"));
+    assert!(session.start_next_download());
+    assert_eq!(
+        session.app.status.progress.as_deref(),
+        Some("Downloading \"One video 1\"")
+    );
+    assert!(matches!(
+        next(&mut messages).await,
+        Msg::DownloadProgress { percent, .. } if (percent - 50.0).abs() < f32::EPSILON
+    ));
+    let Msg::DownloadDone { video, path } = next(&mut messages).await else {
+        panic!("expected the file");
+    };
+    assert_eq!((video.as_str(), path), ("UC1-1", file));
+}
+
+#[tokio::test]
+async fn a_download_of_an_upcoming_video_ends_as_not_out_yet() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = wired(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    session.config.yt_dlp = script(dir.path(), "yt-dlp", "echo 'youtr-status is_upcoming'");
+    session.app.request_download(VideoId::new("UC1-0"));
+    assert!(session.start_next_download());
+    let message = next(&mut messages).await;
+    assert!(matches!(&message, Msg::NotOutYet { video } if video.as_str() == "UC1-0"));
+    session.on_message(message);
+    assert_eq!(session.app.videos().len(), 1);
+}
+
+#[tokio::test]
+async fn a_failing_yt_dlp_fails_the_download_and_the_queue_moves_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = wired(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    session.config.yt_dlp = script(dir.path(), "yt-dlp", "echo 'ERROR: boom' >&2\nexit 1");
+    session.app.request_download(VideoId::new("UC1-0"));
+    assert!(session.start_next_download());
+    let message = next(&mut messages).await;
+    assert!(matches!(&message, Msg::DownloadFailed { error, .. } if error.contains("boom")));
+    session.on_message(message);
+    assert_eq!(session.app.download, None);
+    assert!(session.app.failed.contains(&VideoId::new("UC1-0")));
+    assert!(
+        session
+            .app
+            .status
+            .error
+            .as_deref()
+            .unwrap()
+            .starts_with("download failed")
+    );
+    assert!(!session.start_next_download());
+}
+
+#[tokio::test]
+async fn nothing_in_the_queue_starts_no_download() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    assert!(!session.start_next_download());
+    assert_eq!(session.app.status.progress, None);
+}
+
+#[tokio::test]
+async fn mpv_ending_well_or_badly_sets_the_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = wired(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    files(&session, &["a [UC1-0].mp4"]);
+    for (body, text) in [("exit 0", "mpv ended"), ("exit 1", "mpv failed")] {
+        session.config.mpv = script(dir.path(), "mpv", body);
+        assert!(!session.run(Some(Command::Open(VideoId::new("UC1-0")))));
+        assert_eq!(session.app.status.left(0), "playing \"One video 0\"");
+        let message = next(&mut messages).await;
+        assert!(matches!(message, Msg::PlayerExited { .. }));
+        session.on_message(message);
+        assert_eq!(session.app.status.left(0), text);
+    }
+}
+
+#[tokio::test]
+async fn a_stream_pipes_yt_dlp_into_mpv() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = wired(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    let sink = dir.path().join("stream");
+    session.config.yt_dlp = script(dir.path(), "yt-dlp", "echo streamed");
+    session.config.mpv = script(dir.path(), "mpv", &format!("cat > {}", sink.display()));
+    assert!(!session.run(Some(Command::Stream(VideoId::new("UC1-1")))));
+    assert_eq!(session.app.status.left(0), "streaming \"One video 1\"");
+    assert!(matches!(
+        next(&mut messages).await,
+        Msg::PlayerExited { success: true, .. }
+    ));
+    assert_eq!(std::fs::read_to_string(sink).unwrap(), "streamed\n");
+}
+
+#[tokio::test]
+async fn a_stream_without_yt_dlp_shows_the_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    assert!(!session.run(Some(Command::Stream(VideoId::new("UC1-1")))));
+    assert!(
+        session
+            .app
+            .status
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("no-yt-dlp")
+    );
+}
+
+#[test]
+fn the_browser_and_the_clipboard_get_the_url() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    let (opened, copied) = (dir.path().join("opened"), dir.path().join("copied"));
+    session.helpers.open = script(
+        dir.path(),
+        "open",
+        &format!("echo \"$1\" > {}", opened.display()),
+    );
+    session.helpers.copy = script(dir.path(), "pbcopy", &format!("cat > {}", copied.display()));
+    assert!(!session.run(Some(Command::Browse("https://a/b".into()))));
+    assert_eq!(session.app.status.left(0), "opened https://a/b");
+    assert!(!session.run(Some(Command::Copy("https://a/c".into()))));
+    assert_eq!(session.app.status.left(0), "copied https://a/c");
+    assert_eq!(std::fs::read_to_string(opened).unwrap(), "https://a/b\n");
+    assert_eq!(std::fs::read_to_string(copied).unwrap(), "https://a/c");
+}
+
+#[test]
+fn a_failing_helper_shows_the_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.helpers.open = script(dir.path(), "open", "exit 1");
+    session.helpers.copy = dir.path().join("none").display().to_string();
+    session.run(Some(Command::Browse("https://a/b".into())));
+    assert!(
+        session
+            .app
+            .status
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("failed")
+    );
+    session.run(Some(Command::Copy("https://a/c".into())));
+    assert!(
+        session
+            .app
+            .status
+            .error
+            .as_deref()
+            .unwrap()
+            .starts_with("run ")
+    );
+}
+
+#[test]
+fn a_quit_outside_a_round_saves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    assert!(session.run(Some(Command::Quit)));
+    assert!(Store::load(&session.paths).unwrap().feeds.is_empty());
+    assert!(!session.run(None));
+}
+
+#[test]
+fn a_mark_command_saves_the_watched_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    session.app.store.watched.insert(VideoId::new("UC1-0"));
+    session.run(Some(Command::Marked {
+        video: VideoId::new("UC1-0"),
+        watched: true,
+    }));
+    assert!(
+        Store::load(&session.paths)
+            .unwrap()
+            .watched
+            .contains(&VideoId::new("UC1-0"))
+    );
+    session.app.store.watched.remove(&VideoId::new("UC1-0"));
+    session.run(Some(Command::Marked {
+        video: VideoId::new("UC1-0"),
+        watched: false,
+    }));
+    assert!(
+        !Store::load(&session.paths)
+            .unwrap()
+            .watched
+            .contains(&VideoId::new("UC1-0"))
+    );
+    assert!(session.app.queue.contains(&VideoId::new("UC1-0")));
+}
+
+#[test]
+fn a_failed_save_shows_the_error_and_the_tui_goes_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    std::fs::write(&session.paths.cache_dir, b"a file, not a directory").unwrap();
+    session.on_message(Msg::RefreshDone);
+    assert!(
+        session
+            .app
+            .status
+            .error
+            .as_deref()
+            .unwrap()
+            .starts_with("save: ")
+    );
+}
+
+#[test]
+fn a_failed_view_save_shows_the_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    std::fs::write(&session.paths.state_dir, b"a file, not a directory").unwrap();
+    press(&mut session, '-');
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.starts_with("save the grid size: "), "{error}");
+}
+
+#[test]
+fn a_file_that_cannot_go_shows_the_error_and_stays_listed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    let video = VideoId::new("UC1-0");
+    session.app.downloaded.insert(video.clone());
+    session.delete_file(&video, &dir.path().join("gone.mp4"));
+    assert!(
+        session
+            .app
+            .status
+            .error
+            .as_deref()
+            .unwrap()
+            .starts_with("delete ")
+    );
+    assert!(session.app.downloaded.contains(&video));
+}
+
+#[test]
+fn events_without_an_action_change_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.app.status.error = Some("kept".into());
+    assert!(!session.on_event(&Event::Resize(100, 40)));
+    assert!(!session.on_event(&Event::FocusGained));
+    assert!(!session.on_event(&mouse(MouseEventKind::Moved)));
+    let function_key = KeyEvent::new(KeyCode::F(5), KeyModifiers::NONE);
+    assert!(!session.on_event(&Event::Key(function_key)));
+    assert_eq!(session.app.status.error.as_deref(), Some("kept"));
+}
+
+#[test]
+fn a_mouse_click_or_wheel_clears_the_error_and_reaches_the_app() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.app.status.error = Some("old".into());
+    let click = mouse(MouseEventKind::Down(crossterm::event::MouseButton::Left));
+    assert!(!session.on_event(&click));
+    assert_eq!(session.app.status.error, None);
+    session.app.status.error = Some("old".into());
+    assert!(!session.on_event(&mouse(MouseEventKind::ScrollDown)));
+    assert_eq!(session.app.status.error, None);
+}
+
+#[test]
+fn a_key_clears_the_error_of_the_status_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.app.status.error = Some("old".into());
+    press(&mut session, 'j');
+    assert_eq!(session.app.status.error, None);
+}
+
+#[test]
+fn the_filter_input_takes_the_keys_until_enter() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    press(&mut session, '/');
+    press(&mut session, 'x');
+    assert_eq!(session.app.filter, "x");
+    let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+    assert!(!session.on_event(&Event::Key(enter)));
+    assert!(!session.app.filtering);
+}
+
+#[test]
+fn a_missing_download_dir_scans_as_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.scan_downloads();
+    assert!(session.app.downloaded.is_empty());
+}
+
+#[test]
+fn a_thumbnail_message_changes_no_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.on_message(Msg::ThumbReady { key: "a".into() });
+    session.on_message(Msg::ThumbFailed {
+        key: "a".into(),
+        error: "x".into(),
+    });
+    assert_eq!(session.app.status.error, None);
 }

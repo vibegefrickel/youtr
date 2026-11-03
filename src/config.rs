@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{model::Channel, paths::Paths};
 
@@ -46,19 +46,18 @@ impl Config {
     /// The defaults when `config.toml` does not exist. A file with an error stops the start,
     /// because a silent fallback would hide a typo.
     pub(crate) fn load(paths: &Paths) -> anyhow::Result<Self> {
-        Self::load_file(&paths.config_file())
+        read_toml(&paths.config_file())
     }
+}
 
-    fn load_file(path: &Path) -> anyhow::Result<Self> {
-        let text = match std::fs::read_to_string(path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(Self::default());
-            }
-            Err(error) => return Err(error).with_context(|| format!("read {}", path.display())),
-        };
-        toml::from_str(&text).with_context(|| format!("parse {}", path.display()))
-    }
+/// The default value when the file does not exist.
+fn read_toml<T: DeserializeOwned + Default>(path: &Path) -> anyhow::Result<T> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(T::default()),
+        Err(error) => return Err(error).with_context(|| format!("read {}", path.display())),
+    };
+    toml::from_str(&text).with_context(|| format!("parse {}", path.display()))
 }
 
 /// The content of `channels.toml`: one `[[channel]]` table per channel.
@@ -71,21 +70,11 @@ pub(crate) struct Channels {
 impl Channels {
     /// No file means no channels. The TUI then shows how to import them.
     pub(crate) fn load(paths: &Paths) -> anyhow::Result<Self> {
-        Self::load_file(&paths.channels_file())
+        read_toml(&paths.channels_file())
     }
 
-    fn load_file(path: &Path) -> anyhow::Result<Self> {
-        let text = match std::fs::read_to_string(path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(Self::default());
-            }
-            Err(error) => return Err(error).with_context(|| format!("read {}", path.display())),
-        };
-        toml::from_str(&text).with_context(|| format!("parse {}", path.display()))
-    }
-
-    /// Writes the file. The parent directory is created when it does not exist.
+    /// Writes through a temporary file, so a crash leaves the old file intact. The parent
+    /// directory is created when it does not exist.
     pub(crate) fn save(&self, paths: &Paths) -> anyhow::Result<()> {
         let path = paths.channels_file();
         if let Some(parent) = path.parent() {
@@ -93,7 +82,10 @@ impl Channels {
                 .with_context(|| format!("create {}", parent.display()))?;
         }
         let text = toml::to_string_pretty(self).context("serialize channels.toml")?;
-        std::fs::write(&path, text).with_context(|| format!("write {}", path.display()))
+        let temporary = path.with_extension("toml.tmp");
+        std::fs::write(&temporary, text)
+            .with_context(|| format!("write {}", temporary.display()))?;
+        std::fs::rename(&temporary, &path).with_context(|| format!("rename to {}", path.display()))
     }
 }
 
@@ -105,7 +97,7 @@ mod tests {
     #[test]
     fn missing_config_is_default() {
         let dir = tempfile::tempdir().unwrap();
-        let config = Config::load_file(&dir.path().join("config.toml")).unwrap();
+        let config = read_toml::<Config>(&dir.path().join("config.toml")).unwrap();
         assert_eq!(config.grid_columns, 2);
         assert_eq!(config.yt_dlp, "yt-dlp");
     }
@@ -115,7 +107,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
         std::fs::write(&path, "grid_colums = 3\n").unwrap();
-        assert!(Config::load_file(&path).is_err());
+        assert!(read_toml::<Config>(&path).is_err());
     }
 
     #[test]
@@ -130,5 +122,38 @@ mod tests {
         let back = toml::to_string_pretty(&channels).unwrap();
         let again: Channels = toml::from_str(&back).unwrap();
         assert_eq!(again.channels[0].name, "Veritasium");
+    }
+
+    #[test]
+    fn a_config_file_overrides_the_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path(), dir.path().to_path_buf());
+        std::fs::create_dir_all(&paths.config_dir).unwrap();
+        std::fs::write(paths.config_file(), "grid_columns = 3\n").unwrap();
+        let config = Config::load(&paths).unwrap();
+        assert_eq!((config.grid_columns, config.mpv.as_str()), (3, "mpv"));
+    }
+
+    #[test]
+    fn a_directory_in_place_of_the_file_is_a_read_error() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(read_toml::<Config>(dir.path()).is_err());
+    }
+
+    #[test]
+    fn save_then_load_returns_the_channels_and_leaves_no_temporary_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path(), dir.path().to_path_buf());
+        assert!(Channels::load(&paths).unwrap().channels.is_empty());
+        let channels = Channels {
+            channels: vec![Channel {
+                id: ChannelId::new("UC1"),
+                name: "One".into(),
+                avatar_url: None,
+            }],
+        };
+        channels.save(&paths).unwrap();
+        assert_eq!(Channels::load(&paths).unwrap().channels[0].name, "One");
+        assert!(!paths.config_dir.join("channels.toml.tmp").exists());
     }
 }

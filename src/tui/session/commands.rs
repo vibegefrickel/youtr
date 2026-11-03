@@ -37,10 +37,18 @@ impl Session {
             Some(Command::Marked { video, watched }) => self.marked(&video, watched),
             Some(Command::MarkedAll(videos)) => self.marked_all(&videos),
             Some(Command::Browse(url)) => {
-                self.report(desktop::open_in_browser(&url), "opened", &url);
+                self.report(
+                    desktop::open_in_browser(&self.helpers.open, &url),
+                    "opened",
+                    &url,
+                );
             }
             Some(Command::Copy(url)) => {
-                self.report(desktop::copy_to_clipboard(&url), "copied", &url);
+                self.report(
+                    desktop::copy_to_clipboard(&self.helpers.copy, &url),
+                    "copied",
+                    &url,
+                );
             }
             None => {}
         }
@@ -69,7 +77,8 @@ impl Session {
         let config = self.config.clone();
         let channels = self.channels.clone();
         let tx = self.tx.clone();
-        tokio::spawn(async move { feed::refresh_all(&config, channels, tx).await });
+        let site = self.site.clone();
+        tokio::spawn(async move { feed::refresh_all(&site, &config, channels, tx).await });
         true
     }
 
@@ -83,7 +92,10 @@ impl Session {
             return;
         }
         let tx = self.tx.clone();
-        self.avatars = Some(tokio::spawn(feed::avatar::fetch_all(channels, tx)));
+        let site = self.site.clone();
+        self.avatars = Some(tokio::spawn(async move {
+            feed::avatar::fetch_all(&site, channels, tx).await;
+        }));
     }
 
     /// The size of the config needs no entry.

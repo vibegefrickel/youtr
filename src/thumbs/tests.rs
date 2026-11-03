@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use super::*;
+use crate::http::server::{Reply, Server};
 
 const FIXTURE: &[u8] = include_bytes!("fixtures/thumbnail.jpg");
 const NEVER: &str = "http://127.0.0.1:1/never";
@@ -84,6 +85,79 @@ async fn failed_download_leaves_no_file() {
     assert!(cache.get("x", "http://127.0.0.1:1/x.jpg").is_none());
     assert!(matches!(next(&mut rx).await, Msg::ThumbFailed { key, .. } if key == "x"));
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn a_download_is_cached_decoded_and_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(vec![("/vi/abc.jpg", Reply::ok(FIXTURE))]).await;
+    let (mut cache, mut rx) = cache(dir.path(), 4);
+    assert!(
+        cache
+            .get("abc", &format!("{}/vi/abc.jpg", server.base()))
+            .is_none()
+    );
+    assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc"));
+    assert_eq!(std::fs::read(dir.path().join("abc.jpg")).unwrap(), FIXTURE);
+    assert!(!dir.path().join("abc.tmp").exists());
+    assert!(cache.get("abc", NEVER).is_some());
+}
+
+#[tokio::test]
+async fn the_watched_download_writes_the_plain_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(vec![("/vi/abc.jpg", Reply::ok(FIXTURE))]).await;
+    let (mut cache, mut rx) = cache(dir.path(), 4);
+    cache.get("abc:watched", &format!("{}/vi/abc.jpg", server.base()));
+    assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc:watched"));
+    assert!(dir.path().join("abc.jpg").exists());
+}
+
+#[tokio::test]
+async fn a_download_with_status_404_fails_and_leaves_no_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(Vec::new()).await;
+    let (mut cache, mut rx) = cache(dir.path(), 4);
+    cache.get("x", &format!("{}/x.jpg", server.base()));
+    let Msg::ThumbFailed { error, .. } = next(&mut rx).await else {
+        panic!("expected a failure");
+    };
+    assert!(error.contains("404"), "{error}");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn a_download_that_is_no_picture_fails_and_the_file_goes_away() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(vec![("/x.jpg", Reply::ok("<html>"))]).await;
+    let (mut cache, mut rx) = cache(dir.path(), 4);
+    cache.get("x", &format!("{}/x.jpg", server.base()));
+    assert!(matches!(next(&mut rx).await, Msg::ThumbFailed { key, .. } if key == "x"));
+    assert!(!dir.path().join("x.jpg").exists());
+}
+
+#[tokio::test]
+async fn a_download_that_ends_early_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(vec![("/x.jpg", Reply::ok(FIXTURE).cut_after(50))]).await;
+    let (mut cache, mut rx) = cache(dir.path(), 4);
+    cache.get("x", &format!("{}/x.jpg", server.base()));
+    let Msg::ThumbFailed { error, .. } = next(&mut rx).await else {
+        panic!("expected a failure");
+    };
+    assert!(error.contains("read the picture"), "{error}");
+}
+
+#[tokio::test]
+async fn a_cache_without_a_client_fails_the_download() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut cache, mut rx) = cache(dir.path(), 4);
+    cache.client = None;
+    cache.get("x", NEVER);
+    let Msg::ThumbFailed { error, .. } = next(&mut rx).await else {
+        panic!("expected a failure");
+    };
+    assert!(error.contains("no HTTP client"), "{error}");
 }
 
 #[tokio::test]

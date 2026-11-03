@@ -8,12 +8,7 @@ use super::{merge::MAX_VIDEOS, *};
 use crate::model::Video;
 
 fn paths(root: &Path) -> Paths {
-    Paths {
-        config_dir: root.join("config"),
-        cache_dir: root.join("cache"),
-        state_dir: root.join("state"),
-        home: root.to_path_buf(),
-    }
+    Paths::below(root, root.to_path_buf())
 }
 
 fn channel(id: &str) -> Channel {

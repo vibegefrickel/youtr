@@ -4,6 +4,7 @@
 
 mod config;
 mod feed;
+mod http;
 mod model;
 mod msg;
 mod paths;
@@ -86,11 +87,81 @@ async fn run(cli: Cli, paths: Paths) -> anyhow::Result<()> {
     let config = Config::load(&paths)?;
     match cli.command {
         Some(Command::Import { file }) => feed::import::run(&paths, &file),
-        Some(Command::Refresh) => feed::refresh_once(&config, &paths).await,
+        Some(Command::Refresh) => feed::refresh_once(model::YOUTUBE_URL, &config, &paths).await,
         Some(Command::Paths) => {
             paths.print(&config);
             Ok(())
         }
         None => tui::run(config, paths).await,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Channels;
+
+    fn cli(arguments: &[&str]) -> Cli {
+        Cli::try_parse_from(std::iter::once("youtr").chain(arguments.iter().copied())).unwrap()
+    }
+
+    fn paths(root: &std::path::Path) -> Paths {
+        Paths::below(root, root.to_path_buf())
+    }
+
+    #[test]
+    fn the_arguments_pick_the_command() {
+        assert!(cli(&[]).command.is_none());
+        assert!(matches!(cli(&["refresh"]).command, Some(Command::Refresh)));
+        assert!(matches!(cli(&["paths"]).command, Some(Command::Paths)));
+        assert!(matches!(
+            cli(&["import", "x.csv"]).command,
+            Some(Command::Import { file }) if file.as_os_str() == "x.csv"
+        ));
+    }
+
+    #[test]
+    fn an_unknown_command_or_a_missing_file_is_a_usage_error() {
+        assert!(Cli::try_parse_from(["youtr", "delete"]).is_err());
+        assert!(Cli::try_parse_from(["youtr", "import"]).is_err());
+    }
+
+    #[tokio::test]
+    async fn import_writes_the_channel_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let csv = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/feed/fixtures/subscriptions.csv"
+        );
+        run(cli(&["import", csv]), paths(dir.path())).await.unwrap();
+        let channels = Channels::load(&paths(dir.path())).unwrap();
+        assert_eq!(channels.channels.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn paths_and_refresh_run_on_an_empty_profile() {
+        let dir = tempfile::tempdir().unwrap();
+        run(cli(&["paths"]), paths(dir.path())).await.unwrap();
+        // `refresh` must bail on the empty channel list before it fetches: `run` uses the
+        // real site, and no test may call it.
+        let error = run(cli(&["refresh"]), paths(dir.path())).await.unwrap_err();
+        assert!(error.to_string().contains("no channels"));
+        assert!(!paths(dir.path()).channels_file().exists());
+    }
+
+    #[tokio::test]
+    async fn a_broken_config_stops_every_command() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(dir.path());
+        std::fs::create_dir_all(&paths.config_dir).unwrap();
+        std::fs::write(paths.config_file(), "grid_colums = 3\n").unwrap();
+        assert!(run(cli(&["paths"]), paths).await.is_err());
+    }
+
+    #[test]
+    fn a_second_tls_provider_install_is_harmless() {
+        install_tls_provider();
+        install_tls_provider();
+        assert!(http::http_client(std::time::Duration::from_secs(1)).is_ok());
     }
 }
