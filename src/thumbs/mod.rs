@@ -159,9 +159,10 @@ impl ThumbCache {
         result
     }
 
-    /// A resize clears the screen, so the next flush places every picture again.
-    pub(crate) fn forget_placements(&mut self) {
-        self.screen.forget_placements();
+    /// A resize to a new size clears the screen and deletes every picture, so the next flush
+    /// sends every picture again.
+    pub(crate) fn resized(&mut self, columns: u16, rows: u16) {
+        self.screen.resized(columns, rows);
     }
 
     /// The terminal keeps a picture until a delete, so youtr deletes them all when it quits.

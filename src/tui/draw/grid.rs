@@ -31,7 +31,9 @@ struct Grid {
 
 /// What a grid cell shows besides the video itself.
 struct CellState {
+    /// The cell of the video cursor. `focused` when the video pane has the focus.
     cursor: bool,
+    focused: bool,
     watched: bool,
     /// The download marker: the file exists, it downloads now, or it waits.
     marker: Option<&'static str>,
@@ -105,24 +107,13 @@ fn draw_cells(
         let slot = index - first;
         let cell = grid.cell(slot / app.columns, slot % app.columns);
         let cursor = index == app.video_cursor;
-        let focused = cursor && app.pane == Pane::Videos;
         let state = CellState {
-            cursor: focused,
+            cursor,
+            focused: cursor && app.pane == Pane::Videos,
             watched: app.store.watched.contains(&video.id),
             marker: app.download_marker(&video.id),
         };
         draw_cell(frame, pictures, video, grid, cell, &state, now);
-        // The cursor of an unfocused grid stays visible as a small mark.
-        if cursor && !focused {
-            frame.render_widget(
-                Paragraph::new("▸"),
-                Rect {
-                    width: 1,
-                    height: 1,
-                    ..cell
-                },
-            );
-        }
         cells.push((index, cell));
     }
     cells
@@ -138,8 +129,11 @@ fn draw_cell(
     state: &CellState,
     now: DateTime<Utc>,
 ) {
-    let border = if state.cursor {
+    // The cursor of an unfocused grid keeps a dim yellow frame, so the corners stay whole.
+    let border = if state.focused {
         Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+    } else if state.cursor {
+        Style::new().fg(Color::Yellow).add_modifier(Modifier::DIM)
     } else {
         Style::new().fg(Color::DarkGray)
     };

@@ -2,6 +2,10 @@
 //! then gets a direct placement on its cells (`a=p`, `c=` and `r=`), as in viewr. youtr does not
 //! use Unicode placeholders, because herdr turns them into placements of its own and loses them
 //! after some scrolling.
+//!
+//! A clear of the screen (`ESC [ 2 J`) deletes the visible placements and then every picture
+//! without a placement. kitty, Ghostty and the libghostty in herdr all do this. ratatui clears the
+//! screen when the size changes, so a resize to a new size sends every picture again.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -21,6 +25,8 @@ const PLACEMENT: u32 = 1;
 pub(crate) struct Screen {
     sent: HashSet<u32>,
     placed: HashMap<u32, Rect>,
+    /// The size after the last resize. A resize to the same size clears nothing.
+    size: Option<(u16, u16)>,
 }
 
 impl Screen {
@@ -76,8 +82,13 @@ impl Screen {
         out.flush()
     }
 
-    /// A resize clears the screen and its placements. The next update places every picture.
-    pub(crate) fn forget_placements(&mut self) {
+    /// A resize to a new size clears the screen, and the clear deletes every picture. The next
+    /// update sends and places every picture again.
+    pub(crate) fn resized(&mut self, columns: u16, rows: u16) {
+        if self.size.replace((columns, rows)) == Some((columns, rows)) {
+            return;
+        }
+        self.sent.clear();
         self.placed.clear();
     }
 
@@ -207,16 +218,24 @@ mod tests {
     }
 
     #[test]
-    fn a_resize_places_every_picture_again() {
+    fn a_resize_to_a_new_size_sends_every_picture_again() {
         let mut screen = Screen::default();
         let cells = Rect::new(0, 0, 4, 2);
         update(&mut screen, &[(7, cells)], &[]);
-        screen.forget_placements();
+        screen.resized(80, 24);
         let again = update(&mut screen, &[(7, cells)], &[]);
         assert!(
-            !again.contains("a=t") && again.contains("a=p,i=7"),
-            "{again:?}"
+            again.contains("a=t,") && again.contains("a=p,i=7"),
+            "the clear deleted the picture: {again:?}"
         );
+        screen.resized(80, 24);
+        assert_eq!(
+            update(&mut screen, &[(7, cells)], &[]),
+            "",
+            "the same size clears nothing"
+        );
+        screen.resized(100, 24);
+        assert!(update(&mut screen, &[(7, cells)], &[]).contains("a=t,"));
     }
 
     #[test]

@@ -102,8 +102,8 @@ impl Session {
             changed = tokio::select! {
                 event = events.recv() => match event {
                     Some(Ok(event)) => {
-                        if matches!(event, Event::Resize(..)) {
-                            thumbs.forget_placements();
+                        if let Event::Resize(columns, rows) = event {
+                            thumbs.resized(columns, rows);
                         }
                         if self.on_event(&event) {
                             return Ok(());

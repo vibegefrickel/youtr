@@ -42,6 +42,12 @@ Measured on 2026-10-30 and 2026-11-03 against live feeds:
   output). viewr places its pictures directly with `a=p`, `c=` and `r=` and keeps them in the
   same herdr.
 - Ghostty evicts stored pictures at 320 MB, and herdr stores each picture twice.
+- `ESC [ 2 J` deletes the visible placements and then every picture without a placement. kitty,
+  Ghostty and the libghostty in herdr do this (`ImageStorage.clearScreen`). ratatui sends this
+  clear on each size change. A zoom or a pane switch in herdr changes the size. A picture that
+  youtr then places again by id only does not come back (measured on 2026-11-04 with a script
+  that repeats the sequence of youtr). youtr sends every picture again after a resize to a new
+  size. phewr does the same.
 - yt-dlp with `--print` is quiet and writes no progress lines without `--progress`.
 - mpv 0.41 cannot stream a YouTube URL itself: its yt-dlp hook gets the stream URLs, and
   googlevideo.com answers the follow-up requests of ffmpeg with 403. yt-dlp to stdout, piped
