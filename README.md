@@ -1,75 +1,73 @@
 # youtr
 
 youtr is a terminal browser for the YouTube channels that you follow. It reads the public RSS
-feed of each channel, shows the full-length videos as a thumbnail grid, downloads a selected
-video with [yt-dlp](https://github.com/yt-dlp/yt-dlp) and plays the file in
-[mpv](https://mpv.io/). No API key, no login, no shorts, no recommendations.
+feed of each channel and shows the full-length videos as a thumbnail grid. It downloads a video
+with [yt-dlp](https://github.com/yt-dlp/yt-dlp) and plays the file in [mpv](https://mpv.io/). No
+API key, no login, no shorts, no recommendations.
 
 youtr draws pictures through the Kitty graphics protocol. It is tested in
 [Ghostty](https://ghostty.org/).
 
-**Status:** in development. The TUI is not usable yet. `docs/PLAN.md` holds the plan.
+**Status:** youtr is in development and has no release yet. The TUI is not usable yet. The
+maintainer tests it until the end of 2026. The first release comes in Q1 2027 at the earliest.
+`docs/PLAN.md` holds the plan.
 
 ## Install
 
-There is no release yet. Build youtr from source (see below). The maintainer tests youtr until
-the end of 2026. The first release, with a Homebrew tap, comes in Q1 2027 at the earliest.
+You need macOS on Apple Silicon, Rust (through rustup) and just. youtr starts `yt-dlp` and `mpv`
+from your `PATH`:
 
-youtr is for macOS on Apple Silicon. It starts `yt-dlp` and `mpv` from PATH:
-
-```bash
-brew install yt-dlp mpv
-```
-
-### From source
-
-```bash
+```sh
+brew install rustup just yt-dlp mpv
 git clone https://codeberg.org/webgefrickel/youtr.git
 cd youtr
-just install          # ~/.local/bin/youtr
+just install
 ```
+
+`just install` builds a release binary and copies it to `~/.local/bin/youtr`. Set `PREFIX` to
+install into another prefix. `just uninstall` removes the binary again.
 
 ## Usage
 
-1. Export your subscriptions with [Google Takeout](https://takeout.google.com/): select
-   YouTube, then only `subscriptions`. The archive holds `subscriptions.csv`.
+1. Export your subscriptions with [Google Takeout](https://takeout.google.com/). Select YouTube,
+   then only `subscriptions`. The archive holds `subscriptions.csv`.
 2. Import the file: `youtr import ~/Downloads/subscriptions.csv`.
 3. Start youtr: `youtr`.
 
-`youtr paths` shows where youtr keeps its files. `youtr refresh` fetches the feeds without
-the TUI.
+`youtr refresh` fetches the feeds without the TUI. `youtr paths` shows where youtr keeps its
+files.
 
 ## Controls
 
 | Key | Action |
 |-----|--------|
-| `j` / `k` | move down / up |
-| `h` / `l` | left pane / right pane, or move in the row |
-| `g` `g` / `G` | first / last |
-| `Enter` | play the video. If the file is not downloaded yet, download it first. |
-| `p` | stream the video in mpv, without a download |
-| `r` | refresh all feeds and the channel avatars |
-| `w` | mark the video as watched, or unmark it. A new mark erases the downloaded file. |
-| `W` | mark every unwatched video of the selected entry as watched. youtr asks first. |
-| `o` | open the video or the channel in the browser |
-| `y` | copy the URL of the video or the channel |
-| `/` | filter the channel list by name. `Esc` clears the filter. |
-| `+` / `-` | larger / smaller thumbnails, one grid column fewer / more. youtr keeps the size. |
-| `0` | the thumbnail size of `grid_columns` |
-| `?` | show every key. Any key closes the help. |
-| `q` | quit |
+| `j` / `k` | Move down / up |
+| `h` / `l` | Left pane / right pane, or move in the row |
+| `g` `g` / `G` | First / last |
+| `Enter` | Play the video. If it is not downloaded yet, download it first. |
+| `p` | Stream the video in mpv, without a download |
+| `r` | Refresh all feeds and channel avatars |
+| `w` | Mark the video as watched, or unmark it. A new mark deletes the downloaded file. |
+| `W` | Mark all unwatched videos of the selected entry as watched. youtr asks first. |
+| `o` | Open the video or the channel in the browser |
+| `y` | Copy the URL of the video or the channel |
+| `/` | Filter the channel list by name. `Esc` clears the filter. |
+| `+` / `-` | Larger / smaller thumbnails. youtr keeps the size. |
+| `0` | Reset the thumbnail size to `grid_columns` |
+| `?` | Show all keys |
+| `q` | Quit |
 
 | Mouse | Action |
 |-------|--------|
-| wheel | scroll the channels or the grid under the pointer |
-| click | select a channel or a video |
-| double-click | show the videos of a channel, play a video |
-| right click | stream the video |
-| middle click | mark the video as watched, or unmark it |
+| Wheel | Scroll the channels or the grid under the pointer |
+| Click | Select a channel or a video |
+| Double-click | Show the videos of a channel, or play a video |
+| Right click | Stream the video |
+| Middle click | Mark the video as watched, or unmark it |
 
 ## Configuration
 
-`~/.config/youtr/config.toml`, all keys optional:
+`~/.config/youtr/config.toml`. All keys are optional:
 
 ```toml
 download_dir = "~/Downloads/youtube"
@@ -82,7 +80,8 @@ grid_columns = 2
 auto_download_days = 7
 ```
 
-`~/.config/youtr/channels.toml` holds the channels. `youtr import` writes it:
+`~/.config/youtr/channels.toml` holds the channels. `youtr import` writes it, and you can edit it
+by hand:
 
 ```toml
 [[channel]]
@@ -92,13 +91,20 @@ name = "Veritasium"
 
 ## Development
 
-```bash
-just            # fmt --check, clippy, tests, rustdoc, cargo deny
-just run        # build and start
+```sh
+brew install cargo-nextest cargo-deny cargo-llvm-cov
+just          # format check, clippy, tests, rustdoc and cargo deny
+just run      # build and start the TUI
+just --list   # all recipes
 ```
 
-`AGENTS.md` holds the rules for people and agents.
+`AGENTS.md` has the code layout, the rules and the workflow for contributors.
+
+## AI assistance
+
+youtr is written with the help of Claude by Anthropic, mainly the models Claude Opus and Claude
+Fable. The maintainer reviews and tests each change.
 
 ## License
 
-MIT, see `LICENSE`.
+MIT. See `LICENSE`.
