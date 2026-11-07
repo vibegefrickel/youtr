@@ -93,14 +93,18 @@ fn a_long_age_never_cuts_the_count() {
     store.merge(feed("UC1", "Alpha", 120, 330));
     let mut app = App::new(store, 2);
     let mut pictures = FakePictures::with("");
-    let mut terminal = Terminal::new(TestBackend::new(60, 20)).unwrap();
+    // A narrow screen stacks the panes, so the channel pane is only 24 columns wide.
+    let mut terminal = Terminal::new(TestBackend::new(24, 30)).unwrap();
     terminal
         .draw(|frame| draw(frame, &mut app, &mut pictures))
         .unwrap();
     let text = screen(&terminal);
     assert!(text.contains("months"), "the age is missing in\n{text}");
     assert!(text.contains("months…"), "the age is not cut in\n{text}");
-    assert!(text.contains(" 100 │"), "the count is cut in\n{text}");
+    assert!(
+        row_of(&terminal, 1).trim_end().ends_with(" 100"),
+        "the count is cut in\n{text}"
+    );
 }
 
 #[test]
@@ -235,4 +239,141 @@ fn a_question_keeps_its_color_next_to_an_error() {
     assert_eq!(status_color(&mut terminal, &mut app), Color::Red);
     app.status.question = Some("mark 2 videos as watched? y/n".to_owned());
     assert_ne!(status_color(&mut terminal, &mut app), Color::Red);
+}
+
+#[test]
+fn the_channel_pane_gets_three_tenths_of_the_width_within_its_limits() {
+    for (total, expected) in [
+        (220, 66),
+        (160, 48),
+        (120, 36),
+        (100, 36),
+        (80, 36),
+        (72, 36),
+        (60, 30),
+        (50, 25),
+        (40, 20),
+        (20, 10),
+        (1, 0),
+        (u16::MAX, 19_660),
+    ] {
+        assert_eq!(channel_width(total), expected, "width {total}");
+    }
+}
+
+/// Draws a screen with two channels and returns the terminal and the app.
+fn drawn_screen(width: u16, height: u16) -> (Terminal<TestBackend>, App) {
+    let mut store = Store::default();
+    store.merge(feed("UC1", "Alpha", 4, 1));
+    store.merge(feed("UC2", "Beta", 2, 3));
+    let mut app = App::new(store, 3);
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    redraw(&mut terminal, &mut app);
+    (terminal, app)
+}
+
+fn redraw(terminal: &mut Terminal<TestBackend>, app: &mut App) {
+    let mut pictures = FakePictures::with("");
+    terminal
+        .draw(|frame| draw(frame, app, &mut pictures))
+        .unwrap();
+}
+
+fn row_of(terminal: &Terminal<TestBackend>, row: u16) -> String {
+    let buffer = terminal.backend().buffer();
+    (0..buffer.area.width)
+        .map(|column| buffer[(column, row)].symbol())
+        .collect()
+}
+
+#[test]
+fn a_wide_screen_puts_the_panes_beside_each_other() {
+    for (width, channels) in [(220, 66), (120, 36), (80, 36), (60, 30)] {
+        let (terminal, app) = drawn_screen(width, 30);
+        let layout = &app.mouse.layout;
+        assert_eq!(layout.channels, Rect::new(0, 0, channels, 28), "{width}");
+        assert_eq!(layout.videos.x, channels + 1, "{width}");
+        assert_eq!(layout.videos.height, 28, "{width}");
+        assert_eq!(layout.videos.right(), width, "{width}");
+        let rule = row_of(&terminal, 28);
+        assert_eq!(rule.chars().nth(usize::from(channels)), Some('┴'));
+        let line = row_of(&terminal, 4);
+        assert_eq!(line.chars().nth(usize::from(channels)), Some('┤'));
+        assert_eq!(terminal.backend().buffer()[(channels, 0)].symbol(), "│");
+    }
+}
+
+#[test]
+fn a_narrow_screen_puts_the_channel_pane_above_the_grid() {
+    let (terminal, app) = drawn_screen(59, 31);
+    let layout = &app.mouse.layout;
+    assert_eq!(layout.channels, Rect::new(0, 0, 59, 29 / 3));
+    assert_eq!(layout.videos, Rect::new(0, 29 / 3 + 1, 59, 29 - 29 / 3 - 1));
+    let line = row_of(&terminal, 29 / 3);
+    assert_eq!(line, "─".repeat(59));
+    let rule = row_of(&terminal, 29);
+    assert_eq!(rule, "─".repeat(59), "the rule has no joint");
+    let separator = row_of(&terminal, 4);
+    assert_eq!(separator, "─".repeat(59), "the separator has no joint");
+    let text = screen(&terminal);
+    assert!(
+        text.contains("Alpha video 0"),
+        "the grid is empty in\n{text}"
+    );
+}
+
+#[test]
+fn a_short_channel_pane_scrolls_the_pinned_entries_with_the_channels() {
+    for height in 5..=26 {
+        let mut store = Store::default();
+        for (index, name) in ["a", "b", "c", "d", "e", "f"].into_iter().enumerate() {
+            store.merge(feed(&format!("UC{index}"), name, 2, 1));
+        }
+        let mut app = App::new(store, 3);
+        let mut terminal = Terminal::new(TestBackend::new(40, height)).unwrap();
+        let last = app.order.len() + PINNED - 1;
+        for cursor in (0..=last).chain((0..last).rev()) {
+            app.channel_cursor = cursor;
+            redraw(&mut terminal, &mut app);
+            let layout = &app.mouse.layout;
+            let (_, rect) = layout
+                .entries
+                .iter()
+                .find(|(index, _)| *index == cursor)
+                .unwrap_or_else(|| panic!("no entry {cursor} at height {height}"));
+            assert!(!rect.is_empty(), "entry {cursor} is hidden at {height}");
+            assert_eq!(layout.channels.intersection(*rect), *rect, "{height}");
+            assert!(layout.channels.bottom() <= layout.videos.y, "{height}");
+        }
+    }
+}
+
+#[test]
+fn the_focus_shows_on_a_line_in_a_short_stacked_screen() {
+    let (mut terminal, mut app) = drawn_screen(40, 16);
+    let line = app.mouse.layout.channels.bottom();
+    let yellow = |terminal: &Terminal<TestBackend>, row| terminal.backend().buffer()[(5, row)].fg;
+    app.pane = Pane::Channels;
+    redraw(&mut terminal, &mut app);
+    assert_eq!(yellow(&terminal, line), Color::Yellow);
+    assert_eq!(yellow(&terminal, 14), Color::DarkGray);
+    app.pane = Pane::Videos;
+    redraw(&mut terminal, &mut app);
+    assert_eq!(yellow(&terminal, line), Color::DarkGray);
+    assert_eq!(yellow(&terminal, 14), Color::Yellow);
+}
+
+#[test]
+fn a_resize_switches_between_both_layouts() {
+    let (mut terminal, mut app) = drawn_screen(100, 30);
+    assert_eq!(app.mouse.layout.channels.width, 36);
+    terminal.backend_mut().resize(40, 30);
+    redraw(&mut terminal, &mut app);
+    assert_eq!(app.mouse.layout.channels, Rect::new(0, 0, 40, 9));
+    assert_eq!(app.mouse.layout.videos.width, 40);
+    terminal.backend_mut().resize(100, 30);
+    redraw(&mut terminal, &mut app);
+    assert_eq!(app.mouse.layout.channels, Rect::new(0, 0, 36, 28));
+    assert_eq!(app.mouse.layout.videos.x, 37);
+    assert_eq!(terminal.backend().buffer()[(36, 28)].symbol(), "┴");
 }

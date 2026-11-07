@@ -169,3 +169,29 @@ fn a_click_closes_the_help_cancels_a_question_and_ends_the_filter() {
     assert!(!app.filtering);
     assert_eq!(app.filter, "b");
 }
+
+#[test]
+fn the_panes_stack_on_a_narrow_screen_and_each_gets_its_clicks_and_wheel() {
+    let mut app = grid(12);
+    for name in ["b", "c", "d"] {
+        app.merge(feed(name, name, 2, 3));
+    }
+    let mut terminal = Terminal::new(TestBackend::new(50, 40)).unwrap();
+    redraw(&mut terminal, &mut app);
+    let (channels, videos) = (app.mouse.layout.channels, app.mouse.layout.videos);
+    assert!(channels.bottom() <= videos.y);
+    assert_eq!((channels.width, videos.width), (50, 50));
+    let now = Instant::now();
+    app.mouse(event(MouseEventKind::ScrollDown, videos), now);
+    assert_eq!(app.video_cursor, app.columns);
+    let start = app.channel_cursor;
+    app.mouse(event(MouseEventKind::ScrollDown, channels), now);
+    assert_eq!(app.channel_cursor, start + 1);
+    let all = entry(&app, 0);
+    app.mouse(click(MouseButton::Left, all), now);
+    assert_eq!((app.channel_cursor, app.pane), (0, Pane::Channels));
+    let target = cell(&app, 1);
+    assert!(target.y >= videos.y, "the cell sits in the lower pane");
+    app.mouse(click(MouseButton::Left, target), now);
+    assert_eq!((app.video_cursor, app.pane), (1, Pane::Videos));
+}

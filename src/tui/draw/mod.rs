@@ -1,5 +1,5 @@
-//! The screen: the channel pane on the left, the thumbnail grid on the right, the status line
-//! at the bottom.
+//! The screen: the channel pane and the thumbnail grid, beside each other or stacked, and the
+//! status line at the bottom.
 
 mod channels;
 mod grid;
@@ -11,6 +11,7 @@ use std::cmp::Ordering;
 
 use ratatui::{
     Frame,
+    buffer::Buffer,
     layout::{Constraint, Layout, Rect},
     style::{Color, Style},
     widgets::Paragraph,
@@ -24,7 +25,12 @@ use crate::tui::{
     mouse::ScreenLayout,
 };
 
-const CHANNEL_PANE_MIN_WIDTH: u16 = 24;
+/// Below this width, the channel pane sits above the grid instead of beside it.
+const NARROW_BELOW: u16 = 60;
+/// The channel pane has at least this width, so an entry shows a name and an age.
+const CHANNEL_PANE_MIN_WIDTH: u16 = 36;
+/// The grid has at least this width beside the channel pane.
+const VIDEO_PANE_MIN_WIDTH: u16 = 10;
 /// The rows of the pinned entries and of the line under them.
 const PINNED_ROWS: u16 = PINNED as u16 * 2 + 1;
 
@@ -37,15 +43,7 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
         Constraint::Length(1),
     ])
     .areas(frame.area());
-    let channel_width = (main.width * 3 / 10)
-        .max(CHANNEL_PANE_MIN_WIDTH)
-        .min(main.width / 2);
-    let [channels, divider, videos] = Layout::horizontal([
-        Constraint::Length(channel_width),
-        Constraint::Length(1),
-        Constraint::Min(0),
-    ])
-    .areas(main);
+    let (channels, split, videos) = split(main);
     // Kitty draws pictures above the text, so the help screen hides them all.
     let mut hidden = pictures::Hidden(pictures);
     let pictures: &mut dyn Pictures = if app.help { &mut hidden } else { hidden.0 };
@@ -57,29 +55,65 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
     };
     channels::draw_channels(frame, app, pictures, channels);
     grid::draw_videos(frame, app, pictures, videos);
-    let separator = (channels.height > PINNED_ROWS).then(|| Rect {
+    let separator = (!channels::is_compact(channels.height)).then(|| Rect {
         y: channels.y + PINNED_ROWS - 1,
         height: 1,
         ..channels
     });
-    draw_lines(frame, app.pane, divider, rule, separator);
+    draw_lines(frame, app.pane, split, rule, separator);
     draw_status(frame, app, status);
     if app.help {
         help::draw(frame);
     }
 }
 
-/// The divider between the panes, the line under the pinned entries and the rule above the
-/// status line. A line is yellow next to the focused pane, so the user sees where the keys go.
+/// Where the line between the panes is, and how the panes sit.
+#[derive(Clone, Copy)]
+enum Split {
+    /// The channel pane is left of the grid. The area is the vertical divider.
+    Beside(Rect),
+    /// The channel pane is above the grid. The area is the horizontal line.
+    Above(Rect),
+}
+
+/// Three tenths of the width, at least 36 columns, but never more than half of the width.
+fn channel_width(total: u16) -> u16 {
+    let share = u16::try_from(u32::from(total) * 3 / 10).unwrap_or(u16::MAX);
+    share.max(CHANNEL_PANE_MIN_WIDTH).min(total / 2)
+}
+
+/// The panes and their line, so a narrow screen stacks them and a wide screen puts them beside
+/// each other.
+fn split(main: Rect) -> (Rect, Split, Rect) {
+    if main.width < NARROW_BELOW {
+        let [channels, line, videos] = Layout::vertical([
+            Constraint::Length(main.height / 3),
+            Constraint::Length(1),
+            Constraint::Min(1),
+        ])
+        .areas(main);
+        return (channels, Split::Above(line), videos);
+    }
+    let [channels, divider, videos] = Layout::horizontal([
+        Constraint::Length(channel_width(main.width)),
+        Constraint::Length(1),
+        Constraint::Min(VIDEO_PANE_MIN_WIDTH),
+    ])
+    .areas(main);
+    (channels, Split::Beside(divider), videos)
+}
+
+/// The line between the panes, the line under the pinned entries and the rule above the
+/// status line. A line is yellow next to the focused pane, so the user sees where the keys go. The line
+/// between stacked panes belongs to the channel pane above it.
 fn draw_lines(
     frame: &mut Frame<'_>,
     pane: Pane,
-    divider: Rect,
+    split: Split,
     rule: Rect,
     separator: Option<Rect>,
 ) {
     let buffer = frame.buffer_mut();
-    let x = divider.x;
     if let Some(separator) = separator {
         for column in separator.left()..separator.right() {
             if let Some(cell) = buffer.cell_mut((column, separator.y)) {
@@ -88,6 +122,24 @@ fn draw_lines(
             }
         }
     }
+    match split {
+        Split::Beside(divider) => draw_divider(buffer, pane, divider, rule, separator),
+        Split::Above(line) => {
+            draw_row(buffer, line, line_style(pane == Pane::Channels));
+            draw_row(buffer, rule, line_style(pane == Pane::Videos));
+        }
+    }
+}
+
+/// The vertical divider with the `┤` joint, and the rule with the `┴` joint under it.
+fn draw_divider(
+    buffer: &mut Buffer,
+    pane: Pane,
+    divider: Rect,
+    rule: Rect,
+    separator: Option<Rect>,
+) {
+    let x = divider.x;
     for y in divider.top()..divider.bottom() {
         if let Some(cell) = buffer.cell_mut((x, y)) {
             let joint = separator.is_some_and(|separator| separator.y == y);
@@ -103,6 +155,15 @@ fn draw_lines(
         };
         if let Some(cell) = buffer.cell_mut((column, rule.y)) {
             cell.set_symbol(symbol).set_style(line_style(focused));
+        }
+    }
+}
+
+/// A plain horizontal line over the whole width of the area.
+fn draw_row(buffer: &mut Buffer, area: Rect, style: Style) {
+    for column in area.left()..area.right() {
+        if let Some(cell) = buffer.cell_mut((column, area.y)) {
+            cell.set_symbol("─").set_style(style);
         }
     }
 }

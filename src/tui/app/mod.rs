@@ -55,14 +55,26 @@ pub(crate) enum Command {
     Copy(String),
 }
 
+/// How the channel pane lists its entries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ChannelList {
+    /// The pinned entries stay on top, and only the channels below them scroll.
+    Split,
+    /// The pane is short, so the pinned entries scroll with the channels.
+    Compact,
+}
+
 pub(crate) struct App {
     pub(crate) store: Store,
     pub(crate) pane: Pane,
     /// The channel ids in display order. Channel pane entry `n` is `order[n - PINNED]`.
     pub(crate) order: Vec<ChannelId>,
     pub(crate) channel_cursor: usize,
-    /// The first channel below the pinned entries on the screen.
+    /// The first channel below the pinned entries on the screen. In a short pane, the first
+    /// entry of the whole list, pinned entries included.
     pub(crate) channel_scroll: usize,
+    /// The pane is too short for the pinned entries and one channel, so the whole list scrolls.
+    pub(crate) channel_list: ChannelList,
     pub(crate) video_cursor: usize,
     /// The first grid row on the screen.
     pub(crate) video_scroll: usize,
@@ -107,6 +119,7 @@ impl App {
             order: Vec::new(),
             channel_cursor: 0,
             channel_scroll: 0,
+            channel_list: ChannelList::Split,
             video_cursor: 0,
             video_scroll: 0,
             columns,

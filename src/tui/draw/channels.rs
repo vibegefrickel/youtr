@@ -14,7 +14,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::{
     model::{ChannelFeed, Video},
     tui::{
-        app::{App, PINNED, Pane, UNWATCHED},
+        app::{App, ChannelList, PINNED, Pane, UNWATCHED},
         draw::{
             PINNED_ROWS,
             pictures::{Pictures, place_centered},
@@ -42,9 +42,28 @@ pub(super) fn draw_channels(
     area: Rect,
 ) {
     let inner = area.inner(Margin::new(1, 0));
-    app.channel_rows = usize::from(inner.height.saturating_sub(PINNED_ROWS) / 2).max(1);
+    let list = if is_compact(inner.height) {
+        ChannelList::Compact
+    } else {
+        ChannelList::Split
+    };
+    if list != app.channel_list {
+        app.channel_list = list;
+        app.channel_scroll = 0;
+    }
+    app.channel_rows = if list == ChannelList::Compact {
+        usize::from(inner.height / 2)
+    } else {
+        usize::from(inner.height.saturating_sub(PINNED_ROWS) / 2)
+    }
+    .max(1);
     app.keep_channel_visible();
     app.mouse.layout.entries = draw_entries(frame, app, pictures, inner);
+}
+
+/// A pane without room for the pinned entries, the line and one channel shows one scrolling list.
+pub(super) fn is_compact(height: u16) -> bool {
+    height < PINNED_ROWS + 2
 }
 
 /// Returns the cursor index and the rows of each drawn entry, for the mouse.
@@ -56,6 +75,23 @@ fn draw_entries(
 ) -> Vec<(usize, Rect)> {
     let now = Utc::now();
     let mut entries = Vec::new();
+    if app.channel_list == ChannelList::Compact {
+        let last = app.order.len() + PINNED;
+        for (slot, index) in (app.channel_scroll..last)
+            .take(app.channel_rows)
+            .enumerate()
+        {
+            let rect = Rect {
+                y: inner.y + slot as u16 * 2,
+                height: 2,
+                ..inner
+            }
+            .intersection(inner);
+            draw_channel_entry(frame, app, pictures, index, rect, now);
+            entries.push((index, rect));
+        }
+        return entries;
+    }
     for index in 0..PINNED {
         let rect = Rect {
             y: inner.y + index as u16 * 2,

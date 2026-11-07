@@ -1,7 +1,7 @@
 //! The cursor moves of the channel pane and the grid, the scroll and the grid size.
 
 use crate::tui::{
-    app::{App, Command, MAX_COLUMNS, PINNED, Pane},
+    app::{App, ChannelList, Command, MAX_COLUMNS, PINNED, Pane},
     keys::Action,
 };
 
@@ -127,9 +127,14 @@ impl App {
         self.video_cursor = self.video_cursor.min(self.videos().len().saturating_sub(1));
     }
 
-    /// The pinned entries stay on top, so the scroll counts the channels below them only.
+    /// The pinned entries stay on top, so the scroll counts the channels below them only. A short
+    /// pane scrolls the pinned entries with the channels.
     pub(crate) fn keep_channel_visible(&mut self) {
-        let line = self.channel_cursor.saturating_sub(PINNED);
+        let line = if self.channel_list == ChannelList::Compact {
+            self.channel_cursor
+        } else {
+            self.channel_cursor.saturating_sub(PINNED)
+        };
         self.channel_scroll = visible_from(self.channel_scroll, line, self.channel_rows);
     }
 
