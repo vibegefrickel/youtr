@@ -39,10 +39,7 @@ pub(super) fn draw_downloads(frame: &mut Frame<'_>, app: &mut App) {
         .borders(Borders::ALL)
         .border_style(Style::new().fg(Color::Yellow))
         .padding(Padding::horizontal(1))
-        .title(title)
-        .title_bottom(
-            Line::from(" j k select · c cancels · esc closes ".dark_gray()).right_aligned(),
-        );
+        .title(title);
     let inner = block.inner(rect);
     frame.render_widget(block, rect);
     if count == 0 {

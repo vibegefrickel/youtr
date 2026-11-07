@@ -4,7 +4,7 @@
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
-    style::{Color, Modifier, Style, Stylize},
+    style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Clear, Padding, Paragraph},
 };
@@ -103,8 +103,7 @@ pub(crate) fn draw(frame: &mut Frame<'_>) {
         .borders(Borders::ALL)
         .border_style(Style::new().fg(Color::Yellow))
         .padding(Padding::horizontal(1))
-        .title(" youtr keys ")
-        .title_bottom(Line::from(" any key or click closes ".dark_gray()).right_aligned());
+        .title(" youtr keys ");
     let inner = block.inner(rect);
     frame.render_widget(block, rect);
     if !wide {

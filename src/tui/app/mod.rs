@@ -20,7 +20,7 @@ use crate::{
 };
 
 pub(crate) use downloads::Running;
-pub(crate) use status::Status;
+pub(crate) use status::{Mode, Status};
 
 /// The `All` grid stops here, so a long channel list keeps the grid fast.
 const ALL_LIMIT: usize = 200;

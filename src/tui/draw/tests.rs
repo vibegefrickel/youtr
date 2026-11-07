@@ -83,7 +83,7 @@ fn the_help_screen_covers_the_panes_and_hides_the_pictures() {
         .unwrap();
     let text = screen(&terminal);
     assert!(
-        text.contains("youtr keys") && text.contains("any key or click closes"),
+        text.contains("youtr keys") && text.contains(" HELP ") && text.contains("any key closes"),
         "{text}"
     );
     assert!(text.contains("stream, no download"), "{text}");
@@ -329,7 +329,7 @@ fn a_question_keeps_its_color_next_to_an_error() {
         terminal
             .draw(|frame| draw(frame, app, &mut pictures))
             .unwrap();
-        terminal.backend().buffer()[(0, 23)].fg
+        terminal.backend().buffer()[(1, 23)].fg
     };
     assert_eq!(status_color(&mut terminal, &mut app), Color::Red);
     app.status.question = Some("mark 2 videos as watched? y/n".to_owned());
@@ -390,13 +390,8 @@ fn a_wide_screen_puts_the_panes_beside_each_other() {
         assert_eq!(layout.videos.x, channels + 1, "{width}");
         assert_eq!(layout.videos.height, 28, "{width}");
         assert_eq!(layout.videos.right(), width, "{width}");
-        let rule = row_of(&terminal, 28);
-        assert_eq!(
-            rule,
-            "─".repeat(usize::from(width)),
-            "the rule has no joint"
-        );
-        // The line under the pinned entries and the rule under the header stop at the divider.
+        // The divider ends at the status bar and crosses the lines without a joint.
+        assert_eq!(terminal.backend().buffer()[(channels, 27)].symbol(), "│");
         let line = row_of(&terminal, 4);
         assert_eq!(line.chars().nth(usize::from(channels)), Some('│'));
         assert_eq!(terminal.backend().buffer()[(channels, 0)].symbol(), "│");
@@ -411,8 +406,10 @@ fn a_narrow_screen_puts_the_channel_pane_above_the_grid() {
     assert_eq!(layout.videos, Rect::new(0, 29 / 3 + 1, 59, 29 - 29 / 3 - 1));
     let line = row_of(&terminal, 29 / 3);
     assert_eq!(line, "─".repeat(59));
-    let rule = row_of(&terminal, 29);
-    assert_eq!(rule, "─".repeat(59), "the rule has no joint");
+    assert!(
+        row_of(&terminal, 29).starts_with(" N "),
+        "the status bar is missing"
+    );
     let separator = row_of(&terminal, 4);
     assert_eq!(separator, "─".repeat(59), "the separator has no joint");
     let text = screen(&terminal);
@@ -497,7 +494,7 @@ fn the_pane_without_the_focus_dims_and_the_selected_channel_stays_marked() {
         Color::Yellow,
         "the cursor frame"
     );
-    for (x, y) in [(36, 0), (36, 4), (0, 28), (60, 28)] {
+    for (x, y) in [(36, 0), (36, 4), (36, 27)] {
         assert_eq!(
             cell(&terminal, x, y).fg,
             Color::DarkGray,
@@ -518,7 +515,7 @@ fn a_resize_switches_between_both_layouts() {
     redraw(&mut terminal, &mut app);
     assert_eq!(app.mouse.layout.channels, Rect::new(0, 0, 36, 28));
     assert_eq!(app.mouse.layout.videos.x, 37);
-    assert_eq!(terminal.backend().buffer()[(36, 28)].symbol(), "─");
+    assert_eq!(terminal.backend().buffer()[(36, 27)].symbol(), "│");
 }
 
 #[test]

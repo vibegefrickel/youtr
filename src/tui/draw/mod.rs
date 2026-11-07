@@ -1,11 +1,12 @@
 //! The screen: the channel pane and the thumbnail grid, beside each other or stacked, and the
-//! status line at the bottom.
+//! status bar and the message row at the bottom.
 
 mod channels;
 mod downloads;
 mod grid;
 mod header;
 mod pictures;
+mod status;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -14,7 +15,6 @@ use ratatui::{
     buffer::Buffer,
     layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
-    widgets::Paragraph,
 };
 
 pub(crate) use pictures::Pictures;
@@ -37,7 +37,7 @@ const PINNED_ROWS: u16 = PINNED as u16 * 2 + 1;
 /// One frame. The draw also stores the visible rows and the screen areas in the app, because
 /// the scroll, the half-page keys and the mouse depend on the terminal size.
 pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pictures) {
-    let [main, rule, status] = Layout::vertical([
+    let [main, bar, message] = Layout::vertical([
         Constraint::Min(0),
         Constraint::Length(1),
         Constraint::Length(1),
@@ -65,13 +65,13 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
     });
     let lines = Lines {
         split,
-        rule,
         separator,
         header_rule,
     };
     draw_lines(frame, &lines);
     dim_pane(frame.buffer_mut(), app.pane, channels, videos);
-    draw_status(frame, app, status);
+    status::draw_bar(frame, app, bar);
+    status::draw_message(frame, app, message);
     if app.help {
         help::draw(frame);
     } else if app.downloads_window.is_some() {
@@ -118,21 +118,18 @@ fn split(main: Rect) -> (Rect, Split, Rect) {
 /// The lines of one frame besides the text.
 struct Lines {
     split: Split,
-    /// The rule above the status line.
-    rule: Rect,
     /// The line under the pinned entries, when the channel pane has room for it.
     separator: Option<Rect>,
     /// The line under the header of the grid.
     header_rule: Option<Rect>,
 }
 
-/// The line between the panes, the line under the pinned entries, the line under the header
-/// and the rule above the status line. As in schnattr, every line is plain and dim and has no
-/// joints: the dimmed pane shows the focus, not the lines.
+/// The line between the panes, the line under the pinned entries and the line under the
+/// header. The status bar ends the lines at the bottom. As in schnattr, every line is plain and
+/// dim and has no joints: the dimmed pane shows the focus, not the lines.
 fn draw_lines(frame: &mut Frame<'_>, lines: &Lines) {
     let buffer = frame.buffer_mut();
-    let rows = [lines.separator, lines.header_rule, Some(lines.rule)];
-    for row in rows.into_iter().flatten() {
+    for row in [lines.separator, lines.header_rule].into_iter().flatten() {
         draw_row(buffer, row, "─");
     }
     match lines.split {
@@ -170,17 +167,4 @@ fn dim_pane(buffer: &mut Buffer, pane: Pane, channels: Rect, videos: Rect) {
             }
         }
     }
-}
-
-/// An error turns the line red. A question shows instead of the error, so it keeps its color.
-fn draw_status(frame: &mut Frame<'_>, app: &App, area: Rect) {
-    let style = if app.status.error.is_some() && app.status.question.is_none() {
-        Style::new().fg(Color::Red)
-    } else {
-        Style::new()
-    };
-    frame.render_widget(
-        Paragraph::new(app.status.left(app.queue.len())).style(style),
-        area,
-    );
 }

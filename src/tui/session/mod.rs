@@ -11,6 +11,7 @@ mod tests;
 use std::{collections::HashMap, path::PathBuf, time::Instant};
 
 use anyhow::Context;
+use chrono::{Local, NaiveDateTime, Timelike as _};
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind};
 use ratatui::DefaultTerminal;
 use tokio::{sync::mpsc, task::JoinHandle};
@@ -79,7 +80,8 @@ impl Session {
         }
     }
 
-    /// Runs until the user quits. The loop draws after each event that can change the screen.
+    /// Runs until the user quits. The loop draws after each event that can change the screen,
+    /// and at each full minute for the clock of the status bar.
     pub(crate) async fn event_loop(
         &mut self,
         terminal: &mut DefaultTerminal,
@@ -120,6 +122,7 @@ impl Session {
                     self.on_message(message);
                     true
                 }
+                () = tokio::time::sleep(until_next_minute(Local::now().naive_local())) => true,
             };
         }
     }
@@ -177,6 +180,13 @@ fn mouse_acts(kind: MouseEventKind) -> bool {
         kind,
         MouseEventKind::Down(_) | MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
     )
+}
+
+/// The wait until the next full minute. A timer that fires early gives a short wait, and the
+/// next draw then shows the new minute.
+fn until_next_minute(now: NaiveDateTime) -> std::time::Duration {
+    let into_minute = u64::from(now.second()) * 1000 + u64::from(now.nanosecond() / 1_000_000);
+    std::time::Duration::from_millis(60_000_u64.saturating_sub(into_minute).max(1))
 }
 
 /// `false` for the events that `on_event` ignores. Mouse capture reports every pointer move,
