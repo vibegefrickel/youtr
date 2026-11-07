@@ -153,7 +153,7 @@ src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the vi
 src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
                    desktop), app/ (state, lists, navigation, marks, filter, queue, downloads
                    window), mouse/ (handler, layout), draw/ (layout, channels, header, grid,
-                   pictures, downloads window), keys, format, help
+                   pictures, downloads window, status bar), keys, format, help
 ```
 
 ## The screen
@@ -163,16 +163,20 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
 [pc] 2 days ago    │ [picture]  2 days ago
 [pc] Unwatched  26 │ [picture]  15 videos, 3 unwatched
 [pc] 2 days ago    │ [picture]
-───────────────────┼──────────────────────────────────────────
+───────────────────│──────────────────────────────────────────
 [pc] Veritasium  3 │ ┌──────────────────┐ ┌──────────────────┐
 [pc] 2 days ago    │ │    thumbnail     │ │    thumbnail     │
-───────────────────┴──────────────────────────────────────────
-Downloading "Title" 42% · 5 queued
+ NORMAL                         Veritasium  3 unwatched  Sat 7 Nov 23:10
+ Downloading "Title" 42% · 5 queued
 ```
 
 - The screen has no pane frames and no pane titles, as in schnattr. One line divides the
-  channel pane from the grid. One rule sits above the status line. The rule is yellow under
-  the focused pane.
+  channel pane from the grid and ends at the status bar. Every line is plain dark grey and
+  has no joints.
+- The focus follows schnattr. The pane without the focus is dim (the DIM modifier on its
+  cells, the pictures stay bright). The selected channel entry is marked in the focused pane,
+  and it keeps a dark grey ground in the other pane, so the entry of the grid stays visible.
+  The yellow frame of the selected video shows only while the grid has the focus.
 - `All` and `Unwatched` stay at the top of the channel pane, with a line under them. Only the
   channels under that line scroll. If the pane has fewer than 7 rows, the pinned entries
   scroll with the channels and the line goes away. `All` shows the newest 200 full-length
@@ -189,21 +193,30 @@ Downloading "Title" 42% · 5 queued
   middle of the picture (keys `:small` and `:header`).
 - A header sits above the grid, as the chat header of schnattr. It shows the entry of the
   grid: a square picture of 4 rows, the name, the age of the newest video and the counts. A
-  rule sits under it. The rule meets the line under the pinned entries in a `┼` joint. If the
-  grid is narrower than 24 columns, the header has one row without a picture.
+  rule sits under it, on the same row as the line under the pinned entries. If the grid is
+  narrower than 24 columns, the header has one row without a picture.
 - The split follows schnattr. From 60 columns, the channel pane sits left of the grid. It
   takes 3/10 of the width, at least 36 columns and at most half. Below 60 columns, the
   channel pane sits above the grid with a third of the height.
 - The grid has 2 columns by default
   (`grid_columns`). One frame holds the thumbnail, one title line and one line with the state
-  markers and the age. The frame of the selected video is yellow. youtr shows no view count.
+  markers and the age. youtr shows no view count.
 - The markers are `●` watched, `✓` downloaded, `↓` downloads now and `…` queued.
 - The picture is 16:9 in pixels. It scales up or down to fill its area and sits in the middle
   in whole cells, as in viewr.
-- The status line shows a question or the filter input first, then the download progress
-  and the last error. It names no keys. `?` opens a help screen with every key, in two
-  columns as in schnattr, or in one column on a narrow screen. While the help or the downloads
-  window is open, youtr places no picture, because Kitty draws pictures above the text.
+- The two bottom rows follow schnattr. The first row is the status bar on a black ground. At
+  the left, it holds the mode block: bold reverse video in the mode color, one letter below 60
+  columns. The modes are `NORMAL` red, `FILTER` blue, `CONFIRM` light red, `HELP` and
+  `DOWNLOADS` light cyan. In the center, it shows the hint of the mode, for example
+  `j k select  c cancels  esc closes`. At the right, it shows the entry of the grid, the
+  unwatched total and the local date and time. The right groups give way from the left, and
+  the time stays. The loop redraws at each full minute, so the clock stays current.
+- The second row is the message row: the filter input, a question, else the download
+  progress, the last error in red or the status text.
+- `?` opens a help screen with every key, in two columns as in schnattr, or in one column on
+  a narrow screen. The help and the downloads window show no hint of their own, because the
+  bar shows it. While one of them is open, youtr places no picture, because Kitty draws
+  pictures above the text.
 
 ## Mouse
 

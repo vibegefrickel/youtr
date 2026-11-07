@@ -111,7 +111,7 @@ src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the vi
 src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
                    desktop), app/ (state, lists, navigation, marks, filter, queue, downloads
                    window), mouse/ (handler, layout), draw/ (layout, channels, header, grid,
-                   pictures, downloads window), keys, format, help
+                   pictures, downloads window, status bar), keys, format, help
 docs/PLAN.md       the design, the milestones and the open questions
 packaging/         the Homebrew formula and the installer templates
 ```
