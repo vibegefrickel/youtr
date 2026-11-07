@@ -161,16 +161,20 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
 Downloading "Title" 42% · 5 queued
 ```
 
-- The screen has no pane frames and no pane titles, as in schnattr. One vertical line divides
-  the channel pane from the grid. One rule sits above the status line. The rule is yellow
-  under the focused pane.
+- The screen has no pane frames and no pane titles, as in schnattr. One line divides the
+  channel pane from the grid. One rule sits above the status line. The rule is yellow under
+  the focused pane.
 - `All` and `Unwatched` stay at the top of the channel pane, with a line under them. Only the
-  channels under that line scroll. `All` shows the newest 200 full-length videos of every
-  channel. `Unwatched` shows the unwatched ones. A video that `w` marks leaves that grid at
-  once.
+  channels under that line scroll. If the pane has fewer than 7 rows, the pinned entries
+  scroll with the channels and the line goes away. `All` shows the newest 200 full-length
+  videos of every channel. `Unwatched` shows the unwatched ones. A video that `w` marks leaves
+  that grid at once.
 - A channel entry shows the avatar, the name, the age of the newest video and the count of
   unwatched videos. A long age gets cut with `…`, the count never.
-- The channel pane takes about 30 percent of the width. The grid has 2 columns by default
+- The split follows schnattr. From 60 columns, the channel pane sits left of the grid. It
+  takes 3/10 of the width, at least 36 columns and at most half. Below 60 columns, the
+  channel pane sits above the grid with a third of the height.
+- The grid has 2 columns by default
   (`grid_columns`). One frame holds the thumbnail, one title line and one line with the state
   markers and the age. The frame of the selected video is yellow. youtr shows no view count.
 - The markers are `●` watched, `✓` downloaded, `↓` downloads now and `…` queued.

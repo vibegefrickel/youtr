@@ -37,6 +37,9 @@ install into another prefix. `just uninstall` removes the binary again.
 `youtr refresh` fetches the feeds without the TUI. `youtr paths` shows where youtr keeps its
 files.
 
+If the terminal is narrower than 60 columns, the channel list sits above the grid. Else it
+sits left of the grid.
+
 ## Controls
 
 | Key | Action |
