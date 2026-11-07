@@ -61,13 +61,17 @@ pub(super) fn draw_downloads(frame: &mut Frame<'_>, app: &mut App) {
         }
         .intersection(inner);
         let title = app.title_of(video).unwrap_or(video.as_str());
-        let lines = entry_lines(title, *running, usize::from(area.width));
-        let style = if slot == cursor {
-            Style::new().bg(Color::DarkGray)
-        } else {
-            Style::new()
-        };
-        frame.render_widget(Paragraph::new(lines).style(style), area);
+        let mut lines = entry_lines(title, *running, usize::from(area.width));
+        // The window has the focus, so the selected title gets reverse video, as the selected
+        // chat in schnattr. The bar keeps its colors.
+        if slot == cursor
+            && let Some(title) = lines.first_mut()
+        {
+            title.style = Style::new().add_modifier(Modifier::REVERSED);
+            let padding = usize::from(area.width).saturating_sub(title.width());
+            title.spans.push(Span::raw(" ".repeat(padding)));
+        }
+        frame.render_widget(Paragraph::new(lines), area);
     }
 }
 

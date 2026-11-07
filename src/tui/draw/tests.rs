@@ -1,6 +1,6 @@
 //! Render tests of the whole screen on a `TestBackend`.
 
-use ratatui::{Terminal, backend::TestBackend, buffer::Cell, style::Modifier};
+use ratatui::{Terminal, backend::TestBackend, buffer::Cell};
 use ratatui_image::FontSize;
 
 use super::{
@@ -231,7 +231,12 @@ fn the_screen_shows_channels_titles_and_status() {
         !text.contains("channels"),
         "a pane title is still in\n{text}"
     );
-    assert!(text.contains("┴"), "the joint is missing in\n{text}");
+    for joint in ["┴", "┤", "├", "┼"] {
+        assert!(
+            !text.contains(joint),
+            "the lines have no joints, as in schnattr:\n{text}"
+        );
+    }
     // The header takes five rows above the grid.
     assert_eq!((app.channel_rows, app.grid_rows), (11, 2));
     assert_eq!(
@@ -245,7 +250,7 @@ fn the_screen_shows_channels_titles_and_status() {
         "a placed picture draws no placeholder"
     );
     assert!(
-        text.contains("─┼─"),
+        text.contains("──│──"),
         "the line under All and the rule under the header are missing in\n{text}"
     );
 }
@@ -386,10 +391,14 @@ fn a_wide_screen_puts_the_panes_beside_each_other() {
         assert_eq!(layout.videos.height, 28, "{width}");
         assert_eq!(layout.videos.right(), width, "{width}");
         let rule = row_of(&terminal, 28);
-        assert_eq!(rule.chars().nth(usize::from(channels)), Some('┴'));
-        // The line under the pinned entries and the rule under the header meet in the divider.
+        assert_eq!(
+            rule,
+            "─".repeat(usize::from(width)),
+            "the rule has no joint"
+        );
+        // The line under the pinned entries and the rule under the header stop at the divider.
         let line = row_of(&terminal, 4);
-        assert_eq!(line.chars().nth(usize::from(channels)), Some('┼'));
+        assert_eq!(line.chars().nth(usize::from(channels)), Some('│'));
         assert_eq!(terminal.backend().buffer()[(channels, 0)].symbol(), "│");
     }
 }
@@ -440,18 +449,61 @@ fn a_short_channel_pane_scrolls_the_pinned_entries_with_the_channels() {
 }
 
 #[test]
-fn the_focus_shows_on_a_line_in_a_short_stacked_screen() {
-    let (mut terminal, mut app) = drawn_screen(40, 16);
-    let line = app.mouse.layout.channels.bottom();
-    let yellow = |terminal: &Terminal<TestBackend>, row| terminal.backend().buffer()[(5, row)].fg;
+fn the_pane_without_the_focus_dims_and_the_selected_channel_stays_marked() {
+    let (mut terminal, mut app) = drawn_screen(100, 30);
+    let videos = app.mouse.layout.videos;
+    // `All` is the selected entry. Its name starts at column 5, after the picture.
+    let cell = |terminal: &Terminal<TestBackend>, x, y| terminal.backend().buffer()[(x, y)].clone();
     app.pane = Pane::Channels;
     redraw(&mut terminal, &mut app);
-    assert_eq!(yellow(&terminal, line), Color::Yellow);
-    assert_eq!(yellow(&terminal, 14), Color::DarkGray);
+    let selected = cell(&terminal, 5, 0);
+    assert!(
+        selected.modifier.contains(Modifier::REVERSED),
+        "reverse video in the focused pane"
+    );
+    assert!(!selected.modifier.contains(Modifier::DIM));
+    assert!(
+        cell(&terminal, videos.x + 12, 0)
+            .modifier
+            .contains(Modifier::DIM),
+        "the grid dims"
+    );
+    let unfocused_cursor = cell(&terminal, videos.x + 1, 5);
+    assert_eq!(
+        unfocused_cursor.fg,
+        Color::DarkGray,
+        "no cursor frame in an unfocused grid"
+    );
     app.pane = Pane::Videos;
     redraw(&mut terminal, &mut app);
-    assert_eq!(yellow(&terminal, line), Color::DarkGray);
-    assert_eq!(yellow(&terminal, 14), Color::Yellow);
+    let selected = cell(&terminal, 5, 0);
+    assert!(!selected.modifier.contains(Modifier::REVERSED));
+    assert_eq!(
+        selected.bg,
+        Color::DarkGray,
+        "the entry of the grid stays marked"
+    );
+    assert!(
+        selected.modifier.contains(Modifier::DIM),
+        "the channel pane dims"
+    );
+    assert!(
+        !cell(&terminal, videos.x + 12, 0)
+            .modifier
+            .contains(Modifier::DIM)
+    );
+    assert_eq!(
+        cell(&terminal, videos.x + 1, 5).fg,
+        Color::Yellow,
+        "the cursor frame"
+    );
+    for (x, y) in [(36, 0), (36, 4), (0, 28), (60, 28)] {
+        assert_eq!(
+            cell(&terminal, x, y).fg,
+            Color::DarkGray,
+            "the lines stay dim"
+        );
+    }
 }
 
 #[test]
@@ -466,7 +518,7 @@ fn a_resize_switches_between_both_layouts() {
     redraw(&mut terminal, &mut app);
     assert_eq!(app.mouse.layout.channels, Rect::new(0, 0, 36, 28));
     assert_eq!(app.mouse.layout.videos.x, 37);
-    assert_eq!(terminal.backend().buffer()[(36, 28)].symbol(), "┴");
+    assert_eq!(terminal.backend().buffer()[(36, 28)].symbol(), "─");
 }
 
 #[test]

@@ -9,8 +9,6 @@ mod pictures;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use std::cmp::Ordering;
-
 use ratatui::{
     Frame,
     buffer::Buffer,

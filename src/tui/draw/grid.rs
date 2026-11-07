@@ -31,8 +31,7 @@ struct Grid {
 
 /// What a grid cell shows besides the video itself.
 struct CellState {
-    /// The cell of the video cursor. `focused` when the video pane has the focus.
-    cursor: bool,
+    /// The cell of the video cursor while the video pane has the focus.
     focused: bool,
     watched: bool,
     /// The download marker: the file exists, it downloads now, or it waits.
@@ -106,10 +105,8 @@ fn draw_cells(
     for (index, video) in shown.take(grid.rows * app.columns) {
         let slot = index - first;
         let cell = grid.cell(slot / app.columns, slot % app.columns);
-        let cursor = index == app.video_cursor;
         let state = CellState {
-            cursor,
-            focused: cursor && app.pane == Pane::Videos,
+            focused: index == app.video_cursor && app.pane == Pane::Videos,
             watched: app.store.watched.contains(&video.id),
             marker: app.download_marker(&video.id),
         };
