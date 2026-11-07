@@ -36,8 +36,10 @@ pub(crate) async fn download(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
+        .process_group(0)
         .spawn()
         .with_context(|| format!("start {}", config.yt_dlp))?;
+    let mut group = ProcessGroup(child.id());
     let stdout = child.stdout.take().context("yt-dlp stdout is not piped")?;
     let stderr = child.stderr.take().context("yt-dlp stderr is not piped")?;
     let stderr_task = tokio::spawn(async move {
@@ -73,9 +75,39 @@ pub(crate) async fn download(
         }
     }
     let status = child.wait().await.context("wait for yt-dlp")?;
+    group.disarm();
     run.stderr = stderr_task.await.unwrap_or_default();
     run.exit = status.code();
     run.outcome(&config.yt_dlp)
+}
+
+/// Kills the process group of yt-dlp when the download future drops, on a cancel or a quit.
+/// `kill_on_drop` stops only yt-dlp. The ffmpeg of a merge then goes on and writes a
+/// `.temp.mp4` after the erase of the partial files.
+struct ProcessGroup(Option<u32>);
+
+impl ProcessGroup {
+    /// yt-dlp ended by itself, so its group needs no kill.
+    fn disarm(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for ProcessGroup {
+    fn drop(&mut self) {
+        let Some(group) = self.0 else {
+            return;
+        };
+        // A negative id names a process group. The standard library has no safe call for it.
+        let killed = std::process::Command::new("kill")
+            .args(["-KILL", "--", &format!("-{group}")])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        if let Err(error) = killed {
+            tracing::warn!(group, %error, "kill the process group of yt-dlp");
+        }
+    }
 }
 
 /// The arguments of the config come first.
@@ -196,5 +228,48 @@ mod tests {
             };
             assert_eq!((id, percent), (video.clone(), expected));
         }
+    }
+
+    #[tokio::test]
+    async fn a_dropped_download_stops_the_children_of_yt_dlp() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempdir().unwrap();
+        let script = dir.path().join("yt-dlp");
+        let late = dir.path().join("late.temp.mp4");
+        let started = dir.path().join("started");
+        // The child stands in for the ffmpeg of a merge: it writes a file after a second.
+        fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\n(sleep 1; touch '{}') &\ntouch '{}'\nsleep 30\n",
+                late.display(),
+                started.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let config = Config {
+            yt_dlp: script.display().to_string(),
+            ..Default::default()
+        };
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let folder = dir.path().to_path_buf();
+        let task = tokio::spawn(async move {
+            drop(download(&config, &folder, &VideoId::new("abc123"), tx).await);
+        });
+        for _ in 0..100 {
+            if started.exists() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert!(started.exists(), "the fake yt-dlp did not start");
+        task.abort();
+        drop(task.await);
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        assert!(
+            !late.exists(),
+            "the child of yt-dlp went on after the cancel"
+        );
     }
 }

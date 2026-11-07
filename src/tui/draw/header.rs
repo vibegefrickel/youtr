@@ -29,6 +29,9 @@ const PICTURE_COLUMNS: u16 = 8;
 /// The grid width from which the header shows the picture: the picture box with its padding
 /// and room for a name.
 const PICTURE_MIN_GRID_WIDTH: u16 = 24;
+/// The rows that the grid keeps below the 4-row header: one whole cell with 4 picture rows,
+/// the frame, the title and the age. A shorter area gets the one-row header.
+const GRID_MIN_ROWS: u16 = 8;
 
 /// Draws the header of the entry that the grid shows. Returns the row of its rule, for the
 /// joint in the divider, and the area below the rule. A tiny area gets no header.
@@ -41,7 +44,8 @@ pub(super) fn draw_header(
     if area.height < 3 || area.width < 8 {
         return (None, area);
     }
-    let room = area.width >= PICTURE_MIN_GRID_WIDTH;
+    let room =
+        area.width >= PICTURE_MIN_GRID_WIDTH && area.height >= HEADER_ROWS + 1 + GRID_MIN_ROWS;
     let height = if room { HEADER_ROWS } else { 1 };
     let [header, rule, below] = Layout::vertical([
         Constraint::Length(height),

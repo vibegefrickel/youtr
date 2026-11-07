@@ -30,6 +30,14 @@ These facts come from measurements on 2026-10-30 and 2026-11-03 against live fee
   0.8 s per channel, but no date. On the `/streams` tab, it names the `live_status`. One
   `yt-dlp --skip-download --print "%(timestamp)s"` call per video gives the exact date in 2 to
   3 s (yt-dlp 2026.10.26).
+- On 2026-11-08, `--extractor-args "youtube:player_skip=js,configs;skip=dash,hls"` cut the date
+  call to 1.5 s, with the same `timestamp` and `live_status`. The flat list marks a members-only
+  video as `subscriber_only` in `%(availability)s`. With `youtubetab:approximate_date`, the
+  flat list also names a date, computed from texts such as "5 days ago". It was 1 day off for a
+  video of 5 days and up to 9 days off for older ones.
+- yt-dlp starts ffmpeg as a child for a merge. A SIGKILL to yt-dlp alone leaves that child
+  running, so it writes its `.temp.mp4` after a cancel. A test with a fake yt-dlp showed the
+  same for any child of yt-dlp.
 - A handle with characters outside ASCII comes percent-encoded in `vanityChannelUrl`, as in
   `@%E3%81%B2%E3%81%8B%E3%81%8D%E3%82%93`. youtr decodes it.
 - The feed `id` omits the `UC` of the channel id: `yt:channel:X6OQ...` in the channel feed,
@@ -89,17 +97,23 @@ These facts come from measurements on 2026-10-30 and 2026-11-03 against live fee
   newest full-length uploads with the id, the title and the duration, so no live stream and no
   short reaches the store. The list leaves out a video for the members first
   (`subscriber_only`), an announced premiere and a running stream.
-- **Dates**: the list names no date. For an id that the store does not know, one yt-dlp run per
-  channel prints the `timestamp` of all new videos. A video without a date stays out until a
+- **Dates**: the list names an approximate date (`youtubetab:approximate_date`). For an id that
+  the store does not know, one yt-dlp run per channel prints the exact `timestamp` of all new
+  videos of the last 30 days. An older video keeps the approximate date, because the ages and
+  the automatic downloads look at the recent videos. A video without a date stays out until a
   later round. A channel goes to the grid when its list and its dates are complete, so the
   order and the ages never jump.
 - **Feeds** are the fallback. If yt-dlp fails for a channel, youtr fetches the `UULF` playlist
   feed, and on a 404 the channel feed, whose `/shorts/` links it hides. A 404 or a 5xx gets
   more attempts: 2 on the playlist feed, 4 on the channel feed, with 0.5 s more wait before
-  each new attempt.
+  each new attempt. For each new video of a feed, one yt-dlp run gets the live status. A
+  running stream, an announced premiere and a video without an answer stay out. A past stream
+  stays, because yt-dlp marks a finished premiere the same way. If yt-dlp does not start, the
+  feed stays as it is.
 - **Refresh rounds** handle 8 channels at a time, on start and on `r`. youtr has no refresh
   timer. With a known store, a round over 25 channels took 6 s. With an empty store, the date
-  runs took 37 s for 3 channels (measured on 2026-11-08).
+  runs for 3 channels and 38 videos took 37 s at first, then 23 s with the faster date call,
+  and 7 s with the approximate dates for old videos (measured on 2026-11-08).
 - **Store**: a fetch merges into `feeds-long-form.json` in the cache directory. Old videos
   stay, at most 100 per channel, newest first. The watched list is `watched.json` in the
   state directory. youtr erases the older `feeds.json`, because its videos came from the
@@ -147,7 +161,9 @@ These facts come from measurements on 2026-10-30 and 2026-11-03 against live fee
 - **Downloads window**: `s` opens a window with the size of the help. It lists the running
   downloads with a progress bar, then the queue. `j` and `k` select an entry, `c` cancels it,
   and `Esc`, `q` or `s` close it. The selection follows its video, because the entries move up
-  at the end of a download. A cancel stops yt-dlp and erases the partial files of the video. The
+  at the end of a download. A cancel stops yt-dlp and its children, for example the ffmpeg of
+  a merge: yt-dlp runs in its own process group, and youtr kills the whole group. Then youtr
+  erases the partial files of the video. The
   erase matches the last `[<id>]` of a file name only, because a title can hold another id. A
   cancelled video stays out of the automatic queue until the next start, an Enter or a `d`.
   It does not download again before its erase ends, so the erase cannot hit a new run. The
@@ -246,7 +262,9 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
 
   `All` and `Unwatched` show the name, the age and the count of the videos in the grid. A
   rule sits under the header, on the same row as the line under the pinned entries. If the
-  grid is narrower than 24 columns, the header has one row without a picture.
+  grid is narrower than 24 columns, the header has one row without a picture. If the grid area
+  has fewer than 13 rows, the header has one row too, so the grid keeps one whole cell of 8
+  rows.
 - The split follows schnattr. From 60 columns, the channel pane sits left of the grid. It
   takes 3/10 of the width and at least 36 columns, but never more than half. From 60 to 71
   columns, half the width is less than 36 columns. Below 60 columns, the channel pane sits
@@ -339,20 +357,19 @@ the help and the downloads window too.
 - **M6, the yt-dlp list** (2026-11-08): the feeds failed for most channels, so youtr lists
   the `/videos` tab with yt-dlp and gets the dates of new videos from yt-dlp. The feeds are
   the fallback. The grid shows the duration. The header shows non-ASCII handles, and an avatar
-  of `channels.toml` wins over the channel page. youtr has 253 tests.
+  of `channels.toml` wins over the channel page. The feed fallback keeps out streams and
+  premieres, a cancel also stops the ffmpeg of a merge, and a short grid keeps the one-row
+  header. The date call got twice as fast, and a video older than 30 days keeps the
+  approximate date of the list, so a first start takes 7 s instead of 37 s for 3 channels.
+  youtr has 256 tests.
 
 ## Open work
 
 - The first release: `just release`, the Homebrew tap and the installer. The maintainer runs
   it. The maintainer postponed the release to Q1 2027 at the earliest. Until then, the
   maintainer tests youtr and only pushes the source to Codeberg for the dotfiles install.
-- A video that is not out yet shows in the grid until its first download attempt. The queue
-  tries the newest videos first, so this time is short after the start.
-- A cancel sends SIGKILL to yt-dlp only. If the cancel comes during the ffmpeg merge, ffmpeg
-  can write a `.temp.mp4` after the erase, and that file stays. Nobody saw this yet.
-- If the grid has 3 to 5 rows, the header and the grid share too few rows. The header gets
-  less than 4 rows, and the grid shows no cell. Nobody measured this on a real screen yet.
-- If yt-dlp fails and youtr falls back to the channel feed, live streams can reach the grid
-  again. youtr hides such a video after its first download attempt.
-- The first start with an empty store makes one date run per channel with up to 15 videos,
-  about 40 s per channel. The grid fills channel by channel during that time.
+- If yt-dlp is missing, the feed fallback cannot check the live status. Then a stream or a
+  video that is not out yet shows until its first download attempt.
+- A video older than 30 days keeps its approximate date for good. The date was up to 9 days
+  off in the measurement. The age text of such a video reads in months, so the error rarely
+  shows.

@@ -80,3 +80,29 @@ fn a_narrow_grid_gets_a_one_row_header() {
     let rule = row_of(&terminal, videos.y + 1);
     assert!(rule.chars().all(|symbol| symbol == '─'), "{text}");
 }
+
+#[test]
+fn a_short_grid_gets_the_one_row_header_and_keeps_a_whole_cell() {
+    let (terminal, app) = drawn_screen(120, 10);
+    let videos = app.mouse.layout.videos;
+    let text = screen(&terminal);
+    assert!(
+        row_of(&terminal, videos.y).contains("All  1 day ago"),
+        "{text}"
+    );
+    assert!(
+        row_of(&terminal, videos.y + 1).contains("────"),
+        "the rule sits under the one row\n{text}"
+    );
+    assert!(
+        text.contains("1 day ago              │"),
+        "the cell shows its age\n{text}"
+    );
+    let (terminal, app) = drawn_screen(120, 15);
+    let videos = app.mouse.layout.videos;
+    assert!(
+        row_of(&terminal, videos.y + 4).contains("────"),
+        "a grid with room keeps the 4-row header\n{}",
+        screen(&terminal)
+    );
+}

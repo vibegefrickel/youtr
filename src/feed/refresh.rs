@@ -108,7 +108,9 @@ async fn fetch_channel(source: &Source<'_>, channel: &Channel) -> anyhow::Result
                 error = format!("{error:#}"),
                 "yt-dlp listed nothing, use the feeds"
             );
-            fetch(source.client, source.base, channel).await
+            let mut feed = fetch(source.client, source.base, channel).await?;
+            listing::keep_out_not_out_yet(source.config, &mut feed, source.known).await;
+            Ok(feed)
         }
     }
 }
