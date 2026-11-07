@@ -46,14 +46,14 @@ impl Default for Config {
 }
 
 impl Config {
-    /// The defaults when `config.toml` does not exist. A file with an error stops the start,
-    /// because a silent fallback would hide a typo.
+    /// If `config.toml` does not exist, youtr uses the defaults. A file with an error stops the
+    /// start, because a silent fallback hides a typo.
     pub(crate) fn load(paths: &Paths) -> anyhow::Result<Self> {
         read_toml(&paths.config_file())
     }
 }
 
-/// The default value when the file does not exist.
+/// If the file does not exist, the result is the default value.
 fn read_toml<T: DeserializeOwned + Default>(path: &Path) -> anyhow::Result<T> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
@@ -76,8 +76,8 @@ impl Channels {
         read_toml(&paths.channels_file())
     }
 
-    /// Writes through a temporary file, so a crash leaves the old file intact. The parent
-    /// directory is created when it does not exist.
+    /// Writes through a temporary file, so a crash leaves the old file intact. If the parent
+    /// directory does not exist, the save creates it.
     pub(crate) fn save(&self, paths: &Paths) -> anyhow::Result<()> {
         let path = paths.channels_file();
         if let Some(parent) = path.parent() {

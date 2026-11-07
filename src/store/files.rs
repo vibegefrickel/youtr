@@ -5,7 +5,7 @@ use std::path::Path;
 use anyhow::Context;
 use serde::{Serialize, de::DeserializeOwned};
 
-/// `None` when the file does not exist.
+/// If the file does not exist, the result is `None`.
 pub(super) fn read_json<T: DeserializeOwned>(path: &Path) -> anyhow::Result<Option<T>> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,

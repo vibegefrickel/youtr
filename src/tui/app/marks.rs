@@ -2,7 +2,7 @@
 
 use crate::{
     model::{ChannelFeed, VideoId},
-    tui::app::{App, Command},
+    tui::app::{App, Command, Overlay},
 };
 
 impl App {
@@ -12,9 +12,9 @@ impl App {
         let watched = !self.store.watched.remove(&video);
         if watched {
             self.store.watched.insert(video.clone());
-            self.queue.retain(|queued| *queued != video);
-            if self.play_after.as_ref() == Some(&video) {
-                self.play_after = None;
+            self.downloads.queue.retain(|queued| *queued != video);
+            if self.downloads.play_after.as_ref() == Some(&video) {
+                self.downloads.play_after = None;
             }
         }
         // In `Unwatched` the video leaves the list.
@@ -47,7 +47,7 @@ impl App {
         }
         let files = videos
             .iter()
-            .filter(|video| self.downloaded.contains(*video))
+            .filter(|video| self.downloads.files.contains(*video))
             .count();
         let plural = |count: usize| if count == 1 { "" } else { "s" };
         let erase = match files {
@@ -59,7 +59,7 @@ impl App {
             videos.len(),
             plural(videos.len())
         ));
-        self.pending_marks = Some(videos);
+        self.overlay = Some(Overlay::Confirm(videos));
     }
 
     /// `w` for every video of the question.
@@ -67,13 +67,16 @@ impl App {
         for video in &videos {
             self.store.watched.insert(video.clone());
         }
-        self.queue.retain(|queued| !videos.contains(queued));
+        self.downloads
+            .queue
+            .retain(|queued| !videos.contains(queued));
         if self
+            .downloads
             .play_after
             .as_ref()
             .is_some_and(|video| videos.contains(video))
         {
-            self.play_after = None;
+            self.downloads.play_after = None;
         }
         self.keep_cursor_inside();
         self.status.text = format!("marked {} as watched", videos.len());

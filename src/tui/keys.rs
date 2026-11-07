@@ -19,7 +19,7 @@ pub(crate) enum Action {
     ToggleWatched,
     /// `W`: every unwatched video of the selected entry, after a question.
     MarkAllWatched,
-    /// `y`: the answer to the question of the status line. Without a question, it copies the URL.
+    /// `y`: the answer to the question in the message row. Without a question, it copies the URL.
     Yes,
     /// `o`: opens the video or the channel in the browser.
     OpenInBrowser,

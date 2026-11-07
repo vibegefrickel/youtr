@@ -1,7 +1,9 @@
 //! The text of the message row and the mode of the status bar.
 
-/// A question wins over everything. The download progress and the error share the line, and
-/// the text shows only when neither is there.
+use crate::{model::VideoId, tui::app::WindowCursor};
+
+/// A question wins over everything. The download progress shares the line with the error.
+/// When there is no error, the progress shares the line with the text.
 #[derive(Debug, Default)]
 pub(crate) struct Status {
     /// A question that waits for `y`, or the filter while the user types it.
@@ -21,9 +23,11 @@ impl Status {
             0 => progress.clone(),
             _ => format!("{progress} · {queued} queued"),
         });
+        // The automatic queue downloads most of the time, so a notice shows beside the progress.
         match (progress, &self.error) {
             (Some(progress), Some(error)) => format!("{progress} · {error}"),
-            (Some(progress), None) => progress,
+            (Some(progress), None) if self.text.is_empty() => progress,
+            (Some(progress), None) => format!("{} · {progress}", self.text),
             (None, Some(error)) => error.clone(),
             (None, None) => self.text.clone(),
         }
@@ -56,7 +60,7 @@ impl Mode {
         }
     }
 
-    /// The letter in the short block. A question gets `?`, as in schnattr.
+    /// The letter in the short block. A question gets `?`, because the sign reads as a question in one cell.
     pub(crate) fn letter(self) -> char {
         match self {
             Self::Confirm => '?',
@@ -65,20 +69,42 @@ impl Mode {
     }
 }
 
+/// What takes the keys before the panes. Only one overlay is open at a time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Overlay {
+    /// The user types the `/` filter, so the letters go into it.
+    Filter,
+    /// The videos of a `W` that waits for its `y`.
+    Confirm(Vec<VideoId>),
+    /// The help screen.
+    Help,
+    /// The downloads window (`s`) with its cursor.
+    Downloads(WindowCursor),
+}
+
 impl super::App {
-    /// The mode in the order in which the input takes the keys: the filter input first, then the
-    /// help screen, the downloads window and the question.
+    /// The mode of the status bar follows the overlay.
     pub(crate) fn mode(&self) -> Mode {
-        if self.filtering {
-            Mode::Filter
-        } else if self.help {
-            Mode::Help
-        } else if self.downloads_window.is_some() {
-            Mode::Downloads
-        } else if self.pending_marks.is_some() {
-            Mode::Confirm
-        } else {
-            Mode::Normal
+        match &self.overlay {
+            None => Mode::Normal,
+            Some(Overlay::Filter) => Mode::Filter,
+            Some(Overlay::Confirm(_)) => Mode::Confirm,
+            Some(Overlay::Help) => Mode::Help,
+            Some(Overlay::Downloads(_)) => Mode::Downloads,
         }
+    }
+
+    /// `true` while the user types the filter, so the session sends the letters there.
+    pub(crate) fn filtering(&self) -> bool {
+        self.overlay == Some(Overlay::Filter)
+    }
+
+    /// `true` while the help, the downloads window or a question waits. Then a click counts as
+    /// a key, and the wheel does nothing.
+    pub(crate) fn waits_for_a_key(&self) -> bool {
+        matches!(
+            self.overlay,
+            Some(Overlay::Help | Overlay::Confirm(_) | Overlay::Downloads(_))
+        )
     }
 }

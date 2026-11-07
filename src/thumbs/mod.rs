@@ -1,5 +1,5 @@
-//! Pictures in the terminal: download a thumbnail into the cache directory, decode it off the
-//! render thread and place it through the Kitty graphics protocol (`kitty.rs`).
+//! Pictures in the terminal. This module downloads a thumbnail into the cache directory and
+//! decodes it off the render thread. `kitty.rs` places it through the Kitty graphics protocol.
 
 mod kitty;
 mod load;
@@ -49,7 +49,8 @@ pub(crate) struct ThumbCache {
     /// One file per key.
     dir: PathBuf,
     tx: mpsc::UnboundedSender<Msg>,
-    /// One client for all tasks, so the connections stay open. `None` when the build failed.
+    /// One client for all tasks, so the connections stay open. If the build failed, this is
+    /// `None`.
     client: Option<reqwest::Client>,
     /// The runtime of the tasks, so `get` also works on a thread outside the runtime.
     runtime: tokio::runtime::Handle,
@@ -109,8 +110,9 @@ impl ThumbCache {
         self.picker.font_size()
     }
 
-    /// The pixel size of the decoded picture. Else the load starts in the background and
-    /// `Msg::ThumbReady` follows. A terminal without the Kitty protocol gets no pictures.
+    /// The pixel size of the decoded picture. If the picture is not decoded yet, the load starts
+    /// in the background and `Msg::ThumbReady` follows. A terminal without the Kitty protocol
+    /// gets no pictures.
     pub(crate) fn get(&mut self, key: &str, url: &str) -> Option<(u32, u32)> {
         if self.picker.protocol_type() != ProtocolType::Kitty {
             return None;
@@ -165,7 +167,7 @@ impl ThumbCache {
         self.screen.resized(columns, rows);
     }
 
-    /// The terminal keeps a picture until a delete, so youtr deletes them all when it quits.
+    /// The terminal keeps a picture until a delete. When youtr quits, it deletes all pictures.
     pub(crate) fn delete_all(&self, out: &mut impl std::io::Write) -> std::io::Result<()> {
         kitty::delete_all(out, &self.screen.sent())
     }

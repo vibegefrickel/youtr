@@ -24,26 +24,39 @@ impl Session {
             Msg::ThumbReady { key } => tracing::trace!(%key, "a thumbnail is ready"),
             Msg::ThumbFailed { key, error } => tracing::warn!(%key, %error, "a thumbnail failed"),
             Msg::DownloadProgress { video, percent } => {
-                self.app.download_progress(&video, percent);
+                self.app.downloads.progress(&video, percent);
                 self.refresh_progress();
             }
             Msg::DownloadDone { video, path } => self.download_done(&video, &path),
             Msg::DownloadFailed { video, error } => {
                 self.finish_download(&video);
                 tracing::error!(%video, %error, "a download failed");
-                self.app.failed.insert(video);
+                self.app.downloads.failed.insert(video);
                 self.app.status.error = Some(format!("download failed: {error}"));
             }
             Msg::NotOutYet { video } => {
                 self.finish_download(&video);
                 tracing::info!(%video, "not out yet, hidden until the next start");
-                self.app.status.text = format!("\"{}\" is not out yet", self.title(&video));
+                self.app.status.text =
+                    format!("\"{}\" is not out yet", self.app.title_or_id(&video));
                 self.app.hide_not_out_yet(video);
             }
-            Msg::AvatarFound { channel, url } => {
-                if self.app.store.set_avatar(&channel, url) {
+            Msg::PageFound { channel, mut page } => {
+                // An avatar of `channels.toml` wins over the avatar of the channel page.
+                if let Some(url) = self
+                    .channels
+                    .iter()
+                    .find(|known| known.id == channel)
+                    .and_then(|known| known.avatar_url.clone())
+                {
+                    page.avatar_url = url;
+                }
+                if self.app.store.set_page(&channel, page) {
                     self.save();
                 }
+            }
+            Msg::PartialErased { video } => {
+                self.app.downloads.erasing.remove(&video);
             }
             Msg::PlayerExited { video, success } => {
                 tracing::info!(%video, success, "mpv ended");

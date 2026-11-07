@@ -5,10 +5,10 @@ use ratatui_image::FontSize;
 
 use crate::thumbs::ThumbCache;
 
-/// The source of the pictures. The TUI passes the thumbnail cache, a test passes a fake that
+/// The source of the pictures. The TUI passes the thumbnail cache. A test passes a fake that
 /// starts no download.
 pub(crate) trait Pictures {
-    /// The pixel size of the picture when it is ready. Else its load starts.
+    /// When the picture is ready, the pixel size of the picture. Else its load starts.
     fn picture(&mut self, key: &str, url: &str) -> Option<(u32, u32)>;
     /// Puts the picture on these cells in the frame that the TUI draws now.
     fn place(&mut self, key: &str, cells: Rect);
@@ -46,7 +46,7 @@ impl Pictures for Hidden<'_> {
 }
 
 /// Places the picture in the middle of the area, as large as its aspect allows, in whole cells.
-/// `false` while the picture loads and for an empty area.
+/// Returns `false` while the picture loads and for an empty area.
 pub(super) fn place_centered(
     pictures: &mut dyn Pictures,
     key: &str,

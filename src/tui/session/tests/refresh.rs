@@ -1,0 +1,178 @@
+//! The refresh rounds, the channel pages and the store saves.
+
+use super::*;
+use crate::model::{ChannelAbout, ChannelPage};
+
+#[test]
+fn a_refresh_round_merges_and_saves_at_its_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    assert_eq!(session.app.videos().len(), 2);
+    assert!(Store::load(&session.paths).unwrap().feeds.is_empty());
+    session.on_message(Msg::RefreshDone);
+    let saved = Store::load(&session.paths).unwrap();
+    assert_eq!(saved.feeds.len(), 1);
+}
+
+#[test]
+fn a_quit_during_a_round_saves_the_feeds() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.app.refreshing = true;
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    let key = KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE);
+    assert!(session.on_event(&Event::Key(key)));
+    assert_eq!(Store::load(&session.paths).unwrap().feeds.len(), 1);
+}
+
+#[test]
+fn the_grid_size_survives_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut first = session(dir.path(), true);
+    press(&mut first, '-');
+    assert_eq!(View::load(&first.paths).grid_columns, Some(3));
+    let again = session(dir.path(), true);
+    assert_eq!(again.app.columns, 3);
+    press(&mut first, '0');
+    assert_eq!(
+        View::load(&first.paths),
+        View::default(),
+        "the config size needs no entry"
+    );
+}
+
+#[test]
+fn an_empty_channel_list_names_the_import() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), false);
+    assert!(!session.start_round());
+    assert!(!session.app.refreshing);
+    assert_eq!(session.app.status.left(0), NO_CHANNELS);
+}
+
+#[tokio::test]
+async fn a_running_avatar_pass_starts_no_second_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    let running = tokio::spawn(std::future::pending::<()>());
+    let id = running.id();
+    session.avatars = Some(running);
+    session.fetch_channel_pages(vec![ChannelId::new("UC1")]);
+    assert_eq!(session.avatars.as_ref().map(JoinHandle::id), Some(id));
+}
+
+#[tokio::test]
+async fn a_refresh_round_fetches_the_feeds_and_the_avatars_of_the_site() {
+    crate::install_tls_provider();
+    let page = "<meta property=\"og:image\" content=\"https://yt3.example/a=s900-c\">";
+    let server = Server::start(vec![
+        ("playlist_id=UULF1", Reply::ok(FEED)),
+        ("/channel/UC1", Reply::ok(page)),
+    ])
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = wired(dir.path(), true);
+    session.site = server.base().to_owned();
+    session.app.store.sync_channels(&session.channels);
+    assert!(!session.run(Some(Command::Refresh)));
+    assert!(session.app.refreshing);
+    assert_eq!(session.app.status.left(0), "refreshing…");
+    while session.app.refreshing || session.app.store.channels_without_page().len() == 1 {
+        let message = next(&mut messages).await;
+        session.on_message(message);
+    }
+    assert_eq!(session.app.store.feeds.len(), 1);
+    assert_eq!(Store::load(&session.paths).unwrap().feeds.len(), 1);
+    let saved = Store::load(&session.paths).unwrap();
+    assert_eq!(
+        saved.feeds[0].channel.avatar_url.as_deref(),
+        Some("https://yt3.example/a=s88-c")
+    );
+}
+
+#[tokio::test]
+async fn a_failed_feed_shows_the_name_and_the_error() {
+    crate::install_tls_provider();
+    let server = Server::start(vec![("playlist_id=", Reply::status(500))]).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = wired(dir.path(), true);
+    session.site = server.base().to_owned();
+    assert!(session.start_round());
+    let Msg::FeedFailed { channel, error } = next(&mut messages).await else {
+        panic!("expected a failed feed");
+    };
+    session.on_message(Msg::FeedFailed { channel, error });
+    let error = session.app.status.error.clone().unwrap();
+    assert!(
+        error.starts_with("UC1: ") && error.contains("500"),
+        "{error}"
+    );
+    assert!(matches!(next(&mut messages).await, Msg::RefreshDone));
+}
+
+#[test]
+fn a_quit_outside_a_round_saves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    assert!(session.run(Some(Command::Quit)));
+    assert!(Store::load(&session.paths).unwrap().feeds.is_empty());
+    assert!(!session.run(None));
+}
+
+#[test]
+fn a_failed_save_shows_the_error_and_the_tui_goes_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    std::fs::write(&session.paths.cache_dir, b"a file, not a directory").unwrap();
+    session.on_message(Msg::RefreshDone);
+    assert!(
+        session
+            .app
+            .status
+            .error
+            .as_deref()
+            .unwrap()
+            .starts_with("save: ")
+    );
+}
+
+#[test]
+fn a_failed_view_save_shows_the_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    std::fs::write(&session.paths.state_dir, b"a file, not a directory").unwrap();
+    press(&mut session, '-');
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.starts_with("save the grid size: "), "{error}");
+}
+
+#[test]
+fn the_avatar_of_the_channel_list_wins_over_the_channel_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.channels[0].avatar_url = Some("https://mine/avatar".to_owned());
+    session.app.store.sync_channels(&session.channels);
+    session.on_message(Msg::PageFound {
+        channel: ChannelId::new("UC1"),
+        page: ChannelPage {
+            avatar_url: "https://yt3/page".to_owned(),
+            about: ChannelAbout {
+                handle: Some("@one".to_owned()),
+                description: None,
+            },
+        },
+    });
+    let feed = &session.app.store.feeds[0];
+    assert_eq!(
+        feed.channel.avatar_url.as_deref(),
+        Some("https://mine/avatar")
+    );
+    assert_eq!(
+        feed.about
+            .as_ref()
+            .and_then(|about| about.handle.as_deref()),
+        Some("@one")
+    );
+}

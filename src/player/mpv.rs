@@ -7,10 +7,11 @@ use tokio::{process::Child, sync::mpsc};
 
 use crate::{config::Config, model::VideoId, msg::Msg};
 
-/// Separate video and audio up to 1080p, merged into the pipe, else the best single file.
+/// yt-dlp merges separate video and audio up to 1080p into the pipe. If these streams do not
+/// exist, yt-dlp takes the best single file.
 const STREAM_FORMAT: &str = "bv*[height<=1080]+ba/b";
 
-/// Starts mpv on the file and returns at once. `Msg::PlayerExited` follows when mpv ends.
+/// Starts mpv on the file and returns at once. When mpv ends, `Msg::PlayerExited` follows.
 pub(crate) fn play(
     config: &Config,
     path: &Path,
@@ -44,7 +45,8 @@ pub(crate) fn stream(
     spawn_mpv(config, &arguments, input, Some(source), video, tx)
 }
 
-/// The yt-dlp command line of a stream to stdout. A format of `yt_dlp_args` wins over ours.
+/// The yt-dlp command line of a stream to stdout. A format of `yt_dlp_args` wins over
+/// `STREAM_FORMAT`.
 fn stream_arguments(config: &Config, video: &VideoId) -> Vec<String> {
     let mut args = config.yt_dlp_args.clone();
     if !args.iter().any(|arg| picks_format(arg)) {

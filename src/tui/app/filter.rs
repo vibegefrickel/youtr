@@ -2,7 +2,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use crate::tui::app::{App, PINNED, Pane};
+use crate::tui::app::{App, Overlay, PINNED, Pane};
 
 impl App {
     /// Sorts the channels again. The filter ignores case.
@@ -22,7 +22,7 @@ impl App {
 
     pub(super) fn start_filter(&mut self) {
         self.pane = Pane::Channels;
-        self.filtering = true;
+        self.overlay = Some(Overlay::Filter);
         self.status.question = Some(format!("/{}", self.filter));
     }
 
@@ -36,12 +36,12 @@ impl App {
         self.video_scroll = 0;
     }
 
-    /// A key while the user types the filter. Enter keeps the filter, Esc clears it.
+    /// A key while the user types the filter. Enter keeps the filter, and Esc clears it.
     pub(crate) fn filter_key(&mut self, key: KeyEvent) {
         match key.code {
-            KeyCode::Enter => self.filtering = false,
+            KeyCode::Enter => self.overlay = None,
             KeyCode::Esc => {
-                self.filtering = false;
+                self.overlay = None;
                 self.set_filter(String::new());
             }
             KeyCode::Backspace => {
@@ -56,8 +56,8 @@ impl App {
             }
             _ => {}
         }
-        self.status.question = self.filtering.then(|| format!("/{}", self.filter));
-        if !self.filtering && !self.filter.is_empty() {
+        self.status.question = self.filtering().then(|| format!("/{}", self.filter));
+        if !self.filtering() && !self.filter.is_empty() {
             self.status.text = format!("filter: {} · Esc clears", self.filter);
         }
     }

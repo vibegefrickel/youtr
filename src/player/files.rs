@@ -23,7 +23,6 @@ pub(crate) fn downloaded_ids(download_dir: &Path) -> HashSet<VideoId> {
 /// Erases what a stopped yt-dlp run of the video leaves: `.part` and `.ytdl` files and the
 /// single streams before the merge. A finished video file stays. Returns the erased count.
 pub(crate) fn erase_partial(download_dir: &Path, video: &VideoId) -> usize {
-    let marker = format!("[{}]", video.as_str());
     std::fs::read_dir(download_dir)
         .into_iter()
         .flatten()
@@ -33,7 +32,7 @@ pub(crate) fn erase_partial(download_dir: &Path, video: &VideoId) -> usize {
         .filter(|path| {
             path.file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(|name| name.contains(&marker))
+                .is_some_and(|name| names_video(name, video))
         })
         .filter(|path| video_id_of(path).as_ref() != Some(video))
         .filter(|path| match std::fs::remove_file(path) {
@@ -44,6 +43,15 @@ pub(crate) fn erase_partial(download_dir: &Path, video: &VideoId) -> usize {
             }
         })
         .count()
+}
+
+/// If the last `[…]` of the file name holds the id, the result is `true`. A title can hold the
+/// id of another video in brackets, and the template puts the own id after the title.
+fn names_video(name: &str, video: &VideoId) -> bool {
+    name.rsplit_once('[').is_some_and(|(_, rest)| {
+        rest.strip_prefix(video.as_str())
+            .is_some_and(|tail| tail.starts_with("]."))
+    })
 }
 
 /// A missing directory has no files.
@@ -148,6 +156,7 @@ mod tests {
             "Done [abc12345678].f251.webm",
             "Done [abc12345678].mp4.ytdl",
             "Other [xyz12345678].mp4.part",
+            "Reaction to [abc12345678] [xyz12345678].mp4.part",
         ];
         for name in names {
             fs::write(dir.path().join(name), b"x").unwrap();
@@ -160,7 +169,11 @@ mod tests {
         left.sort();
         assert_eq!(
             left,
-            ["Done [abc12345678].mp4", "Other [xyz12345678].mp4.part"]
+            [
+                "Done [abc12345678].mp4",
+                "Other [xyz12345678].mp4.part",
+                "Reaction to [abc12345678] [xyz12345678].mp4.part",
+            ]
         );
         assert_eq!(
             erase_partial(&dir.path().join("missing"), &VideoId::new("a")),

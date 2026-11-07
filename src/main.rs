@@ -1,6 +1,6 @@
 //! youtr: a terminal browser for the YouTube channels that you follow. It reads the public RSS
-//! feed of each channel, shows the videos as a thumbnail grid, downloads a selected video with
-//! yt-dlp and plays the file in mpv. It never talks to the YouTube API and it hides shorts.
+//! feed of each channel and shows the videos as a thumbnail grid. It downloads a selected video
+//! with yt-dlp and plays the file in mpv. It never talks to the YouTube API and it hides shorts.
 
 mod config;
 mod feed;
@@ -143,7 +143,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         run(cli(&["paths"]), paths(dir.path())).await.unwrap();
         // `refresh` must bail on the empty channel list before it fetches: `run` uses the
-        // real site, and no test may call it.
+        // real site, and a test must not call it.
         let error = run(cli(&["refresh"]), paths(dir.path())).await.unwrap_err();
         assert!(error.to_string().contains("no channels"));
         assert!(!paths(dir.path()).channels_file().exists());

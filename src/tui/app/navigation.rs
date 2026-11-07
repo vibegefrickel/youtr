@@ -115,7 +115,7 @@ impl App {
         None
     }
 
-    /// `+` makes the thumbnails larger with one column fewer, `-` smaller with one more.
+    /// `+` makes the thumbnails larger with one column fewer. `-` makes them smaller with one more.
     pub(super) fn zoom(&mut self, action: Action) -> Option<Command> {
         let columns = match action {
             Action::ZoomIn => self.columns.saturating_sub(1).max(1),
@@ -131,7 +131,7 @@ impl App {
         Some(Command::GridColumns(columns))
     }
 
-    /// Keeps the cursor on the last video when videos leave the grid.
+    /// When videos leave the grid, this keeps the cursor on the last video.
     pub(crate) fn keep_cursor_inside(&mut self) {
         self.video_cursor = self.video_cursor.min(self.videos().len().saturating_sub(1));
     }
@@ -153,7 +153,7 @@ impl App {
     }
 }
 
-/// The first visible line, moved as little as possible so that `line` is on the screen.
+/// The first visible line. It moves as little as possible so that `line` is on the screen.
 fn visible_from(scroll: usize, line: usize, visible: usize) -> usize {
     let visible = visible.max(1);
     if line < scroll {

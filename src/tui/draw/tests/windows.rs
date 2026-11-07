@@ -1,0 +1,77 @@
+//! The help screen and the downloads window.
+
+use super::*;
+
+#[test]
+fn the_help_screen_covers_the_panes_and_hides_the_pictures() {
+    let mut store = Store::default();
+    store.merge(feed("UC1", "Alpha", 2, 1));
+    let mut app = App::new(store, 2);
+    app.overlay = Some(Overlay::Help);
+    let mut pictures = FakePictures::with("UC1-0");
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &mut app, &mut pictures))
+        .unwrap();
+    let text = screen(&terminal);
+    assert!(
+        text.contains("youtr keys") && text.contains(" HELP ") && text.contains("any key closes"),
+        "{text}"
+    );
+    assert!(text.contains("stream, no download"), "{text}");
+    assert!(pictures.placed.is_empty(), "no picture over the help box");
+}
+
+#[test]
+fn the_downloads_window_has_the_size_of_the_help_and_shows_bars() {
+    let (mut terminal, mut app) = drawn_screen(100, 30);
+    app.downloads
+        .queue
+        .extend(["UC1-0", "UC1-1", "UC2-0"].map(VideoId::new));
+    while app.downloads.next(2).is_some() {}
+    app.downloads.progress(&VideoId::new("UC1-0"), 50.0);
+    app.apply(Action::Downloads);
+    let mut pictures = FakePictures::with("UC1-0:small");
+    terminal
+        .draw(|frame| draw(frame, &mut app, &mut pictures))
+        .unwrap();
+    let text = screen(&terminal);
+    assert!(pictures.placed.is_empty(), "the window hides the pictures");
+    for expected in [
+        " downloads: 2 running, 1 queued ",
+        "Alpha video 0",
+        "█",
+        " 50%",
+        "starting…",
+        "Beta video 0",
+        "queued",
+        "c cancels",
+    ] {
+        assert!(
+            text.contains(expected),
+            "{expected:?} is missing in\n{text}"
+        );
+    }
+    let buffer = terminal.backend().buffer();
+    let title_row = (0..30)
+        .find(|&y| row_of(&terminal, y).contains("Alpha video 0"))
+        .unwrap();
+    let title_cell = (0..100)
+        .map(|x| &buffer[(x, title_row)])
+        .find(|cell| cell.symbol() == "A")
+        .unwrap();
+    assert_eq!((title_cell.bg, title_cell.fg), (Color::Gray, Color::Black));
+    assert!(
+        title_cell.modifier.contains(Modifier::BOLD),
+        "the title stays bold"
+    );
+    let (rect, _) = help::window(Rect::new(0, 0, 100, 30)).unwrap();
+    let corner = &terminal.backend().buffer()[(rect.x, rect.y)];
+    assert_eq!(
+        corner.symbol(),
+        "┌",
+        "the window takes the rect of the help"
+    );
+    app.apply(Action::Back);
+    assert_eq!(app.overlay, None);
+}

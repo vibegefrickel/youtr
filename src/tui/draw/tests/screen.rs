@@ -1,0 +1,95 @@
+//! The whole screen and the message row.
+
+use super::*;
+
+#[test]
+fn the_age_line_shows_the_length_when_the_cell_has_room() {
+    let mut store = Store::default();
+    let mut alpha = feed("UC1", "Alpha", 1, 3);
+    alpha.videos[0].duration = Some(1365);
+    store.merge(alpha);
+    let mut app = App::new(store, 1);
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    redraw(&mut terminal, &mut app);
+    let text = screen(&terminal);
+    assert!(text.contains("3 days ago · 22:45"), "{text}");
+}
+
+#[test]
+fn the_screen_shows_channels_titles_and_status() {
+    let mut store = Store::default();
+    store.merge(feed("UC1", "Alpha", 2, 1));
+    let mut beta = feed("UC2", "Beta", 1, 3);
+    beta.videos[0].duration = Some(1365);
+    store.merge(beta);
+    store.watched.insert(VideoId::new("UC1-1"));
+    let mut app = App::new(store, 3);
+    app.downloads.files.insert(VideoId::new("UC2-0"));
+    app.status.text = "refreshed 12:00".to_owned();
+    let mut pictures = FakePictures::with("UC1-0");
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &mut app, &mut pictures))
+        .unwrap();
+    let text = screen(&terminal);
+    for expected in [
+        "Alpha",
+        "Beta",
+        "All",
+        "Unwatched",
+        "Alpha video 0",
+        "refreshed 12:00",
+        "● 2 days ago",
+        "UC2-0",
+        "✓ 3 days ago",
+    ] {
+        assert!(
+            text.contains(expected),
+            "{expected:?} is missing in\n{text}"
+        );
+    }
+    assert!(
+        !text.contains("22:45"),
+        "a narrow cell drops the length\n{text}"
+    );
+    assert!(
+        !text.contains("channels"),
+        "a pane title is still in\n{text}"
+    );
+    for joint in ["┴", "┤", "├", "┼"] {
+        assert!(!text.contains(joint), "the lines have no joints:\n{text}");
+    }
+    // The header takes five rows above the grid.
+    assert_eq!((app.channel_rows, app.grid_rows), (11, 2));
+    assert_eq!(
+        pictures.placed.len(),
+        1,
+        "only the loaded thumbnail gets a placement"
+    );
+    assert_eq!(pictures.placed[0].0, "UC1-0");
+    assert!(
+        !text.contains("UC1-0"),
+        "a placed picture draws no placeholder"
+    );
+    assert!(
+        text.contains("──│──"),
+        "the line under All and the rule under the header are missing in\n{text}"
+    );
+}
+
+#[test]
+fn a_question_keeps_its_color_next_to_an_error() {
+    let mut app = App::new(Store::default(), 2);
+    app.status.error = Some("download failed".to_owned());
+    let mut pictures = FakePictures::with("");
+    let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    let mut status_color = |terminal: &mut Terminal<TestBackend>, app: &mut App| {
+        terminal
+            .draw(|frame| draw(frame, app, &mut pictures))
+            .unwrap();
+        terminal.backend().buffer()[(1, 23)].fg
+    };
+    assert_eq!(status_color(&mut terminal, &mut app), Color::Red);
+    app.status.question = Some("mark 2 videos as watched? y/n".to_owned());
+    assert_ne!(status_color(&mut terminal, &mut app), Color::Red);
+}

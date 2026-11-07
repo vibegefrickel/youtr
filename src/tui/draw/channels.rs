@@ -18,12 +18,13 @@ use crate::{
         draw::{
             PINNED_ROWS,
             pictures::{Pictures, place_centered},
+            selection,
         },
         format,
     },
 };
 
-/// The channel picture: 2 rows high and square with a terminal cell of 1:2, as in schnattr.
+/// The channel picture: 2 rows high, so 4 columns make a square with a terminal cell of 1:2.
 const CHANNEL_PICTURE_WIDTH: u16 = 4;
 
 /// What one entry of the channel pane shows. The header shows the same for the grid.
@@ -33,6 +34,17 @@ pub(super) struct Entry<'a> {
     /// The cache key and the URL of the avatar, once the channel page named it.
     pub(super) avatar: Option<(String, &'a str)>,
     pub(super) unwatched: usize,
+    /// The feed of a channel entry, `None` for `All` and `Unwatched`.
+    pub(super) feed: Option<&'a ChannelFeed>,
+}
+
+impl Entry<'_> {
+    /// The age of the newest video, empty before the first video.
+    pub(super) fn age(&self, now: DateTime<Utc>) -> String {
+        self.latest
+            .map(|video| format::age(video.published, now))
+            .unwrap_or_default()
+    }
 }
 
 pub(super) fn draw_channels(
@@ -41,7 +53,7 @@ pub(super) fn draw_channels(
     pictures: &mut dyn Pictures,
     area: Rect,
 ) {
-    // No padding, as in schnattr: the divider frames the pane.
+    // The pane has no padding, because the divider frames the pane.
     let inner = area;
     let list = if is_compact(inner.height) {
         ChannelList::Compact
@@ -138,6 +150,7 @@ pub(super) fn entry(app: &App, index: usize) -> Entry<'_> {
                 .max_by_key(|video| video.published),
             avatar: None,
             unwatched: app.store.feeds.iter().map(|feed| app.unwatched(feed)).sum(),
+            feed: None,
         };
     };
     Entry {
@@ -149,11 +162,12 @@ pub(super) fn entry(app: &App, index: usize) -> Entry<'_> {
             .as_deref()
             .map(|url| (feed.channel.id.avatar_key(url), url)),
         unwatched: app.unwatched(feed),
+        feed: Some(feed),
     }
 }
 
-/// Two rows, as a chat of the schnattr list: the name with the unwatched pill at the right
-/// edge, then the age of the newest video.
+/// Two rows: the first row shows the name with the unwatched pill at the right edge. The
+/// second row shows the age of the newest video.
 fn draw_channel_entry(
     frame: &mut Frame<'_>,
     app: &App,
@@ -170,13 +184,13 @@ fn draw_channel_entry(
     ])
     .areas(area);
     draw_picture(frame, pictures, &entry, picture);
-    // As the selected chat in schnattr: reverse video in the focused pane, a dark ground in the
-    // other one, so the entry of the grid stays visible. The picture keeps its cells.
+    // The entry gets the accent ground in the focused pane. In the other pane, it gets a dark
+    // ground, so the entry of the grid stays visible. The picture keeps its cells.
     let selected = index == app.channel_cursor;
     let focused = app.pane == Pane::Channels;
     let style = match (selected, focused) {
         (false, _) => Style::new(),
-        (true, true) => Style::new().add_modifier(Modifier::REVERSED),
+        (true, true) => selection(),
         (true, false) => Style::new().bg(Color::DarkGray),
     };
     let [name_row, age_row] =
@@ -186,11 +200,7 @@ fn draw_channel_entry(
         Paragraph::new(name_line(&entry, usize::from(name_row.width))).style(style),
         name_row,
     );
-    let age = entry
-        .latest
-        .map(|video| format::age(video.published, now))
-        .unwrap_or_default();
-    let age = format::cut(&age, usize::from(age_row.width));
+    let age = format::cut(&entry.age(now), usize::from(age_row.width));
     frame.render_widget(
         Paragraph::new(Span::styled(age, secondary(selected, focused))).style(style),
         age_row,
@@ -198,7 +208,7 @@ fn draw_channel_entry(
 }
 
 /// The name, bold while the entry has unwatched videos, and the count as a pill at the right
-/// edge. The name gets cut first, so the pill always shows.
+/// edge. The draw cuts the name first, so the pill always shows.
 pub(super) fn name_line(entry: &Entry<'_>, width: usize) -> Line<'static> {
     let (name_style, pill) = if entry.unwatched > 0 {
         (
@@ -218,7 +228,8 @@ pub(super) fn name_line(entry: &Entry<'_>, width: usize) -> Line<'static> {
         width - pill_width - 1
     };
     let name = format::cut(entry.name, room);
-    let gap = width - name.width() - pill_width;
+    // A wide character can make the cut name one column wider than its room.
+    let gap = width.saturating_sub(name.width() + pill_width);
     Line::from(vec![
         Span::styled(name, name_style),
         Span::raw(" ".repeat(gap)),
@@ -226,9 +237,9 @@ pub(super) fn name_line(entry: &Entry<'_>, width: usize) -> Line<'static> {
     ])
 }
 
-/// The age row: dim, but readable on the selected entry too, as the second row in schnattr.
-/// Dark grey would vanish there: faint on the reverse video of the focused pane, a lighter grey
-/// on the dark ground of the other pane.
+/// The age row: dim, so the name reads first, but readable on the selected entry too.
+/// Dark grey does not show there. Instead, the row is faint on the accent ground of the focused
+/// pane and a lighter grey on the dark ground of the other pane.
 fn secondary(selected: bool, focused: bool) -> Style {
     match (selected, focused) {
         (false, _) => Style::new().fg(Color::DarkGray),
@@ -237,7 +248,7 @@ fn secondary(selected: bool, focused: bool) -> Style {
     }
 }
 
-/// The unwatched count as a pill, as the unread count in schnattr.
+/// The unwatched count as a pill: bold black on yellow, so a new video catches the eye.
 fn pill_style() -> Style {
     Style::new()
         .fg(Color::Black)
@@ -246,13 +257,13 @@ fn pill_style() -> Style {
 }
 
 /// The avatar of the channel. Until the channel page names it, and for the pinned entries, the
-/// newest thumbnail stands in.
+/// newest thumbnail shows in its place.
 fn draw_picture(frame: &mut Frame<'_>, pictures: &mut dyn Pictures, entry: &Entry<'_>, area: Rect) {
     draw_entry_picture(frame, pictures, entry, area, "small");
 }
 
 /// The avatar or the newest thumbnail under the key with `suffix`. Each suffix has its own Kitty
-/// id and a square copy, so the channel pane and the header place the same picture apart.
+/// id and a square copy, so the channel pane and the header place the same picture separately.
 pub(super) fn draw_entry_picture(
     frame: &mut Frame<'_>,
     pictures: &mut dyn Pictures,

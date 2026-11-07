@@ -13,7 +13,7 @@ use crate::{
 };
 
 impl Session {
-    /// `true` when the user quits.
+    /// When the user quits, the result is `true`.
     pub(super) fn run(&mut self, command: Option<Command>) -> bool {
         match command {
             Some(Command::Quit) => {
@@ -27,7 +27,8 @@ impl Session {
             Some(Command::Stream(video)) => {
                 match player::stream(&self.config, &video, self.tx.clone()) {
                     Ok(()) => {
-                        self.app.status.text = format!("streaming \"{}\"", self.title(&video));
+                        self.app.status.text =
+                            format!("streaming \"{}\"", self.app.title_or_id(&video));
                     }
                     Err(error) => self.app.status.error = Some(format!("{error:#}")),
                 }
@@ -56,7 +57,7 @@ impl Session {
         false
     }
 
-    /// A manual refresh also looks for new avatars, the start only for missing ones.
+    /// A manual refresh also loads every channel page again. The start loads only the missing ones.
     fn refresh(&mut self) {
         if self.start_round() {
             let channels = self
@@ -64,11 +65,11 @@ impl Session {
                 .iter()
                 .map(|channel| channel.id.clone())
                 .collect();
-            self.fetch_avatars(channels);
+            self.fetch_channel_pages(channels);
         }
     }
 
-    /// One refresh round at a time. `true` when a new round started.
+    /// One refresh round at a time. When a new round started, the result is `true`.
     pub(super) fn start_round(&mut self) -> bool {
         if self.channels.is_empty() || self.app.refreshing {
             return false;
@@ -79,12 +80,13 @@ impl Session {
         let channels = self.channels.clone();
         let tx = self.tx.clone();
         let site = self.site.clone();
-        tokio::spawn(async move { feed::refresh_all(&site, &config, channels, tx).await });
+        let known = self.app.store.dates();
+        tokio::spawn(async move { feed::refresh_all(&site, &config, channels, known, tx).await });
         true
     }
 
     /// One pass at a time: each channel page is 1.3 to 2.4 MB.
-    pub(super) fn fetch_avatars(&mut self, channels: Vec<ChannelId>) {
+    pub(super) fn fetch_channel_pages(&mut self, channels: Vec<ChannelId>) {
         let running = self
             .avatars
             .as_ref()

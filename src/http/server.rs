@@ -52,7 +52,7 @@ impl Reply {
 }
 
 /// Answers with the first route whose pattern is part of the request target, and with 404 for
-/// the rest. The server stops when the value drops.
+/// the rest. When the value drops, the server stops.
 pub(crate) struct Server {
     base: String,
     requests: Arc<Mutex<Vec<String>>>,

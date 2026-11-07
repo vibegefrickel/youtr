@@ -1,5 +1,4 @@
-//! The help screen (`?`): every key in two columns of sections, as in schnattr. Any key or click
-//! closes it.
+//! The help screen (`?`): every key in two columns of sections. Any key or click closes it.
 
 use ratatui::{
     Frame,
@@ -89,7 +88,8 @@ const COLUMNS: [&[Section]; 2] = [
 const KEY_WIDTH: u16 = 10;
 const TEXT_WIDTH: u16 = 26;
 const GAP: u16 = 2;
-// Both columns, the gap, the padding and the border leave a margin on each side at 80 wide.
+// On a terminal of 80 columns, both columns, the gap, the padding and the border leave a margin
+// on each side.
 const _: () = assert!(2 * (KEY_WIDTH + TEXT_WIDTH) + GAP + 4 <= 80 - 2);
 
 /// The help box in the middle of the screen, over the panes.
@@ -98,14 +98,7 @@ pub(crate) fn draw(frame: &mut Frame<'_>) {
         return;
     };
     let column = KEY_WIDTH + TEXT_WIDTH;
-    frame.render_widget(Clear, rect);
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::new().fg(Color::Yellow))
-        .padding(Padding::horizontal(1))
-        .title(" youtr keys ");
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
+    let inner = draw_window(frame, rect, " youtr keys ");
     if !wide {
         frame.render_widget(Paragraph::new(lines(&COLUMNS.concat())), inner);
         return;
@@ -121,8 +114,22 @@ pub(crate) fn draw(frame: &mut Frame<'_>) {
     }
 }
 
+/// Clears `rect` and draws the yellow frame with the title, so the help and the downloads
+/// window look the same. Returns the area inside the frame.
+pub(crate) fn draw_window(frame: &mut Frame<'_>, rect: Rect, title: &str) -> Rect {
+    frame.render_widget(Clear, rect);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::new().fg(Color::Yellow))
+        .padding(Padding::horizontal(1))
+        .title(title);
+    let inner = block.inner(rect);
+    frame.render_widget(block, rect);
+    inner
+}
+
 /// The rect of the help in the middle of `area`, and whether it has two columns. The downloads
-/// window takes the same rect, so both windows have one size. `None` on a tiny screen.
+/// window takes the same rect, so both windows have one size. Returns `None` on a tiny screen.
 pub(crate) fn window(area: Rect) -> Option<(Rect, bool)> {
     if area.width < 10 || area.height < 4 {
         return None;

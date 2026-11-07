@@ -1,8 +1,9 @@
 //! A refresh round over all channels, for the TUI and for `youtr refresh`.
 
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use anyhow::bail;
+use chrono::{DateTime, Utc};
 use tokio::{
     sync::{Semaphore, mpsc},
     task::JoinSet,
@@ -10,8 +11,11 @@ use tokio::{
 
 use crate::{
     config::{Channels, Config},
-    feed::fetch::{feed_client, fetch},
-    model::Channel,
+    feed::{
+        fetch::{feed_client, fetch},
+        listing,
+    },
+    model::{Channel, ChannelFeed, VideoId},
     msg::Msg,
     paths::Paths,
     store::Store,
@@ -19,11 +23,13 @@ use crate::{
 
 /// Fetches `config.parallel_fetches` channels at a time. Each result goes out as
 /// `Msg::FeedFetched` or `Msg::FeedFailed`, and `Msg::RefreshDone` ends the round. `base` is
-/// the site, `YOUTUBE_URL` outside of the tests.
+/// the site. Outside of the tests, it is `YOUTUBE_URL`. `known` holds the publish dates of the
+/// store, so a video that the store knows costs no date call.
 pub(crate) async fn refresh_all(
     base: &str,
     config: &Config,
     channels: Vec<Channel>,
+    known: HashMap<VideoId, DateTime<Utc>>,
     tx: mpsc::UnboundedSender<Msg>,
 ) {
     let client = match feed_client() {
@@ -36,13 +42,21 @@ pub(crate) async fn refresh_all(
         }
     };
     let permits = Arc::new(Semaphore::new(config.parallel_fetches.max(1)));
+    let (config, known) = (Arc::new(config.clone()), Arc::new(known));
     let mut tasks = JoinSet::new();
     for channel in channels {
         let (client, permits, tx) = (client.clone(), Arc::clone(&permits), tx.clone());
+        let (config, known) = (Arc::clone(&config), Arc::clone(&known));
         let base = base.to_owned();
         tasks.spawn(async move {
             let _permit = permits.acquire().await;
-            fetch_and_send(&client, &base, channel, &tx).await
+            let source = Source {
+                client: &client,
+                config: &config,
+                known: &known,
+                base: &base,
+            };
+            fetch_and_send(&source, channel, &tx).await
         });
     }
     while let Some(result) = tasks.join_next().await {
@@ -75,14 +89,37 @@ fn send_failures(channels: &[Channel], error: &anyhow::Error, tx: &mpsc::Unbound
     }
 }
 
-/// `false` when the TUI quit.
+/// What one channel fetch needs.
+struct Source<'a> {
+    client: &'a reqwest::Client,
+    config: &'a Config,
+    known: &'a HashMap<VideoId, DateTime<Utc>>,
+    base: &'a str,
+}
+
+/// The yt-dlp list first, because the feeds fail for most channels since 2026-11-07. If
+/// yt-dlp fails, the feeds still work for some channels.
+async fn fetch_channel(source: &Source<'_>, channel: &Channel) -> anyhow::Result<ChannelFeed> {
+    match listing::fetch(source.config, source.base, channel, source.known).await {
+        Ok(feed) => Ok(feed),
+        Err(error) => {
+            tracing::info!(
+                channel = %channel.id,
+                error = format!("{error:#}"),
+                "yt-dlp listed nothing, use the feeds"
+            );
+            fetch(source.client, source.base, channel).await
+        }
+    }
+}
+
+/// If the TUI quit, the result is `false`.
 async fn fetch_and_send(
-    client: &reqwest::Client,
-    base: &str,
+    source: &Source<'_>,
     channel: Channel,
     tx: &mpsc::UnboundedSender<Msg>,
 ) -> bool {
-    let msg = match fetch(client, base, &channel).await {
+    let msg = match fetch_channel(source, &channel).await {
         Ok(feed) => Msg::FeedFetched(feed),
         Err(error) => {
             tracing::warn!(channel = %channel.id, error = format!("{error:#}"), "a feed failed");
@@ -95,7 +132,8 @@ async fn fetch_and_send(
     tx.send(msg).is_ok()
 }
 
-/// `youtr refresh`: one round without the TUI, merged into the store and saved.
+/// `youtr refresh`: one round without the TUI. The function merges the feeds into the store
+/// and saves the store.
 #[expect(clippy::print_stdout, reason = "`youtr refresh` is a CLI command")]
 pub(crate) async fn refresh_once(base: &str, config: &Config, paths: &Paths) -> anyhow::Result<()> {
     let channels = Channels::load(paths)?.channels;
@@ -105,7 +143,7 @@ pub(crate) async fn refresh_once(base: &str, config: &Config, paths: &Paths) -> 
     let mut store = Store::load(paths)?;
     store.sync_channels(&channels);
     let (tx, mut rx) = mpsc::unbounded_channel();
-    refresh_all(base, config, channels, tx).await;
+    refresh_all(base, config, channels, store.dates(), tx).await;
     let (mut fetched, mut failed) = (0_usize, 0_usize);
     while let Ok(msg) = rx.try_recv() {
         match msg {
@@ -133,6 +171,14 @@ mod tests {
 
     const FEED: &[u8] = include_bytes!("fixtures/feed.xml");
 
+    /// A config without yt-dlp, so the round takes the feeds of the test server.
+    fn feeds_only() -> Config {
+        Config {
+            yt_dlp: "/nonexistent/yt-dlp".into(),
+            ..Config::default()
+        }
+    }
+
     fn channel(id: &str) -> Channel {
         Channel {
             id: ChannelId::new(id),
@@ -145,11 +191,11 @@ mod tests {
         crate::install_tls_provider();
         let config = Config {
             parallel_fetches: parallel,
-            ..Config::default()
+            ..feeds_only()
         };
         let (tx, mut rx) = mpsc::unbounded_channel();
         let channels = ids.iter().map(|id| channel(id)).collect();
-        refresh_all(server.base(), &config, channels, tx).await;
+        refresh_all(server.base(), &config, channels, HashMap::new(), tx).await;
         let mut messages = Vec::new();
         while let Ok(message) = rx.try_recv() {
             messages.push(message);
@@ -209,8 +255,14 @@ mod tests {
         crate::install_tls_provider();
         let (tx, rx) = mpsc::unbounded_channel();
         drop(rx);
-        let config = Config::default();
-        let run = refresh_all(server.base(), &config, vec![channel("UCa")], tx);
+        let config = feeds_only();
+        let run = refresh_all(
+            server.base(),
+            &config,
+            vec![channel("UCa")],
+            HashMap::new(),
+            tx,
+        );
         tokio::time::timeout(std::time::Duration::from_secs(20), run)
             .await
             .unwrap();
@@ -231,7 +283,7 @@ mod tests {
             channels: vec![channel("UCgood"), channel("UCbad")],
         };
         channels.save(&paths).unwrap();
-        refresh_once(server.base(), &Config::default(), &paths)
+        refresh_once(server.base(), &feeds_only(), &paths)
             .await
             .unwrap();
         let store = Store::load(&paths).unwrap();
@@ -251,7 +303,7 @@ mod tests {
     async fn the_once_run_needs_channels() {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::below(dir.path(), dir.path().to_path_buf());
-        let error = refresh_once(YOUTUBE_URL, &Config::default(), &paths)
+        let error = refresh_once(YOUTUBE_URL, &feeds_only(), &paths)
             .await
             .unwrap_err();
         assert!(error.to_string().contains("no channels"));

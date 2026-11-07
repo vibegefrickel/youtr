@@ -1,0 +1,133 @@
+//! The channel pane: the entries, the pill, the picture and the scroll.
+
+use super::*;
+
+#[test]
+fn a_long_name_never_cuts_the_unwatched_pill() {
+    let mut store = Store::default();
+    // The store keeps 100 videos per channel, so the count is 100.
+    store.merge(feed("UC1", "Alpha Bravo Charlie Delta Echo", 120, 330));
+    let mut app = App::new(store, 2);
+    app.channel_cursor = PINNED;
+    let mut pictures = FakePictures::with("");
+    // A narrow screen stacks the panes, so the channel pane is 24 columns wide.
+    let mut terminal = Terminal::new(TestBackend::new(24, 30)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &mut app, &mut pictures))
+        .unwrap();
+    let text = screen(&terminal);
+    // The pinned entries take rows 0 to 3 and the line takes row 4, so the channel starts at
+    // row 5.
+    let name_row = row_of(&terminal, 5);
+    assert!(name_row.contains('…'), "the name is not cut in\n{text}");
+    assert!(name_row.ends_with(" 100 "), "the pill is cut in\n{text}");
+    let buffer = terminal.backend().buffer();
+    let pill = &buffer[(22, 5)];
+    assert_eq!(pill.symbol(), "0");
+    assert_eq!(pill.bg, Color::Yellow);
+    assert_eq!(pill.fg, Color::Black);
+    assert!(
+        row_of(&terminal, 6).contains("months ago"),
+        "the age is missing in\n{text}"
+    );
+}
+
+#[test]
+fn an_entry_without_unwatched_videos_has_no_pill_and_a_plain_name() {
+    let mut store = Store::default();
+    store.merge(feed("UC1", "Alpha", 2, 3));
+    let mut app = App::new(store, 2);
+    for video in app
+        .videos()
+        .iter()
+        .map(|video| video.id.clone())
+        .collect::<Vec<_>>()
+    {
+        app.store.watched.insert(video);
+    }
+    let (mut terminal, mut pictures) = (
+        Terminal::new(TestBackend::new(24, 30)).unwrap(),
+        FakePictures::with(""),
+    );
+    terminal
+        .draw(|frame| draw(frame, &mut app, &mut pictures))
+        .unwrap();
+    let name_row = row_of(&terminal, 5);
+    assert_eq!(name_row.trim_end(), "░░░░ Alpha", "{}", screen(&terminal));
+    let buffer = terminal.backend().buffer();
+    assert!(!buffer[(5, 5)].modifier.contains(Modifier::BOLD));
+    assert_ne!(buffer[(23, 5)].bg, Color::Yellow);
+}
+
+#[test]
+fn the_entry_text_starts_one_column_after_the_picture() {
+    let (terminal, _) = drawn_screen(120, 30);
+    // `All` takes rows 0 and 1: four picture columns, one gap, then the name.
+    let row = row_of(&terminal, 0);
+    let start: String = row.chars().take(9).collect();
+    assert_eq!(start, "░░░░ All ", "{}", screen(&terminal));
+}
+
+#[test]
+fn a_wide_name_in_one_column_does_not_overflow() {
+    let entry = crate::tui::draw::channels::Entry {
+        name: "日",
+        latest: None,
+        avatar: None,
+        unwatched: 0,
+        feed: None,
+    };
+    assert_eq!(crate::tui::draw::channels::name_line(&entry, 1).width(), 2);
+    assert_eq!(crate::tui::draw::channels::name_line(&entry, 0).width(), 0);
+}
+
+#[test]
+fn the_pinned_entries_skip_a_video_that_is_not_out_yet() {
+    let mut store = Store::default();
+    store.merge(feed("UC1", "Alpha", 2, 1));
+    let mut app = App::new(store, 2);
+    let mut pictures = FakePictures::with("UC1-0:small");
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &mut app, &mut pictures))
+        .unwrap();
+    assert!(!pictures.placed.is_empty(), "the newest video is visible");
+    pictures.placed.clear();
+    app.hide_not_out_yet(VideoId::new("UC1-0"));
+    terminal
+        .draw(|frame| draw(frame, &mut app, &mut pictures))
+        .unwrap();
+    assert!(pictures.placed.is_empty(), "a hidden video gets no picture");
+    let text = screen(&terminal);
+    assert!(!text.contains("1 day ago"), "the hidden age is in\n{text}");
+    assert!(
+        text.contains("2 days ago"),
+        "the next age is missing in\n{text}"
+    );
+}
+
+#[test]
+fn a_short_channel_pane_scrolls_the_pinned_entries_with_the_channels() {
+    for height in 5..=26 {
+        let mut store = Store::default();
+        for (index, name) in ["a", "b", "c", "d", "e", "f"].into_iter().enumerate() {
+            store.merge(feed(&format!("UC{index}"), name, 2, 1));
+        }
+        let mut app = App::new(store, 3);
+        let mut terminal = Terminal::new(TestBackend::new(40, height)).unwrap();
+        let last = app.order.len() + PINNED - 1;
+        for cursor in (0..=last).chain((0..last).rev()) {
+            app.channel_cursor = cursor;
+            redraw(&mut terminal, &mut app);
+            let layout = &app.mouse.layout;
+            let (_, rect) = layout
+                .entries
+                .iter()
+                .find(|(index, _)| *index == cursor)
+                .unwrap_or_else(|| panic!("no entry {cursor} at height {height}"));
+            assert!(!rect.is_empty(), "entry {cursor} is hidden at {height}");
+            assert_eq!(layout.channels.intersection(*rect), *rect, "{height}");
+            assert!(layout.channels.bottom() <= layout.videos.y, "{height}");
+        }
+    }
+}

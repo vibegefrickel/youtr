@@ -20,7 +20,7 @@ impl App {
             .find(|feed| feed.channel.id == *channel)
     }
 
-    /// The grid of the selected entry, newest first. The feed order is not trusted.
+    /// The grid of the selected entry, newest first. The code does not trust the feed order.
     pub(crate) fn videos(&self) -> Vec<&Video> {
         let mut videos: Vec<&Video> = match self.selected_channel() {
             None => self
@@ -49,13 +49,15 @@ impl App {
         self.videos().get(self.video_cursor).copied()
     }
 
-    pub(crate) fn title_of(&self, id: &VideoId) -> Option<&str> {
+    /// The title for the message row and the downloads window. When the store does not know
+    /// the video, the id takes the place of the title.
+    pub(crate) fn title_or_id<'a>(&'a self, id: &'a VideoId) -> &'a str {
         self.store
             .feeds
             .iter()
             .flat_map(|feed| &feed.videos)
             .find(|video| video.id == *id)
-            .map(|video| video.title.as_str())
+            .map_or(id.as_str(), |video| video.title.as_str())
     }
 
     /// The newest video of the channel that the grid shows.

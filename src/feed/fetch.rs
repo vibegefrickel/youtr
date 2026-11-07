@@ -11,27 +11,40 @@ use crate::{
 };
 
 const FETCH_TIMEOUT: Duration = Duration::from_secs(20);
+/// The requests for the playlist feed. YouTube answers most of them with 404 at random, so more
+/// attempts cost more time than they win (measured on 2026-11-07).
+const PLAYLIST_ATTEMPTS: u32 = 2;
+/// The requests for the channel feed. YouTube answers about half of them with 404 or 500 at
+/// random, and the next request often gets the feed (measured on 2026-11-07).
+const CHANNEL_ATTEMPTS: u32 = 4;
+/// The wait before the next attempt. The tests do not wait.
+const RETRY_DELAY: Duration = if cfg!(test) {
+    Duration::ZERO
+} else {
+    Duration::from_millis(500)
+};
 
 pub(super) fn feed_client() -> anyhow::Result<reqwest::Client> {
     http_client(FETCH_TIMEOUT)
 }
 
 /// The full-length playlist feed, or the channel feed for a channel without one. The name and
-/// the avatar of `channels.toml` win over the feed. `base` is the site, `YOUTUBE_URL` outside
-/// of the tests.
+/// the avatar of `channels.toml` win over the feed. `base` is the site. Outside of the tests,
+/// it is `YOUTUBE_URL`.
 pub(super) async fn fetch(
     client: &reqwest::Client,
     base: &str,
     channel: &Channel,
 ) -> anyhow::Result<ChannelFeed> {
-    let bytes = if let Some(bytes) = get(client, &channel.id.feed_url(base)).await? {
-        bytes
-    } else {
-        tracing::debug!(channel = %channel.id, "no full-length playlist, use the channel feed");
-        get(client, &channel.id.channel_feed_url(base))
-            .await?
-            .context("the channel feed answered with status 404")?
-    };
+    let bytes =
+        if let Some(bytes) = get(client, &channel.id.feed_url(base), PLAYLIST_ATTEMPTS).await? {
+            bytes
+        } else {
+            tracing::debug!(channel = %channel.id, "no full-length playlist, use the channel feed");
+            get(client, &channel.id.channel_feed_url(base), CHANNEL_ATTEMPTS)
+                .await?
+                .context("the channel feed answered with status 404")?
+        };
     let mut feed = parse(&bytes)?;
     if !channel.name.is_empty() {
         feed.channel.name.clone_from(&channel.name);
@@ -41,18 +54,33 @@ pub(super) async fn fetch(
     Ok(feed)
 }
 
-/// `None` for a 404: a channel without full-length videos has no `UULF` playlist.
-async fn get(client: &reqwest::Client, url: &str) -> anyhow::Result<Option<Vec<u8>>> {
-    let response = client.get(url).send().await.context("fetch the feed")?;
-    let status = response.status();
-    if status == reqwest::StatusCode::NOT_FOUND {
-        return Ok(None);
+/// `None` for a 404 on each attempt: a channel without full-length videos has no `UULF`
+/// playlist. A 404 or a 5xx gets more attempts, because YouTube answers them at random too.
+async fn get(
+    client: &reqwest::Client,
+    url: &str,
+    attempts: u32,
+) -> anyhow::Result<Option<Vec<u8>>> {
+    let mut attempt = 1;
+    loop {
+        let response = client.get(url).send().await.context("fetch the feed")?;
+        let status = response.status();
+        let random = status == reqwest::StatusCode::NOT_FOUND || status.is_server_error();
+        if random && attempt < attempts {
+            tracing::debug!(url, %status, attempt, "the feed failed, try again");
+            tokio::time::sleep(RETRY_DELAY * attempt).await;
+            attempt += 1;
+            continue;
+        }
+        if status == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !status.is_success() {
+            bail!("the feed answered with HTTP status {status}");
+        }
+        let bytes = response.bytes().await.context("read the feed")?;
+        return Ok(Some(bytes.to_vec()));
     }
-    if !status.is_success() {
-        bail!("the feed answered with HTTP status {status}");
-    }
-    let bytes = response.bytes().await.context("read the feed")?;
-    Ok(Some(bytes.to_vec()))
 }
 
 #[cfg(test)]
@@ -104,8 +132,14 @@ mod tests {
         let feed = fetch_from(&server, &channel("")).await.unwrap();
         assert!(!feed.videos.is_empty());
         let requests = server.requests();
-        assert!(requests[0].contains("playlist_id=UULFX6OQ3DkcsbYNE6H8uQQuVA"));
-        assert!(requests[1].contains("channel_id=UCX6OQ3DkcsbYNE6H8uQQuVA"));
+        assert_eq!(requests.len(), 3, "{requests:?}");
+        assert!(
+            requests[..2]
+                .iter()
+                .all(|request| request.contains("playlist_id=UULFX6OQ3DkcsbYNE6H8uQQuVA")),
+            "two attempts on the playlist: {requests:?}"
+        );
+        assert!(requests[2].contains("channel_id=UCX6OQ3DkcsbYNE6H8uQQuVA"));
     }
 
     #[tokio::test]
@@ -113,14 +147,19 @@ mod tests {
         let server = Server::start(Vec::new()).await;
         let error = fetch_from(&server, &channel("")).await.unwrap_err();
         assert!(format!("{error:#}").contains("404"), "{error:#}");
+        assert_eq!(
+            server.requests().len(),
+            2 + 4,
+            "every attempt on both feeds"
+        );
     }
 
     #[tokio::test]
-    async fn a_500_is_an_error_without_the_fallback() {
+    async fn a_500_on_each_attempt_is_an_error_without_the_fallback() {
         let server = Server::start(vec![("playlist_id=", Reply::status(500))]).await;
         let error = fetch_from(&server, &channel("")).await.unwrap_err();
         assert!(format!("{error:#}").contains("500"), "{error:#}");
-        assert_eq!(server.requests().len(), 1);
+        assert_eq!(server.requests().len(), 2);
     }
 
     #[tokio::test]

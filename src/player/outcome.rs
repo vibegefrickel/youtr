@@ -27,7 +27,7 @@ impl std::error::Error for NotOutYet {}
 /// What one yt-dlp run left behind, so a pure function decides the outcome.
 #[derive(Debug, Default)]
 pub(super) struct Run {
-    /// `None` when a signal ended yt-dlp.
+    /// If a signal ended yt-dlp, this is `None`.
     pub(super) exit: Option<i32>,
     pub(super) path: Option<PathBuf>,
     pub(super) live_status: Option<String>,

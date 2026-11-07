@@ -3,13 +3,13 @@
 
 use std::path::PathBuf;
 
-use crate::model::{ChannelFeed, ChannelId, VideoId};
+use crate::model::{ChannelFeed, ChannelId, ChannelPage, VideoId};
 
 #[derive(Debug)]
 pub(crate) enum Msg {
     /// One channel feed arrived. The store merges it and the channel list re-sorts.
     FeedFetched(ChannelFeed),
-    /// One channel feed failed. The old entries stay, the status line shows the error.
+    /// One channel feed failed. The old entries stay, and the message row shows the error.
     FeedFailed {
         channel: ChannelId,
         error: String,
@@ -20,7 +20,7 @@ pub(crate) enum Msg {
     ThumbReady {
         key: String,
     },
-    /// A picture could not load. The cell keeps its placeholder.
+    /// A picture did not load. The cell keeps its placeholder.
     ThumbFailed {
         key: String,
         error: String,
@@ -30,7 +30,7 @@ pub(crate) enum Msg {
         video: VideoId,
         percent: f32,
     },
-    /// yt-dlp wrote the file. The video of Enter plays it.
+    /// yt-dlp wrote the file. If `Enter` asked for this video, mpv plays the file.
     DownloadDone {
         video: VideoId,
         path: PathBuf,
@@ -44,12 +44,16 @@ pub(crate) enum Msg {
     NotOutYet {
         video: VideoId,
     },
-    /// The channel page named the avatar of the channel.
-    AvatarFound {
+    /// The channel page named the avatar, the handle and the description of the channel.
+    PageFound {
         channel: ChannelId,
-        url: String,
+        page: ChannelPage,
     },
-    /// mpv ended. The status line names the end.
+    /// The partial files of a cancelled download are gone, so the video can download again.
+    PartialErased {
+        video: VideoId,
+    },
+    /// mpv ended. The message row names the end.
     PlayerExited {
         video: VideoId,
         success: bool,

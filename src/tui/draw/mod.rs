@@ -20,22 +20,21 @@ use ratatui::{
 pub(crate) use pictures::Pictures;
 
 use crate::tui::{
-    app::{App, PINNED, Pane},
+    app::{App, Mode, PINNED, Pane},
     help,
     mouse::ScreenLayout,
 };
 
 /// Below this width, the channel pane sits above the grid instead of beside it.
 const NARROW_BELOW: u16 = 60;
-/// The channel pane has at least this width, so an entry shows a name and an age.
+/// The channel pane has at least this width, so an entry shows a name and an age. Half the
+/// screen is the limit, so from 60 to 71 columns the pane is narrower.
 const CHANNEL_PANE_MIN_WIDTH: u16 = 36;
-/// The grid has at least this width beside the channel pane.
-const VIDEO_PANE_MIN_WIDTH: u16 = 10;
 /// The rows of the pinned entries and of the line under them.
 const PINNED_ROWS: u16 = PINNED as u16 * 2 + 1;
 
-/// One frame. The draw also stores the visible rows and the screen areas in the app, because
-/// the scroll, the half-page keys and the mouse depend on the terminal size.
+/// One frame. The scroll, the half-page keys and the mouse depend on the terminal size. For
+/// this reason, the draw also stores the visible rows and the screen areas in the app.
 pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pictures) {
     let [main, bar, message] = Layout::vertical([
         Constraint::Min(0),
@@ -46,7 +45,7 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
     let (channels, split, videos) = split(main);
     // Kitty draws pictures above the text, so the help screen and the downloads window hide
     // them all.
-    let overlay = app.help || app.downloads_window.is_some();
+    let overlay = matches!(app.mode(), Mode::Help | Mode::Downloads);
     let mut hidden = pictures::Hidden(pictures);
     let pictures: &mut dyn Pictures = if overlay { &mut hidden } else { hidden.0 };
     app.mouse.layout = ScreenLayout {
@@ -72,9 +71,9 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
     dim_pane(frame.buffer_mut(), app.pane, channels, videos);
     status::draw_bar(frame, app, bar);
     status::draw_message(frame, app, message);
-    if app.help {
+    if app.mode() == Mode::Help {
         help::draw(frame);
-    } else if app.downloads_window.is_some() {
+    } else if app.mode() == Mode::Downloads {
         downloads::draw_downloads(frame, app);
     }
 }
@@ -109,7 +108,8 @@ fn split(main: Rect) -> (Rect, Split, Rect) {
     let [channels, divider, videos] = Layout::horizontal([
         Constraint::Length(channel_width(main.width)),
         Constraint::Length(1),
-        Constraint::Min(VIDEO_PANE_MIN_WIDTH),
+        // The channel pane takes at most half, so the grid always keeps the other half.
+        Constraint::Min(1),
     ])
     .areas(main);
     (channels, Split::Beside(divider), videos)
@@ -118,15 +118,15 @@ fn split(main: Rect) -> (Rect, Split, Rect) {
 /// The lines of one frame besides the text.
 struct Lines {
     split: Split,
-    /// The line under the pinned entries, when the channel pane has room for it.
+    /// The line under the pinned entries. Only a channel pane with room for it has this line.
     separator: Option<Rect>,
     /// The line under the header of the grid.
     header_rule: Option<Rect>,
 }
 
 /// The line between the panes, the line under the pinned entries and the line under the
-/// header. The status bar ends the lines at the bottom. As in schnattr, every line is plain and
-/// dim and has no joints: the dimmed pane shows the focus, not the lines.
+/// header. The status bar ends the lines at the bottom. Every line is plain and dim and has no
+/// joints, because the dimmed pane shows the focus, not the lines.
 fn draw_lines(frame: &mut Frame<'_>, lines: &Lines) {
     let buffer = frame.buffer_mut();
     for row in [lines.separator, lines.header_rule].into_iter().flatten() {
@@ -152,8 +152,16 @@ fn draw_row(buffer: &mut Buffer, area: Rect, symbol: &str) {
     }
 }
 
-/// The pane without the focus is faint, as in schnattr. Pictures stay bright, because the
-/// terminal draws them over the cells.
+/// The selected row in the focused pane. The ground is the theme accent of the active herdr tab
+/// (palette slot 7, `Color::Gray`), so youtr looks like the multiplexer around it. The text
+/// has the dark surface color (slot 0). The style uses the palette slots, not an RGB value, so
+/// every terminal theme keeps its own colors.
+pub(super) fn selection() -> Style {
+    Style::new().bg(Color::Gray).fg(Color::Black)
+}
+
+/// The pane without the focus is faint, so the eye finds the focus without a frame. Pictures
+/// stay bright, because the terminal draws them over the cells.
 fn dim_pane(buffer: &mut Buffer, pane: Pane, channels: Rect, videos: Rect) {
     let inactive = match pane {
         Pane::Channels => videos,

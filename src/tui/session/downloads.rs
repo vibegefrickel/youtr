@@ -13,16 +13,16 @@ const CANCEL_GRACE: Duration = Duration::from_millis(500);
 impl Session {
     /// Reads the download directory and refills the queue of the automatic downloads.
     pub(super) fn scan_downloads(&mut self) {
-        self.app.downloaded = player::downloaded_ids(&self.download_dir());
+        self.app.downloads.files = player::downloaded_ids(&self.download_dir());
         self.app
             .rebuild_queue(self.config.auto_download_days, Utc::now());
     }
 
-    /// Starts the front of the queue while fewer than `parallel_downloads` run. `true` when a
-    /// download started.
+    /// Starts the front of the queue while fewer than `parallel_downloads` run. When a download
+    /// started, the result is `true`.
     pub(super) fn start_next_download(&mut self) -> bool {
         let mut started = false;
-        while let Some(video) = self.app.next_download(self.config.parallel_downloads) {
+        while let Some(video) = self.app.downloads.next(self.config.parallel_downloads) {
             let config = self.config.clone();
             let dir = self.download_dir();
             let tx = self.tx.clone();
@@ -50,46 +50,54 @@ impl Session {
         started
     }
 
-    /// Frees the place of the download. `true` when `Enter` asked for this video, so it plays
-    /// now.
+    /// Frees the place of the download. When `Enter` asked for this video, the result is `true`,
+    /// so the video plays now.
     pub(super) fn finish_download(&mut self, video: &VideoId) -> bool {
         self.download_tasks.remove(video);
-        if self.app.end_download(video) {
+        if self.app.downloads.end(video) {
             self.refresh_progress();
         }
         self.app
+            .downloads
             .play_after
             .take_if(|requested| requested == video)
             .is_some()
     }
 
     /// The `c` of the downloads window on a running download. The abort drops the yt-dlp
-    /// child, and `kill_on_drop` stops it. The partial files go after the process ends.
+    /// child, and `kill_on_drop` stops it. The partial files go after the process ends, and
+    /// the video does not download again before that.
     pub(super) fn cancel_download(&mut self, video: &VideoId) {
         self.refresh_progress();
         let Some(task) = self.download_tasks.remove(video) else {
             return;
         };
         task.abort();
+        self.app.downloads.erasing.insert(video.clone());
         let dir = self.download_dir();
         let video = video.clone();
+        let tx = self.tx.clone();
         tokio::spawn(async move {
             drop(task.await);
-            // SIGKILL does not wait for the exit, so yt-dlp gets a moment to let go of its files.
+            // SIGKILL does not wait for the exit, so yt-dlp gets a moment to release its files.
             tokio::time::sleep(CANCEL_GRACE).await;
-            let erased = tokio::task::spawn_blocking(move || player::erase_partial(&dir, &video))
+            let target = video.clone();
+            let erased = tokio::task::spawn_blocking(move || player::erase_partial(&dir, &target))
                 .await
                 .unwrap_or_default();
             tracing::info!(erased, "erased the partial files of a cancelled download");
+            if tx.send(Msg::PartialErased { video }).is_err() {
+                tracing::debug!("the TUI quit during an erase");
+            }
         });
     }
 
-    /// The status line: the title and the percent of one download, or the count of several.
+    /// The message row: the title and the percent of one download, or the count of several.
     pub(super) fn refresh_progress(&mut self) {
-        self.app.status.progress = match self.app.downloads.as_slice() {
+        self.app.status.progress = match self.app.downloads.running.as_slice() {
             [] => None,
             [running] => {
-                let title = self.title(&running.video);
+                let title = self.app.title_or_id(&running.video);
                 Some(match running.percent {
                     Some(percent) => format!("Downloading \"{title}\" {percent:.0}%"),
                     None => format!("Downloading \"{title}\""),
@@ -103,13 +111,13 @@ impl Session {
     pub(super) fn download_done(&mut self, video: &VideoId, path: &Path) {
         let play = self.finish_download(video);
         if play {
-            self.app.downloaded.insert(video.clone());
+            self.app.downloads.files.insert(video.clone());
             self.play(video, path);
         } else if self.app.store.watched.contains(video) {
             self.delete_file(video, path);
         } else {
-            self.app.downloaded.insert(video.clone());
-            self.app.status.text = format!("downloaded \"{}\"", self.title(video));
+            self.app.downloads.files.insert(video.clone());
+            self.app.status.text = format!("downloaded \"{}\"", self.app.title_or_id(video));
         }
     }
 
@@ -117,16 +125,16 @@ impl Session {
     pub(super) fn open(&mut self, video: VideoId) {
         match player::find_downloaded(&self.download_dir(), &video) {
             Some(path) => {
-                self.app.downloaded.insert(video.clone());
+                self.app.downloads.files.insert(video.clone());
                 self.play(&video, &path);
             }
-            None => self.app.request_download(video),
+            None => self.app.downloads.request(video),
         }
     }
 
     fn play(&mut self, video: &VideoId, path: &Path) {
         match player::play(&self.config, path, video, self.tx.clone()) {
-            Ok(()) => self.app.status.text = format!("playing \"{}\"", self.title(video)),
+            Ok(()) => self.app.status.text = format!("playing \"{}\"", self.app.title_or_id(video)),
             Err(error) => {
                 tracing::error!(%video, error = format!("{error:#}"), "start mpv");
                 self.app.status.error = Some(format!("mpv: {error:#}"));
@@ -153,7 +161,7 @@ impl Session {
         self.save();
         let dir = self.download_dir();
         for video in videos {
-            if self.app.downloaded.contains(video)
+            if self.app.downloads.files.contains(video)
                 && let Some(path) = player::find_downloaded(&dir, video)
             {
                 self.delete_file(video, &path);
@@ -161,12 +169,12 @@ impl Session {
         }
     }
 
-    /// The only place that deletes a file of the user: the video file of a watched video.
+    /// The only place that erases a file of the user: the video file of a watched video.
     pub(super) fn delete_file(&mut self, video: &VideoId, path: &Path) {
         match std::fs::remove_file(path) {
             Ok(()) => {
                 tracing::info!(path = %path.display(), "deleted a watched video");
-                self.app.downloaded.remove(video);
+                self.app.downloads.files.remove(video);
             }
             Err(error) => {
                 tracing::error!(path = %path.display(), %error, "delete a watched video");

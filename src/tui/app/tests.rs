@@ -20,6 +20,7 @@ pub(crate) fn feed(channel: &str, name: &str, count: usize, days_ago: i64) -> Ch
             title: format!("{name} video {index}"),
             published: Utc::now() - Duration::days(days_ago + index as i64),
             is_short: false,
+            duration: None,
         })
         .collect();
     feed
@@ -146,8 +147,8 @@ fn enter_opens_the_video_and_esc_goes_back() {
 #[test]
 fn w_toggles_the_watched_mark() {
     let mut app = grid(2);
-    app.queue.push_back(VideoId::new("UC1-0"));
-    app.play_after = Some(VideoId::new("UC1-0"));
+    app.downloads.queue.push_back(VideoId::new("UC1-0"));
+    app.downloads.play_after = Some(VideoId::new("UC1-0"));
     let marked = app.apply(Action::ToggleWatched);
     let video = VideoId::new("UC1-0");
     assert_eq!(
@@ -158,8 +159,8 @@ fn w_toggles_the_watched_mark() {
         })
     );
     assert!(app.store.watched.contains(&video));
-    assert!(app.queue.is_empty());
-    assert_eq!(app.play_after, None);
+    assert!(app.downloads.queue.is_empty());
+    assert_eq!(app.downloads.play_after, None);
     app.apply(Action::ToggleWatched);
     assert!(!app.store.watched.contains(&video));
     app.pane = Pane::Channels;
@@ -218,7 +219,7 @@ fn the_filter_narrows_the_channel_list_and_esc_clears_it() {
     let mut app = App::new(store, 2);
     let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
     app.apply(Action::Filter);
-    assert!(app.filtering);
+    assert!(app.filtering());
     for character in "ST".chars() {
         app.filter_key(key(KeyCode::Char(character)));
     }
@@ -239,7 +240,7 @@ fn the_filter_narrows_the_channel_list_and_esc_clears_it() {
     assert_eq!(app.channel_cursor, 0);
     app.filter_key(key(KeyCode::Backspace));
     app.filter_key(key(KeyCode::Enter));
-    assert!(!app.filtering);
+    assert!(!app.filtering());
     assert_eq!(app.status.question, None);
     assert_eq!(app.status.text, "filter: S · Esc clears");
     assert_eq!(app.apply(Action::Back), None);
@@ -251,13 +252,13 @@ fn the_filter_narrows_the_channel_list_and_esc_clears_it() {
 fn the_help_opens_with_a_question_mark_and_any_key_closes_it() {
     let mut app = grid(2);
     assert_eq!(app.apply(Action::Help), None);
-    assert!(app.help);
+    assert_eq!(app.mode(), Mode::Help);
     assert_eq!(
         app.apply(Action::Quit),
         None,
         "q closes the help and does not quit"
     );
-    assert!(!app.help);
+    assert_ne!(app.mode(), Mode::Help);
     assert_eq!(app.apply(Action::Quit), Some(Command::Quit));
 }
 
@@ -284,7 +285,7 @@ fn plus_and_minus_change_the_columns_within_their_limits() {
 fn mark_all_asks_first_and_any_other_key_cancels() {
     let mut app = grid(3);
     app.store.watched.insert(VideoId::new("UC1-2"));
-    app.downloaded.insert(VideoId::new("UC1-0"));
+    app.downloads.files.insert(VideoId::new("UC1-0"));
     assert_eq!(app.apply(Action::MarkAllWatched), None);
     assert_eq!(
         app.status.left(0),
@@ -369,7 +370,7 @@ fn the_help_and_the_zoom_keys_cancel_a_question_too() {
     for action in [Action::Help, Action::ZoomOut] {
         app.apply(Action::MarkAllWatched);
         assert_eq!(app.apply(action), None);
-        assert!(app.pending_marks.is_none() && !app.help);
+        assert_eq!(app.overlay, None);
         assert_eq!(app.columns, 2);
     }
 }

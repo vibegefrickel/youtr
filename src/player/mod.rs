@@ -1,5 +1,5 @@
-//! Download and playback: yt-dlp for one video with its progress, the video files of the
-//! download directory, and mpv on a file or on a stream.
+//! Download and playback: yt-dlp for one video with its progress, and the video files of the
+//! download directory. mpv plays a file or a stream.
 
 mod download;
 mod files;

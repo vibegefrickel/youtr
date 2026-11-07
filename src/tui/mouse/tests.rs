@@ -1,14 +1,17 @@
-//! Mouse tests on a drawn `TestBackend` screen, so the hit areas are real.
+//! The mouse tests run on a drawn `TestBackend` screen, so the hit areas are real.
 
 use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 
 use super::*;
 use crate::tui::{
-    app::tests::{feed, grid},
+    app::{
+        Mode, Overlay,
+        tests::{feed, grid},
+    },
     draw::{self, tests::FakePictures},
 };
 
-/// The channel `UC1` with `videos` videos and 10 more channels, drawn on a 100x40 screen.
+/// The channel `UC1` with `videos` videos and 10 more channels, on a drawn 100x40 screen.
 fn drawn(videos: usize) -> App {
     let mut app = grid(videos);
     for name in ["b", "c", "d", "e", "f", "g", "h", "i", "j", "k"] {
@@ -155,18 +158,18 @@ fn a_click_closes_the_help_cancels_a_question_and_ends_the_filter() {
     let mut app = drawn(6);
     let at = cell(&app, 0);
     let now = Instant::now();
-    app.help = true;
+    app.overlay = Some(Overlay::Help);
     app.mouse(click(MouseButton::Left, at), now);
-    assert!(!app.help);
+    assert_ne!(app.mode(), Mode::Help);
     assert_eq!(app.video_cursor, 0);
     app.apply(Action::MarkAllWatched);
-    assert!(app.pending_marks.is_some());
+    assert_eq!(app.mode(), Mode::Confirm);
     app.mouse(click(MouseButton::Left, at), now);
-    assert!(app.pending_marks.is_none());
+    assert_ne!(app.mode(), Mode::Confirm);
     app.apply(Action::Filter);
     app.filter_key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
     app.mouse(click(MouseButton::Left, at), now);
-    assert!(!app.filtering);
+    assert!(!app.filtering());
     assert_eq!(app.filter, "b");
 }
 

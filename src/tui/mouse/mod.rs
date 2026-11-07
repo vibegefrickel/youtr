@@ -1,5 +1,5 @@
-//! The mouse: the wheel scrolls the pane under it, a click selects, a double-click acts. The
-//! draw stores the screen areas of the last frame, so a position maps to a target.
+//! The mouse: the wheel scrolls the pane under it, a click selects and a double-click acts.
+//! The draw stores the screen areas of the last frame, so a position maps to a target.
 
 mod layout;
 #[cfg(test)]
@@ -55,7 +55,7 @@ impl App {
     /// A mouse event does what the keys do.
     pub(crate) fn mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Command> {
         let position = Position::new(event.column, event.row);
-        // After a resize the old areas are stale until the next draw.
+        // After a resize, the old areas are stale until the next draw.
         if !self.mouse.layout.screen.contains(position) {
             return None;
         }
@@ -69,7 +69,7 @@ impl App {
 
     /// The wheel works on the pane under it and leaves the focus where it is.
     fn wheel(&mut self, position: Position, action: Action) -> Option<Command> {
-        if self.help || self.pending_marks.is_some() || self.downloads_window.is_some() {
+        if self.waits_for_a_key() {
             return None;
         }
         let pane = if self.mouse.layout.channels.contains(position) {
@@ -87,10 +87,10 @@ impl App {
 
     fn press(&mut self, button: MouseButton, position: Position, now: Instant) -> Option<Command> {
         // While the help, a window, a question or the filter waits, a click counts as a key.
-        if self.help || self.pending_marks.is_some() || self.downloads_window.is_some() {
+        if self.waits_for_a_key() {
             return self.apply(Action::Back);
         }
-        if self.filtering {
+        if self.filtering() {
             self.filter_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
             return None;
         }

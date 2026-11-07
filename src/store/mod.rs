@@ -7,12 +7,14 @@ mod merge;
 mod tests;
 mod view;
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use chrono::{DateTime, Utc};
 
 pub(crate) use view::View;
 
 use crate::{
-    model::{Channel, ChannelFeed, ChannelId, VideoId},
+    model::{Channel, ChannelFeed, ChannelId, ChannelPage, VideoId},
     paths::Paths,
 };
 
@@ -62,8 +64,9 @@ impl Store {
             .collect();
     }
 
-    /// `true` when the URL is new.
-    pub(crate) fn set_avatar(&mut self, channel: &ChannelId, url: String) -> bool {
+    /// Keeps what a channel page found. If something is new, the result is `true`, so the
+    /// caller saves.
+    pub(crate) fn set_page(&mut self, channel: &ChannelId, page: ChannelPage) -> bool {
         let Some(feed) = self
             .feeds
             .iter_mut()
@@ -71,16 +74,29 @@ impl Store {
         else {
             return false;
         };
-        let changed = feed.channel.avatar_url.as_deref() != Some(url.as_str());
-        feed.channel.avatar_url = Some(url);
+        let changed = feed.channel.avatar_url.as_deref() != Some(page.avatar_url.as_str())
+            || feed.about.as_ref() != Some(&page.about);
+        feed.channel.avatar_url = Some(page.avatar_url);
+        feed.about = Some(page.about);
         changed
     }
 
-    pub(crate) fn channels_without_avatar(&self) -> Vec<ChannelId> {
+    /// The channels whose page never loaded, or loaded before youtr kept more than the avatar.
+    pub(crate) fn channels_without_page(&self) -> Vec<ChannelId> {
         self.feeds
             .iter()
-            .filter(|feed| feed.channel.avatar_url.is_none())
+            .filter(|feed| feed.channel.avatar_url.is_none() || feed.about.is_none())
             .map(|feed| feed.channel.id.clone())
+            .collect()
+    }
+
+    /// The publish date of every stored video, so a refresh round asks yt-dlp only for the
+    /// dates of new videos.
+    pub(crate) fn dates(&self) -> HashMap<VideoId, DateTime<Utc>> {
+        self.feeds
+            .iter()
+            .flat_map(|feed| &feed.videos)
+            .map(|video| (video.id.clone(), video.published))
             .collect()
     }
 

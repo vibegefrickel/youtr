@@ -2,10 +2,8 @@
 
 use std::path::Path;
 
-use chrono::Utc;
-
 use super::{merge::MAX_VIDEOS, *};
-use crate::model::Video;
+use crate::model::{ChannelAbout, Video};
 
 fn paths(root: &Path) -> Paths {
     Paths::below(root, root.to_path_buf())
@@ -26,6 +24,7 @@ fn video(channel: &str, id: &str, days_ago: i64) -> Video {
         title: id.into(),
         published: Utc::now() - chrono::Duration::days(days_ago),
         is_short: false,
+        duration: None,
     }
 }
 
@@ -49,12 +48,20 @@ fn ids(feed: &ChannelFeed) -> Vec<&str> {
 }
 
 #[test]
-fn merge_and_sync_keep_a_found_avatar() {
+fn merge_and_sync_keep_what_the_channel_page_found() {
     let mut store = Store::default();
     store.merge(feed("UC1", 3));
-    assert_eq!(store.channels_without_avatar(), [ChannelId::new("UC1")]);
-    assert!(store.set_avatar(&ChannelId::new("UC1"), "https://a/x".to_owned()));
-    assert!(!store.set_avatar(&ChannelId::new("UC1"), "https://a/x".to_owned()));
+    assert_eq!(store.channels_without_page(), [ChannelId::new("UC1")]);
+    let page = ChannelPage {
+        avatar_url: "https://a/x".to_owned(),
+        about: ChannelAbout {
+            handle: Some("@one".to_owned()),
+            description: None,
+        },
+    };
+    assert!(store.set_page(&ChannelId::new("UC1"), page.clone()));
+    assert!(!store.set_page(&ChannelId::new("UC1"), page.clone()));
+    assert!(!store.set_page(&ChannelId::new("UC9"), page));
     store.merge(feed("UC1", 1));
     let renamed = Channel {
         name: "renamed".into(),
@@ -66,7 +73,14 @@ fn merge_and_sync_keep_a_found_avatar() {
         store.feeds[0].channel.avatar_url.as_deref(),
         Some("https://a/x")
     );
-    assert!(store.channels_without_avatar().is_empty());
+    assert_eq!(
+        store.feeds[0]
+            .about
+            .as_ref()
+            .and_then(|about| about.handle.as_deref()),
+        Some("@one")
+    );
+    assert!(store.channels_without_page().is_empty());
 }
 
 #[test]
@@ -181,4 +195,14 @@ fn merge_caps_a_known_channel() {
     store.merge(feed_of("UC1", new));
     assert_eq!(store.feeds[0].videos.len(), MAX_VIDEOS);
     assert_eq!(store.feeds[0].videos[0].id.as_str(), "new0");
+}
+
+#[test]
+fn a_feed_without_a_name_keeps_the_known_name() {
+    let mut store = Store::default();
+    store.merge(feed("UC1", 3));
+    let mut nameless = feed("UC1", 1);
+    nameless.channel.name = String::new();
+    store.merge(nameless);
+    assert_eq!(store.feeds[0].channel.name, channel("UC1").name);
 }

@@ -12,7 +12,7 @@ use crate::{
 };
 
 /// Appends the unknown channels of the CSV. Without a new channel the file stays untouched,
-/// because the save drops the comments of the user.
+/// because the save removes the comments of the user.
 #[expect(clippy::print_stdout, reason = "`youtr import` is a CLI command")]
 pub(crate) fn run(paths: &Paths, file: &Path) -> anyhow::Result<()> {
     let text = std::fs::read_to_string(file).with_context(|| format!("read {}", file.display()))?;
@@ -39,8 +39,8 @@ pub(crate) fn run(paths: &Paths, file: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The channels of the CSV text, in file order. The column names ignore case, because Takeout
-/// writes `Channel Id` or `Channel ID`.
+/// The channels of the CSV text, in file order. The parse ignores the case of the column names,
+/// because Takeout writes `Channel Id` or `Channel ID`.
 fn read_rows(text: &str) -> anyhow::Result<Vec<Channel>> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut reader = csv::ReaderBuilder::new()

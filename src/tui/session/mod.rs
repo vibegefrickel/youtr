@@ -24,7 +24,7 @@ use crate::{
     store::{Store, View},
     thumbs::ThumbCache,
     tui::{
-        app::{App, MAX_COLUMNS},
+        app::{App, Command, MAX_COLUMNS},
         draw,
         keys::KeyMap,
         terminal_events,
@@ -91,7 +91,7 @@ impl Session {
         let mut events = terminal_events()?;
         self.scan_downloads();
         self.start_round();
-        self.fetch_avatars(self.app.store.channels_without_avatar());
+        self.fetch_channel_pages(self.app.store.channels_without_page());
         let mut changed = true;
         loop {
             changed |= self.start_next_download();
@@ -127,7 +127,7 @@ impl Session {
         }
     }
 
-    /// `true` when the user quits.
+    /// When the user quits, the result is `true`.
     fn on_event(&mut self, event: &Event) -> bool {
         let key = match event {
             Event::Key(key) => key,
@@ -139,9 +139,13 @@ impl Session {
             }
             _ => return false,
         };
-        // The filter input takes the letters, so `q` and `j` go into the text. `Ctrl-c` still quits.
+        // `Ctrl-c` quits in every mode: in the filter input, a question and the windows too.
         let quit = key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL);
-        if self.app.filtering && !quit && key.kind != KeyEventKind::Release {
+        if quit && key.kind != KeyEventKind::Release {
+            return self.run(Some(Command::Quit));
+        }
+        // The filter input takes the letters, so `q` and `j` go into the text.
+        if self.app.filtering() && key.kind != KeyEventKind::Release {
             self.app.filter_key(*key);
             return false;
         }
@@ -164,14 +168,6 @@ impl Session {
     fn download_dir(&self) -> PathBuf {
         self.paths.expand_home(&self.config.download_dir)
     }
-
-    /// The title for the status line, or the id when the store does not know the video.
-    fn title(&self, video: &VideoId) -> String {
-        self.app
-            .title_of(video)
-            .unwrap_or(video.as_str())
-            .to_owned()
-    }
 }
 
 /// The mouse events that `App::mouse` acts on.
@@ -190,7 +186,7 @@ fn until_next_minute(now: NaiveDateTime) -> std::time::Duration {
 }
 
 /// `false` for the events that `on_event` ignores. Mouse capture reports every pointer move,
-/// and a draw for each one costs time for nothing.
+/// and a draw for each move costs time but changes nothing.
 fn changes_screen(event: &Event) -> bool {
     match event {
         Event::Key(key) => key.kind != KeyEventKind::Release,

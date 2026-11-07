@@ -13,18 +13,21 @@ pub(super) const MAX_VIDEOS: usize = 100;
 impl Store {
     /// The new videos first, then the old videos that the new feed no longer lists, newest
     /// first, at most `MAX_VIDEOS` per channel.
-    pub(crate) fn merge(&mut self, feed: ChannelFeed) {
+    pub(crate) fn merge(&mut self, mut feed: ChannelFeed) {
         let Some(known) = self
             .feeds
             .iter_mut()
             .find(|known| known.channel.id == feed.channel.id)
         else {
-            let mut feed = feed;
             sort_and_cap(&mut feed.videos);
             self.feeds.push(feed);
             return;
         };
-        let mut videos = feed.videos;
+        // The yt-dlp list names no channel. An empty name of `channels.toml` keeps the known one.
+        if feed.channel.name.is_empty() {
+            feed.channel.name = std::mem::take(&mut known.channel.name);
+        }
+        let mut videos = std::mem::take(&mut feed.videos);
         let listed: HashSet<VideoId> = videos.iter().map(|video| video.id.clone()).collect();
         videos.extend(
             std::mem::take(&mut known.videos)
@@ -33,7 +36,12 @@ impl Store {
         );
         sort_and_cap(&mut videos);
         let avatar = known.channel.avatar_url.take();
-        *known = ChannelFeed { videos, ..feed };
+        let about = known.about.take();
+        *known = ChannelFeed {
+            videos,
+            about,
+            ..feed
+        };
         // The feed carries no avatar, so a fetch keeps the one that the store found.
         if known.channel.avatar_url.is_none() {
             known.channel.avatar_url = avatar;

@@ -6,11 +6,12 @@ use ratatui::{
     layout::Rect,
     style::{Color, Modifier, Style, Stylize},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, Padding, Paragraph},
+    widgets::Paragraph,
 };
 
 use crate::tui::{
     app::{App, Running},
+    draw::selection,
     format, help,
 };
 
@@ -23,32 +24,22 @@ pub(super) fn draw_downloads(frame: &mut Frame<'_>, app: &mut App) {
     let Some((rect, _)) = help::window(frame.area()) else {
         return;
     };
-    let count = app.download_entries().len();
-    let cursor = app
-        .downloads_window
-        .unwrap_or_default()
-        .min(count.saturating_sub(1));
-    app.downloads_window = Some(cursor);
-    frame.render_widget(Clear, rect);
+    let count = app.downloads.entries().len();
+    let cursor = app.window_cursor();
+    app.select_window_entry(cursor);
     let title = format!(
         " downloads: {} running, {} queued ",
-        app.downloads.len(),
-        app.queue.len()
+        app.downloads.running.len(),
+        app.downloads.queue.len()
     );
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::new().fg(Color::Yellow))
-        .padding(Padding::horizontal(1))
-        .title(title);
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
+    let inner = help::draw_window(frame, rect, &title);
     if count == 0 {
         frame.render_widget(Paragraph::new("No downloads.".dark_gray()), inner);
         return;
     }
     let per_page = usize::from((inner.height / ENTRY_ROWS).max(1));
     let offset = cursor.saturating_sub(per_page - 1);
-    let entries = app.download_entries();
+    let entries = app.downloads.entries();
     for (slot, (video, running)) in entries.iter().enumerate().skip(offset).take(per_page) {
         let y = inner.y + u16::try_from(slot - offset).unwrap_or(u16::MAX) * ENTRY_ROWS;
         let area = Rect {
@@ -57,14 +48,14 @@ pub(super) fn draw_downloads(frame: &mut Frame<'_>, app: &mut App) {
             ..inner
         }
         .intersection(inner);
-        let title = app.title_of(video).unwrap_or(video.as_str());
+        let title = app.title_or_id(video);
         let mut lines = entry_lines(title, *running, usize::from(area.width));
-        // The window has the focus, so the selected title gets reverse video, as the selected
-        // chat in schnattr. The bar keeps its colors.
+        // The window has the focus, so the selected title gets the accent ground of the focused
+        // pane. The bar keeps its colors.
         if slot == cursor
             && let Some(title) = lines.first_mut()
         {
-            title.style = Style::new().add_modifier(Modifier::REVERSED);
+            title.style = selection();
             let padding = usize::from(area.width).saturating_sub(title.width());
             title.spans.push(Span::raw(" ".repeat(padding)));
         }

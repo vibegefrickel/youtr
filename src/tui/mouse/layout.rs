@@ -2,7 +2,7 @@
 
 use ratatui::layout::{Position, Rect};
 
-/// Empty until the first draw.
+/// The layout is empty until the first draw.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct ScreenLayout {
     pub(crate) screen: Rect,

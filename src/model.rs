@@ -24,7 +24,7 @@ impl ChannelId {
     }
 
     /// The public Atom feed of the full-length uploads: the `UULF` playlist of the channel. It
-    /// holds no shorts and no live streams. No API key, no login.
+    /// holds no shorts and no live streams. The feed needs no API key and no login.
     pub(crate) fn feed_url(&self, base: &str) -> String {
         let rest = self.0.strip_prefix("UC").unwrap_or(&self.0);
         format!("{base}/feeds/videos.xml?playlist_id=UULF{rest}")
@@ -33,7 +33,7 @@ impl ChannelId {
     /// The thumbnail cache key of an avatar. A short hash of the URL is part of it, so a new
     /// avatar gets a new cache file. The key stays in `[A-Za-z0-9_-]`.
     pub(crate) fn avatar_key(&self, url: &str) -> String {
-        // FNV-1a: stable across runs, unlike the hasher of the standard library.
+        // FNV-1a gives the same hash in every run. The hasher of the standard library does not.
         let hash = url.bytes().fold(0x811c_9dc5_u32, |hash, byte| {
             (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
         });
@@ -101,7 +101,7 @@ impl fmt::Display for VideoId {
 pub(crate) struct Channel {
     pub(crate) id: ChannelId,
     pub(crate) name: String,
-    /// The avatar picture, when a fetch found one. The feed does not carry it.
+    /// The avatar picture that a fetch found, or `None`. The feed does not carry it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) avatar_url: Option<String>,
 }
@@ -115,6 +115,10 @@ pub(crate) struct Video {
     pub(crate) published: DateTime<Utc>,
     /// The feed links a short as `https://www.youtube.com/shorts/<id>`. youtr hides it.
     pub(crate) is_short: bool,
+    /// The length in seconds. The yt-dlp list names it. The feeds do not, so a video from the
+    /// feeds has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) duration: Option<u32>,
 }
 
 /// The feed of one channel as youtr keeps it: the newest entries first, shorts included, so
@@ -123,9 +127,30 @@ pub(crate) struct Video {
 pub(crate) struct ChannelFeed {
     pub(crate) channel: Channel,
     pub(crate) videos: Vec<Video>,
-    /// When the last fetch succeeded. `None` for a channel that never loaded.
+    /// The time of the last successful fetch. `None` for a channel that never loaded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) fetched_at: Option<DateTime<Utc>>,
+    /// The facts of the channel page. The value is `None` until a channel page loads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) about: Option<ChannelAbout>,
+}
+
+/// The facts of the channel page that the feed does not carry, for the header of the grid.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ChannelAbout {
+    /// The handle with its `@`, as in `@veritasium`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) handle: Option<String>,
+    /// The description of the channel, as plain text with line breaks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) description: Option<String>,
+}
+
+/// What one load of a channel page found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ChannelPage {
+    pub(crate) avatar_url: String,
+    pub(crate) about: ChannelAbout,
 }
 
 impl ChannelFeed {
@@ -134,6 +159,7 @@ impl ChannelFeed {
             channel,
             videos: Vec::new(),
             fetched_at: None,
+            about: None,
         }
     }
 
@@ -161,6 +187,7 @@ mod tests {
             title: id.into(),
             published: Utc::now() - chrono::Duration::days(days_ago),
             is_short,
+            duration: None,
         }
     }
 

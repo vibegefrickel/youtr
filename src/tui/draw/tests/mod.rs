@@ -1,0 +1,93 @@
+//! Render tests of the whole screen on a `TestBackend`: the shared helpers. Each topic has its
+//! own file.
+
+use ratatui::{Terminal, backend::TestBackend, buffer::Cell};
+use ratatui_image::FontSize;
+
+use super::{
+    pictures::{centered_cells, place_centered},
+    *,
+};
+use crate::{
+    model::{ChannelAbout, VideoId},
+    store::Store,
+    tui::{
+        app::{Overlay, tests::feed},
+        keys::Action,
+    },
+};
+
+mod channels;
+mod header;
+mod layout;
+mod pictures;
+mod screen;
+mod windows;
+
+/// Starts no download: one key has a picture, every other key has none.
+pub(crate) struct FakePictures {
+    key: String,
+    placed: Vec<(String, Rect)>,
+}
+
+impl FakePictures {
+    pub(crate) fn with(key: &str) -> Self {
+        Self {
+            key: key.to_owned(),
+            placed: Vec::new(),
+        }
+    }
+}
+
+impl Pictures for FakePictures {
+    fn picture(&mut self, key: &str, _url: &str) -> Option<(u32, u32)> {
+        (key == self.key).then_some((320, 180))
+    }
+
+    fn place(&mut self, key: &str, cells: Rect) {
+        self.placed.push((key.to_owned(), cells));
+    }
+
+    fn font_size(&self) -> FontSize {
+        FontSize {
+            width: 8,
+            height: 16,
+        }
+    }
+}
+
+fn screen(terminal: &Terminal<TestBackend>) -> String {
+    let buffer = terminal.backend().buffer();
+    let width = usize::from(buffer.area.width);
+    let symbols: Vec<&str> = buffer.content().iter().map(Cell::symbol).collect();
+    symbols
+        .chunks(width)
+        .map(<[&str]>::concat)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Draws a screen with two channels and returns the terminal and the app.
+fn drawn_screen(width: u16, height: u16) -> (Terminal<TestBackend>, App) {
+    let mut store = Store::default();
+    store.merge(feed("UC1", "Alpha", 4, 1));
+    store.merge(feed("UC2", "Beta", 2, 3));
+    let mut app = App::new(store, 3);
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    redraw(&mut terminal, &mut app);
+    (terminal, app)
+}
+
+fn redraw(terminal: &mut Terminal<TestBackend>, app: &mut App) {
+    let mut pictures = FakePictures::with("");
+    terminal
+        .draw(|frame| draw(frame, app, &mut pictures))
+        .unwrap();
+}
+
+fn row_of(terminal: &Terminal<TestBackend>, row: u16) -> String {
+    let buffer = terminal.backend().buffer();
+    (0..buffer.area.width)
+        .map(|column| buffer[(column, row)].symbol())
+        .collect()
+}

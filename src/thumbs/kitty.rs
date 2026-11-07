@@ -4,8 +4,8 @@
 //! after some scrolling.
 //!
 //! A clear of the screen (`ESC [ 2 J`) deletes the visible placements and then every picture
-//! without a placement. kitty, Ghostty and the libghostty in herdr all do this. ratatui clears the
-//! screen when the size changes, so a resize to a new size sends every picture again.
+//! without a placement. kitty, Ghostty and the libghostty in herdr all do this. When the size
+//! changes, ratatui clears the screen, so a resize to a new size sends every picture again.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -131,7 +131,7 @@ fn place(bytes: &mut Vec<u8>, id: u32, cells: Rect) {
     );
 }
 
-/// `d=i`: the placement goes, the picture stays in the terminal for a later placement.
+/// `d=i`: the placement goes, and the picture stays in the terminal for a later placement.
 fn delete_placement(bytes: &mut Vec<u8>, id: u32) {
     bytes.extend_from_slice(format!("\x1b_Ga=d,d=i,i={id},p={PLACEMENT},q=2\x1b\\").as_bytes());
 }

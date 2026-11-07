@@ -1,6 +1,6 @@
-//! The terminal UI: the channel list on the left, the thumbnail grid on the right, a status
-//! line at the bottom, and vim keys. This module sets up the terminal and reads its events. The
-//! session runs the loop.
+//! The terminal UI: the channel list on the left, the thumbnail grid on the right, the status
+//! bar and the message row at the bottom, and vim keys. This module sets up the terminal and
+//! reads its events. The session runs the loop.
 
 mod app;
 mod draw;
@@ -46,7 +46,8 @@ pub(crate) async fn run(config: Config, paths: Paths) -> anyhow::Result<()> {
     let result = session
         .event_loop(&mut terminal, &mut thumbs, messages)
         .await;
-    // The terminal keeps a picture until a delete. The next program must not inherit them.
+    // The terminal keeps each picture until a delete. The next program must not inherit the
+    // pictures.
     if let Err(error) = thumbs.delete_all(terminal.backend_mut()) {
         tracing::warn!(%error, "delete the pictures at the end");
     }
@@ -78,8 +79,8 @@ fn restore_terminal() {
 }
 
 /// A panic of the UI thread restores the terminal before its message. A panic of a background
-/// task goes to the log only, because tokio catches it, the TUI goes on, and a message on
-/// stderr breaks the screen.
+/// task goes to the log only, because tokio catches it and the TUI goes on. A message on stderr
+/// breaks the screen.
 fn install_panic_hook() {
     let ui_thread = std::thread::current().id();
     let hook = std::panic::take_hook();

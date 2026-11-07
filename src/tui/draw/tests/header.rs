@@ -1,0 +1,82 @@
+//! The header above the grid.
+
+use super::*;
+
+#[test]
+fn the_header_shows_the_facts_of_the_channel_above_a_rule() {
+    let (mut terminal, mut app) = drawn_screen(120, 30);
+    let feed = &mut app.store.feeds[0];
+    feed.fetched_at = Some(chrono::Utc::now());
+    feed.about = Some(ChannelAbout {
+        handle: Some("@alpha".to_owned()),
+        description: Some("\n  Science & more.  \nSecond line".to_owned()),
+    });
+    app.downloads.files.insert(VideoId::new("UC1-2"));
+    app.channel_cursor = PINNED;
+    redraw(&mut terminal, &mut app);
+    let text = screen(&terminal);
+    let videos = app.mouse.layout.videos;
+    // The picture box sits one column in and is eight columns wide. The text follows after one
+    // column of padding.
+    let text_column = usize::from(videos.x + 1 + 8 + 2);
+    let row = |y| {
+        row_of(&terminal, y)
+            .chars()
+            .skip(text_column)
+            .collect::<String>()
+    };
+    assert!(row(0).starts_with("Alpha  @alpha "), "{text}");
+    assert!(
+        row(1).starts_with("1 day ago, about 1 video a day "),
+        "{text}"
+    );
+    assert!(
+        row(2).starts_with("4 unwatched, 1 downloaded, checked just now "),
+        "{text}"
+    );
+    assert!(row(3).starts_with("Science & more. "), "{text}");
+    let rule = row_of(&terminal, 4);
+    assert!(
+        rule.chars()
+            .skip(usize::from(videos.x))
+            .all(|symbol| symbol == '─'),
+        "{text}"
+    );
+    // The grid starts below the rule.
+    assert!(app.mouse.layout.cells.iter().all(|(_, cell)| cell.y > 4));
+}
+
+#[test]
+fn the_header_of_a_pinned_entry_shows_the_counts_of_the_grid() {
+    let (mut terminal, mut app) = drawn_screen(120, 30);
+    let text_column = usize::from(app.mouse.layout.videos.x + 1 + 8 + 2);
+    let row = |terminal: &Terminal<TestBackend>, y| {
+        row_of(terminal, y)
+            .chars()
+            .skip(text_column)
+            .collect::<String>()
+    };
+    assert!(row(&terminal, 0).starts_with("All "));
+    assert!(row(&terminal, 2).starts_with("6 videos, 6 unwatched "));
+    // A channel without a page, a feed check or an unwatched video shows what it has.
+    app.store
+        .watched
+        .extend((0..2).map(|index| VideoId::new(format!("UC2-{index}"))));
+    app.channel_cursor = PINNED + 1;
+    redraw(&mut terminal, &mut app);
+    let text = screen(&terminal);
+    assert_eq!(row(&terminal, 0).trim_end(), "Beta", "{text}");
+    assert_eq!(row(&terminal, 2).trim_end(), "all watched", "{text}");
+    assert_eq!(row(&terminal, 3).trim_end(), "", "{text}");
+}
+
+#[test]
+fn a_narrow_grid_gets_a_one_row_header() {
+    let (terminal, app) = drawn_screen(20, 30);
+    let videos = app.mouse.layout.videos;
+    let text = screen(&terminal);
+    let header = row_of(&terminal, videos.y);
+    assert!(header.starts_with(" All"), "{text}");
+    let rule = row_of(&terminal, videos.y + 1);
+    assert!(rule.chars().all(|symbol| symbol == '─'), "{text}");
+}

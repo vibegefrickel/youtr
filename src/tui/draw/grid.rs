@@ -9,6 +9,7 @@ use ratatui::{
     widgets::{Block, Paragraph},
 };
 use ratatui_image::FontSize;
+use unicode_width::UnicodeWidthStr as _;
 
 use crate::{
     model::Video,
@@ -49,7 +50,8 @@ impl Grid {
         let pixel_height = inner_width * cell_width * 9 / 16;
         let rows = (pixel_height + cell_height / 2) / cell_height;
         let picture_rows = u16::try_from(rows).unwrap_or(u16::MAX).max(4);
-        // The frame around the picture, the title line and the age line. The rows touch.
+        // The picture rows, then 2 rows for the frame, then the title line and the age line. The
+        // rows touch.
         let cell_height = picture_rows + 2 + 2;
         Self {
             area,
@@ -108,7 +110,7 @@ fn draw_cells(
         let state = CellState {
             focused: index == app.video_cursor && app.pane == Pane::Videos,
             watched: app.store.watched.contains(&video.id),
-            marker: app.download_marker(&video.id),
+            marker: app.downloads.marker(&video.id),
         };
         draw_cell(frame, pictures, video, grid, cell, &state, now);
         cells.push((index, cell));
@@ -126,7 +128,7 @@ fn draw_cell(
     state: &CellState,
     now: DateTime<Utc>,
 ) {
-    // As the cursor of the schnattr timeline, the cursor shows only in the focused grid.
+    // The cursor shows only in the focused grid, so only one pane shows a selection frame.
     let border = if state.focused {
         Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD)
     } else {
@@ -169,5 +171,14 @@ fn draw_cell(
         .into_iter()
         .flatten()
         .collect();
-    frame.render_widget(Paragraph::new(parts.join(" ")).style(text), meta);
+    let mut line = parts.join(" ");
+    // The length tells before the play whether the video fits the moment. A narrow cell drops
+    // it, so the age never gets cut.
+    if let Some(seconds) = video.duration {
+        let with_length = format!("{line} · {}", format::duration(seconds));
+        if with_length.width() <= usize::from(meta.width) {
+            line = with_length;
+        }
+    }
+    frame.render_widget(Paragraph::new(line).style(text), meta);
 }

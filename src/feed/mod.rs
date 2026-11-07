@@ -5,6 +5,7 @@
 pub(crate) mod avatar;
 mod fetch;
 pub(crate) mod import;
+mod listing;
 mod parse;
 mod refresh;
 

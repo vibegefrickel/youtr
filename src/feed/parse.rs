@@ -46,6 +46,7 @@ pub(super) fn parse(xml: &[u8]) -> anyhow::Result<ChannelFeed> {
         },
         videos,
         fetched_at: Some(Utc::now()),
+        about: None,
     })
 }
 
@@ -86,6 +87,7 @@ fn parse_entry(channel: &ChannelId, entry: &feed_rs::model::Entry) -> Option<Vid
             .links
             .iter()
             .any(|link| link.href.contains("/shorts/")),
+        duration: None,
     })
 }
 

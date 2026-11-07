@@ -1,16 +1,15 @@
 # youtr
 
-youtr is a terminal browser for the YouTube channels that you follow. It reads the public RSS
-feed of each channel and shows the full-length videos as a thumbnail grid. It downloads a video
-with [yt-dlp](https://github.com/yt-dlp/yt-dlp) and plays the file in [mpv](https://mpv.io/). No
-API key, no login, no shorts, no recommendations.
+youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
+videos of each channel with [yt-dlp](https://github.com/yt-dlp/yt-dlp) and shows them as a
+thumbnail grid. It downloads a video with yt-dlp and plays the file in [mpv](https://mpv.io/).
+youtr needs no API key and no login. It shows no shorts and no recommendations.
 
-youtr draws pictures through the Kitty graphics protocol. It is tested in
+youtr draws pictures through the Kitty graphics protocol. The maintainer tests it in
 [Ghostty](https://ghostty.org/).
 
-**Status:** youtr is in development and has no release yet. The TUI is not usable yet. The
-maintainer tests it until the end of 2026. The first release comes in Q1 2027 at the earliest.
-`docs/PLAN.md` holds the plan.
+**Status:** youtr is in development and has no release yet. The maintainer tests it until the
+end of 2026. The first release comes in Q1 2027 at the earliest. `docs/PLAN.md` holds the plan.
 
 ## Install
 
@@ -37,8 +36,8 @@ install into another prefix. `just uninstall` removes the binary again.
 `youtr refresh` fetches the feeds without the TUI. `youtr paths` shows where youtr keeps its
 files.
 
-If the terminal is narrower than 60 columns, the channel list sits above the grid. Else it
-sits left of the grid.
+If the terminal is narrower than 60 columns, the channel list sits above the grid. If the
+terminal has 60 columns or more, the channel list sits left of the grid.
 
 ## Controls
 
@@ -47,12 +46,12 @@ sits left of the grid.
 | `j` / `k` | Move down / up |
 | `h` / `l` | Left pane / right pane, or move in the row |
 | `g` `g` / `G` | First / last |
-| `Enter` | Play the video. If it is not downloaded yet, download it first. |
+| `Enter` | Play the video. If the video has no downloaded file, youtr downloads it first. |
 | `p` | Stream the video in mpv, without a download |
 | `r` | Refresh all feeds and channel avatars |
 | `w` | Mark the video as watched, or unmark it. A new mark deletes the downloaded file. |
-| `d` | Download the video without a play afterwards |
-| `s` | Show the downloads. `j` / `k` select a download, `c` cancels it. |
+| `d` | Download the video without playback |
+| `s` | Show the downloads. `j` / `k` select a download, and `c` cancels it. |
 | `W` | Mark all unwatched videos of the selected entry as watched. youtr asks first. |
 | `o` | Open the video or the channel in the browser |
 | `y` | Copy the URL of the video or the channel |
@@ -72,7 +71,7 @@ sits left of the grid.
 
 ## Configuration
 
-`~/.config/youtr/config.toml`. All keys are optional:
+youtr reads its configuration from `~/.config/youtr/config.toml`. All keys are optional:
 
 ```toml
 download_dir = "~/Downloads/youtube"
@@ -108,9 +107,9 @@ just --list   # all recipes
 
 ## AI assistance
 
-youtr is written with the help of Claude by Anthropic, mainly the models Claude Opus and Claude
-Fable. The maintainer reviews and tests each change.
+The maintainer writes youtr with the help of Claude by Anthropic, mainly with the models Claude
+Opus and Claude Fable. The maintainer reviews and tests each change.
 
 ## License
 
-MIT. See `LICENSE`.
+youtr has the MIT license. See `LICENSE`.

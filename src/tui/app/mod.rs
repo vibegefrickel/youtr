@@ -11,7 +11,7 @@ mod status;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::HashSet;
 
 use crate::{
     model::{ChannelFeed, ChannelId, VideoId},
@@ -19,8 +19,9 @@ use crate::{
     tui::{keys::Action, mouse::MouseState},
 };
 
-pub(crate) use downloads::Running;
-pub(crate) use status::{Mode, Status};
+pub(crate) use download_window::WindowCursor;
+pub(crate) use downloads::{Downloads, Running};
+pub(crate) use status::{Mode, Overlay, Status};
 
 /// The `All` grid stops here, so a long channel list keeps the grid fast.
 const ALL_LIMIT: usize = 200;
@@ -74,8 +75,8 @@ pub(crate) struct App {
     /// The channel ids in display order. Channel pane entry `n` is `order[n - PINNED]`.
     pub(crate) order: Vec<ChannelId>,
     pub(crate) channel_cursor: usize,
-    /// The first channel below the pinned entries on the screen. In a short pane, the first
-    /// entry of the whole list, pinned entries included.
+    /// The first channel below the pinned entries on the screen. In a short pane, it is the
+    /// first entry of the whole list, and the pinned entries count too.
     pub(crate) channel_scroll: usize,
     /// The pane is too short for the pinned entries and one channel, so the whole list scrolls.
     pub(crate) channel_list: ChannelList,
@@ -90,29 +91,11 @@ pub(crate) struct App {
     pub(crate) grid_rows: usize,
     pub(crate) status: Status,
     pub(crate) refreshing: bool,
-    /// The yt-dlp runs, in the order of their start.
-    pub(crate) downloads: Vec<Running>,
-    /// The cursor of the downloads window (`s`), when it is open.
-    pub(crate) downloads_window: Option<usize>,
-    /// The ids of the files in the download directory.
-    pub(crate) downloaded: HashSet<VideoId>,
-    /// The videos of a `W` that waits for its `y`.
-    pub(crate) pending_marks: Option<Vec<VideoId>>,
+    pub(crate) downloads: Downloads,
+    /// What takes the keys before the panes. `None` while the panes take them.
+    pub(crate) overlay: Option<Overlay>,
     /// The `/` filter. The channel list shows only the names that contain it.
     pub(crate) filter: String,
-    /// The user types the filter, so the letters go into it.
-    pub(crate) filtering: bool,
-    pub(crate) help: bool,
-    /// The videos that wait for yt-dlp, the next one first.
-    pub(crate) queue: VecDeque<VideoId>,
-    /// The video of `Enter`. Only this download starts mpv when it is done.
-    pub(crate) play_after: Option<VideoId>,
-    /// The failed downloads. The automatic queue skips them until the next start.
-    pub(crate) failed: HashSet<VideoId>,
-    /// The cancelled downloads. The automatic queue skips them until the next start.
-    pub(crate) cancelled: HashSet<VideoId>,
-    /// The videos of `d`, which download without a play afterwards.
-    pub(crate) wanted: Vec<VideoId>,
     /// Premieres, live streams and videos for members first. The grid hides them until the
     /// next start.
     pub(crate) not_out_yet: HashSet<VideoId>,
@@ -138,19 +121,10 @@ impl App {
             grid_rows: 1,
             status: Status::default(),
             refreshing: false,
-            downloads: Vec::new(),
-            downloads_window: None,
-            downloaded: HashSet::new(),
-            pending_marks: None,
+            downloads: Downloads::default(),
+            overlay: None,
             not_out_yet: HashSet::new(),
             filter: String::new(),
-            filtering: false,
-            help: false,
-            queue: VecDeque::new(),
-            play_after: None,
-            failed: HashSet::new(),
-            cancelled: HashSet::new(),
-            wanted: Vec::new(),
             mouse: MouseState::default(),
         };
         app.refresh_order();
@@ -170,14 +144,17 @@ impl App {
         self.keep_selection(|app| app.store.merge(feed));
     }
 
+    /// A premiere, a live stream or a video for the members first leaves the grid, the counts
+    /// and the queue until the next start.
     pub(crate) fn hide_not_out_yet(&mut self, video: VideoId) {
         self.keep_selection(|app| {
+            app.downloads.forget(&video);
             app.not_out_yet.insert(video);
         });
     }
 
     /// Runs `change` and sorts the channels again. The cursors stay on the same channel and the
-    /// same video, also when the channel moves in the list.
+    /// same video. When the channel moves in the list, they stay too.
     fn keep_selection(&mut self, change: impl FnOnce(&mut Self)) {
         let channel = self.selected_channel().cloned();
         let video = self.selected_video().map(|video| video.id.clone());
@@ -199,16 +176,20 @@ impl App {
 
     /// Gives the action its meaning in the current pane.
     pub(crate) fn apply(&mut self, action: Action) -> Option<Command> {
-        // The help screen takes the next key, whatever it is.
-        if self.help {
-            self.help = false;
-            return None;
-        }
-        if self.downloads_window.is_some() {
-            return self.apply_download_window(action);
+        match &self.overlay {
+            // The help screen takes the next key, whatever it is.
+            Some(Overlay::Help) => {
+                self.overlay = None;
+                return None;
+            }
+            Some(Overlay::Downloads(_)) => return self.apply_download_window(action),
+            _ => {}
         }
         // A question takes the next key: `y` confirms it, every other key cancels it.
-        if let Some(videos) = self.pending_marks.take() {
+        if let Some(Overlay::Confirm(videos)) = self
+            .overlay
+            .take_if(|overlay| matches!(overlay, Overlay::Confirm(_)))
+        {
             self.status.question = None;
             if action == Action::Yes {
                 return Some(self.mark_all(videos));
@@ -218,11 +199,11 @@ impl App {
         }
         match action {
             Action::Help => {
-                self.help = true;
+                self.overlay = Some(Overlay::Help);
                 None
             }
             Action::Downloads => {
-                self.downloads_window = Some(0);
+                self.overlay = Some(Overlay::Downloads(WindowCursor::default()));
                 None
             }
             Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => self.zoom(action),

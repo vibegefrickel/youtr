@@ -14,7 +14,7 @@ const MAX_HEIGHT: u32 = 360;
 /// The grey, dimmed variant for a watched video.
 const WATCHED_SUFFIX: &str = ":watched";
 /// The square copies of the channel pane and of the header. Each shares the file of the plain
-/// key and has its own Kitty id, so the grid, the channel pane and the header place it apart.
+/// key. Each has its own Kitty id, so the grid, the channel pane and the header place it apart.
 const SQUARE_SUFFIXES: [&str; 2] = [":small", ":header"];
 const WATCHED_BRIGHTNESS: i32 = -60;
 
@@ -53,7 +53,7 @@ impl Task {
         }
     }
 
-    /// The cache file wins over the network. A file that does not decode goes away, so the
+    /// The cache file wins over the network. youtr erases a file that does not decode, so the
     /// next start downloads it again.
     async fn load(&self) -> Result<RgbImage> {
         let square_plain = SQUARE_SUFFIXES

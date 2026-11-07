@@ -1,4 +1,5 @@
-//! The short texts of the grid: the age of a video and its cut title.
+//! The short texts of the grid and the header: the age of a video, the upload rhythm of a
+//! channel and the cut title.
 
 use chrono::{DateTime, Utc};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -24,7 +25,60 @@ pub(crate) fn age(published: DateTime<Utc>, now: DateTime<Utc>) -> String {
     format!("{count} {unit}{plural} ago")
 }
 
-/// One line of at most `width` columns that ends in `…` when text is missing.
+/// The length of a video as a player shows it: `4:05`, or `1:02:03` from one hour.
+pub(crate) fn duration(seconds: u32) -> String {
+    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes}:{seconds:02}")
+    }
+}
+
+/// How often a channel uploads, from `count` videos between `oldest` and `newest`. A rate
+/// tells more about a channel than the count of videos that the store happens to keep.
+pub(crate) fn rhythm(count: usize, oldest: DateTime<Utc>, newest: DateTime<Utc>) -> Option<String> {
+    const DAY: i64 = 24;
+    let gaps = i64::try_from(count.checked_sub(1)?).ok()?;
+    let span = (newest - oldest).num_hours();
+    if gaps == 0 || span <= 0 {
+        return None;
+    }
+    let text = if span <= gaps * DAY {
+        per(round_div(gaps * DAY, span), "day")
+    } else if span <= gaps * DAY * 7 {
+        per(round_div(gaps * DAY * 7, span), "week")
+    } else if span <= gaps * DAY * 30 {
+        per(round_div(gaps * DAY * 30, span), "month")
+    } else if span <= gaps * DAY * 365 {
+        every(round_div(span, gaps * DAY * 30), "month")
+    } else {
+        every(round_div(span, gaps * DAY * 365), "year")
+    };
+    Some(text)
+}
+
+/// `about 3 videos a week`.
+fn per(count: i64, unit: &str) -> String {
+    let plural = if count == 1 { "" } else { "s" };
+    format!("about {count} video{plural} a {unit}")
+}
+
+/// `about 1 video every 2 months`, or `a month` for one.
+fn every(count: i64, unit: &str) -> String {
+    if count == 1 {
+        format!("about 1 video a {unit}")
+    } else {
+        format!("about 1 video every {count} {unit}s")
+    }
+}
+
+/// The quotient of two positive numbers, rounded half up.
+fn round_div(dividend: i64, divisor: i64) -> i64 {
+    (2 * dividend + divisor) / (2 * divisor)
+}
+
+/// One line of at most `width` columns. When text is missing, the line ends in `…`.
 pub(crate) fn cut(text: &str, width: usize) -> String {
     wrap_title(text, width, 1)
         .into_iter()
@@ -66,6 +120,35 @@ pub(crate) fn wrap_title(title: &str, width: usize, lines: usize) -> Vec<String>
     wrapped
 }
 
+/// The text in at most `width` cells. A cut text ends in `…`, so the reader sees that text is
+/// missing. Unlike `cut`, this keeps the spaces between the parts of the status bar.
+pub(crate) fn truncate(text: &str, width: usize) -> String {
+    if text.width() <= width {
+        return text.to_owned();
+    }
+    if width == 0 {
+        return String::new();
+    }
+    let mut kept = before_ellipsis(text, width);
+    kept.push('…');
+    kept
+}
+
+/// The start of the text that leaves one cell for the `…`.
+fn before_ellipsis(text: &str, width: usize) -> String {
+    let mut kept = String::new();
+    let mut used = 0;
+    for character in text.chars() {
+        let character_width = character.width().unwrap_or(0);
+        if used + character_width + 1 > width {
+            break;
+        }
+        kept.push(character);
+        used += character_width;
+    }
+    kept
+}
+
 /// A word wider than the cell breaks between characters, because it never fits on a line.
 fn split_long(word: &str, width: usize) -> Vec<String> {
     let mut pieces = vec![String::new()];
@@ -86,17 +169,7 @@ fn split_long(word: &str, width: usize) -> Vec<String> {
 
 /// Cuts the line so that the `…` still fits into the width.
 fn with_ellipsis(line: &str, width: usize) -> String {
-    let mut kept = String::new();
-    let mut used = 0;
-    for character in line.chars() {
-        let character_width = character.width().unwrap_or(0);
-        if used + character_width + 1 > width {
-            break;
-        }
-        kept.push(character);
-        used += character_width;
-    }
-    let mut kept = kept.trim_end().to_owned();
+    let mut kept = before_ellipsis(line, width).trim_end().to_owned();
     kept.push('…');
     kept
 }
@@ -122,6 +195,43 @@ mod tests {
         assert_eq!(ago(Duration::days(65)), "2 months ago");
         assert_eq!(ago(Duration::days(400)), "1 year ago");
         assert_eq!(ago(Duration::days(800)), "2 years ago");
+    }
+
+    #[test]
+    fn duration_reads_as_in_a_player() {
+        assert_eq!(duration(0), "0:00");
+        assert_eq!(duration(245), "4:05");
+        assert_eq!(duration(1365), "22:45");
+        assert_eq!(duration(3723), "1:02:03");
+    }
+
+    #[test]
+    fn rhythm_names_the_rate_in_the_nearest_unit() {
+        let now = Utc::now();
+        let rhythm = |count, days| rhythm(count, now - Duration::days(days), now);
+        assert_eq!(rhythm(15, 7).as_deref(), Some("about 2 videos a day"));
+        assert_eq!(rhythm(15, 14).as_deref(), Some("about 1 video a day"));
+        assert_eq!(rhythm(15, 35).as_deref(), Some("about 3 videos a week"));
+        assert_eq!(rhythm(15, 98).as_deref(), Some("about 1 video a week"));
+        assert_eq!(rhythm(15, 210).as_deref(), Some("about 2 videos a month"));
+        assert_eq!(rhythm(15, 420).as_deref(), Some("about 1 video a month"));
+        assert_eq!(
+            rhythm(15, 1260).as_deref(),
+            Some("about 1 video every 3 months")
+        );
+        assert_eq!(
+            rhythm(3, 1460).as_deref(),
+            Some("about 1 video every 2 years")
+        );
+        assert_eq!(rhythm(2, 400).as_deref(), Some("about 1 video a year"));
+    }
+
+    #[test]
+    fn rhythm_needs_two_videos_at_different_times() {
+        let now = Utc::now();
+        assert_eq!(rhythm(0, now, now), None);
+        assert_eq!(rhythm(1, now - Duration::days(9), now), None);
+        assert_eq!(rhythm(5, now, now), None);
     }
 
     #[test]
