@@ -7,6 +7,6 @@ mod mpv;
 mod outcome;
 
 pub(crate) use download::download;
-pub(crate) use files::{downloaded_ids, find_downloaded};
+pub(crate) use files::{downloaded_ids, erase_partial, find_downloaded};
 pub(crate) use mpv::{play, stream};
 pub(crate) use outcome::is_not_out_yet;

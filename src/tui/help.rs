@@ -3,7 +3,7 @@
 
 use ratatui::{
     Frame,
-    layout::{Constraint, Layout},
+    layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style, Stylize},
     text::{Line, Span},
     widgets::{Block, Borders, Clear, Padding, Paragraph},
@@ -45,6 +45,7 @@ const COLUMNS: [&[Section]; 2] = [
             "youtr",
             &[
                 ("?", "this help"),
+                ("s", "downloads, c cancels"),
                 ("q ctrl+c", "quit"),
                 ("y", "confirm, other key cancels"),
             ],
@@ -56,7 +57,8 @@ const COLUMNS: [&[Section]; 2] = [
             &[
                 ("enter", "play, download first"),
                 ("p", "stream, no download"),
-                ("w / d", "watched on / off"),
+                ("w", "watched on / off"),
+                ("d", "download, no play"),
                 ("W", "mark all as watched"),
                 ("o", "open in the browser"),
                 ("y", "copy the URL"),
@@ -92,24 +94,10 @@ const _: () = assert!(2 * (KEY_WIDTH + TEXT_WIDTH) + GAP + 4 <= 80 - 2);
 
 /// The help box in the middle of the screen, over the panes.
 pub(crate) fn draw(frame: &mut Frame<'_>) {
-    let area = frame.area();
-    if area.width < 10 || area.height < 4 {
+    let Some((rect, wide)) = window(frame.area()) else {
         return;
-    }
-    let column = KEY_WIDTH + TEXT_WIDTH;
-    let two_columns = 2 * column + GAP + 4;
-    // A narrow screen gets one column with every section, so no description gets cut.
-    let wide = area.width >= two_columns;
-    let (width, height) = if wide {
-        let rows = COLUMNS.iter().map(|sections| rows(sections)).max();
-        (two_columns, rows.unwrap_or_default() + 2)
-    } else {
-        (column + 4, rows(&COLUMNS.concat()) + 2)
     };
-    let rect = area.centered(
-        Constraint::Length(width.min(area.width)),
-        Constraint::Length(height.min(area.height)),
-    );
+    let column = KEY_WIDTH + TEXT_WIDTH;
     frame.render_widget(Clear, rect);
     let block = Block::default()
         .borders(Borders::ALL)
@@ -132,6 +120,29 @@ pub(crate) fn draw(frame: &mut Frame<'_>) {
     for (sections, area) in COLUMNS.iter().zip([left, right]) {
         frame.render_widget(Paragraph::new(lines(sections)), area);
     }
+}
+
+/// The rect of the help in the middle of `area`, and whether it has two columns. The downloads
+/// window takes the same rect, so both windows have one size. `None` on a tiny screen.
+pub(crate) fn window(area: Rect) -> Option<(Rect, bool)> {
+    if area.width < 10 || area.height < 4 {
+        return None;
+    }
+    let column = KEY_WIDTH + TEXT_WIDTH;
+    let two_columns = 2 * column + GAP + 4;
+    // A narrow screen gets one column with every section, so no description gets cut.
+    let wide = area.width >= two_columns;
+    let (width, height) = if wide {
+        let rows = COLUMNS.iter().map(|sections| rows(sections)).max();
+        (two_columns, rows.unwrap_or_default() + 2)
+    } else {
+        (column + 4, rows(&COLUMNS.concat()) + 2)
+    };
+    let rect = area.centered(
+        Constraint::Length(width.min(area.width)),
+        Constraint::Length(height.min(area.height)),
+    );
+    Some((rect, wide))
 }
 
 /// One column: a heading per section, a key per row, an empty row between sections.

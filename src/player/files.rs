@@ -20,6 +20,32 @@ pub(crate) fn downloaded_ids(download_dir: &Path) -> HashSet<VideoId> {
     video_files(download_dir).map(|(id, _)| id).collect()
 }
 
+/// Erases what a stopped yt-dlp run of the video leaves: `.part` and `.ytdl` files and the
+/// single streams before the merge. A finished video file stays. Returns the erased count.
+pub(crate) fn erase_partial(download_dir: &Path, video: &VideoId) -> usize {
+    let marker = format!("[{}]", video.as_str());
+    std::fs::read_dir(download_dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.contains(&marker))
+        })
+        .filter(|path| video_id_of(path).as_ref() != Some(video))
+        .filter(|path| match std::fs::remove_file(path) {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::warn!(path = %path.display(), %error, "erase a partial download");
+                false
+            }
+        })
+        .count()
+}
+
 /// A missing directory has no files.
 fn video_files(download_dir: &Path) -> impl Iterator<Item = (VideoId, PathBuf)> {
     std::fs::read_dir(download_dir)
@@ -111,5 +137,34 @@ mod tests {
     fn find_downloaded_missing_directory() {
         let found = find_downloaded(Path::new("/does/not/exist"), &VideoId::new("abc123"));
         assert!(found.is_none());
+    }
+
+    #[test]
+    fn erase_partial_keeps_finished_files_and_other_videos() {
+        let dir = tempdir().unwrap();
+        let names = [
+            "Done [abc12345678].mp4",
+            "Done [abc12345678].f399.mp4.part",
+            "Done [abc12345678].f251.webm",
+            "Done [abc12345678].mp4.ytdl",
+            "Other [xyz12345678].mp4.part",
+        ];
+        for name in names {
+            fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        assert_eq!(erase_partial(dir.path(), &VideoId::new("abc12345678")), 3);
+        let mut left: Vec<String> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            ["Done [abc12345678].mp4", "Other [xyz12345678].mp4.part"]
+        );
+        assert_eq!(
+            erase_partial(&dir.path().join("missing"), &VideoId::new("a")),
+            0
+        );
     }
 }

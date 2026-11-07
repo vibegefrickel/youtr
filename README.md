@@ -50,7 +50,9 @@ sits left of the grid.
 | `Enter` | Play the video. If it is not downloaded yet, download it first. |
 | `p` | Stream the video in mpv, without a download |
 | `r` | Refresh all feeds and channel avatars |
-| `w` / `d` | Mark the video as watched, or unmark it. A new mark deletes the downloaded file. |
+| `w` | Mark the video as watched, or unmark it. A new mark deletes the downloaded file. |
+| `d` | Download the video without a play afterwards |
+| `s` | Show the downloads. `j` / `k` select a download, `c` cancels it. |
 | `W` | Mark all unwatched videos of the selected entry as watched. youtr asks first. |
 | `o` | Open the video or the channel in the browser |
 | `y` | Copy the URL of the video or the channel |
@@ -79,6 +81,7 @@ yt_dlp_args = []
 mpv = "mpv"
 mpv_args = []
 parallel_fetches = 8
+parallel_downloads = 4  # 1 to 8
 grid_columns = 2
 auto_download_days = 7
 ```

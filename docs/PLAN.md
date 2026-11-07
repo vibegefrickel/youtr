@@ -87,9 +87,10 @@ Measured on 2026-10-30 and 2026-11-03 against live feeds:
   (`a=t`, RGB), a new or moved placement (`a=p,c=,r=,C=1`), a removed placement (`d=i`), and
   a picture that left the cache (`d=I`). The terminal scales a picture to its cells. A
   resize places every picture again. At the end, youtr deletes all of them. The key
-  `<id>:watched` is the grey, dimmed variant. The key `<id>:small` is the channel pane copy
-  of a thumbnail. Both share the file of `<id>`.
-- **Downloads** run through `yt-dlp`, one at a time, into `~/Downloads/youtube`. The output
+  `<id>:watched` is the grey, dimmed variant. The keys `<id>:small` and `<id>:header` are the
+  square copies of the channel pane and the header. All of them share the file of `<id>`.
+- **Downloads** run through `yt-dlp`, `parallel_downloads` at a time (default 4, at most 8),
+  into `~/Downloads/youtube`. The output
   template is `%(title)s [%(id)s].%(ext)s`, so youtr finds a file by its id. A file counts
   only with a video container extension. Each run gets
   `--match-filter "!is_live & live_status!=is_upcoming"`, so a live stream or a premiere writes
@@ -102,12 +103,19 @@ Measured on 2026-10-30 and 2026-11-03 against live feeds:
 - **Automatic downloads**: on start and after each refresh round, youtr queues every unwatched
   full-length video of the last `auto_download_days` days (default 7, 0 turns it off), newest
   first. Enter on a video without a file moves it to the front of the queue. Only the video of
-  Enter starts mpv after its download.
+  Enter starts mpv after its download. `d` queues a video without a play afterwards, behind the
+  video of Enter and the earlier videos of `d`, but before the automatic ones. The videos of `d`
+  keep their place when a refresh round fills the queue again.
+- **Downloads window**: `s` opens a window with the size of the help. It lists the running
+  downloads with a progress bar, then the queue. `j` and `k` select an entry, `c` cancels it,
+  and `Esc`, `q` or `s` close it. A cancel stops yt-dlp and erases the partial files of the
+  video. A cancelled video stays out of the automatic queue until the next start or an Enter.
+  The status line shows the title and the percent of one download, or the count of several.
 - **Playback** runs through `mpv` in its own window. Playback marks nothing. `p` streams the
   video without a download: yt-dlp writes `bv*[height<=1080]+ba/b` to its stdout, and mpv
   reads it from its stdin. A format in `yt_dlp_args` wins. When mpv ends, youtr ends the
   yt-dlp process.
-- **Watched**: `w` or `d` toggles the mark of one video, and `W` marks every unwatched video of the
+- **Watched**: `w` toggles the mark of one video, and `W` marks every unwatched video of the
   selected entry after a `y`. A new mark erases the downloaded file. A watched video shows a
   grey, dimmed thumbnail.
 - **Grid size**: `+` and `-` change the grid columns between 1 and 6, `0` goes back to
@@ -143,21 +151,22 @@ src/store/         the store and the channel order (mod.rs), the merge (merge.rs
 src/thumbs/        the cache and its LRU (mod.rs), the background load (load.rs), the Kitty commands (kitty.rs)
 src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the video files (files.rs), mpv (mpv.rs)
 src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
-                   desktop), app/ (state, lists, navigation, marks, filter, queue), mouse/ (handler,
-                   layout), draw/ (layout, channels, grid, pictures), keys, format, help
+                   desktop), app/ (state, lists, navigation, marks, filter, queue, downloads
+                   window), mouse/ (handler, layout), draw/ (layout, channels, header, grid,
+                   pictures, downloads window), keys, format, help
 ```
 
 ## The screen
 
 ```
- [pic] All           │ ┌──────────────────┐ ┌──────────────────┐
-       2 days ago 26 │ │    thumbnail     │ │    thumbnail     │
- [pic] Unwatched     │ │                  │ │                  │
-       2 days ago 26 │ │ A title, one li… │ │ Another title…   │
-─────────────────────┤ │ ● 2 days ago     │ │ ✓ 5 days ago     │
- [pic] Veritasium    │ └──────────────────┘ └──────────────────┘
-       2 days ago  3 │ ┌──────────────────┐ ┌──────────────────┐
-─────────────────────┴──────────────────────────────────────────
+[pc] All        26 │ [picture]  Veritasium
+[pc] 2 days ago    │ [picture]  2 days ago
+[pc] Unwatched  26 │ [picture]  15 videos, 3 unwatched
+[pc] 2 days ago    │ [picture]
+───────────────────┼──────────────────────────────────────────
+[pc] Veritasium  3 │ ┌──────────────────┐ ┌──────────────────┐
+[pc] 2 days ago    │ │    thumbnail     │ │    thumbnail     │
+───────────────────┴──────────────────────────────────────────
 Downloading "Title" 42% · 5 queued
 ```
 
@@ -169,8 +178,19 @@ Downloading "Title" 42% · 5 queued
   scroll with the channels and the line goes away. `All` shows the newest 200 full-length
   videos of every channel. `Unwatched` shows the unwatched ones. A video that `w` marks leaves
   that grid at once.
-- A channel entry shows the avatar, the name, the age of the newest video and the count of
-  unwatched videos. A long age gets cut with `…`, the count never.
+- A channel entry is two rows high, as a chat in the schnattr list. A square picture of 4
+  columns sits at the left, and the text starts one column after it. The pane has no padding.
+- The first row shows the name and the count of unwatched videos as a pill at the right edge:
+  bold black on yellow, as the unread count in schnattr. The name is bold while the count is
+  above zero. A long name gets cut with `…`, the pill never. The second row shows the age of
+  the newest video.
+- The picture is the avatar. Until the channel page names it, and for the pinned entries, the
+  newest thumbnail stands in. The channel pane and the header get a square copy from the
+  middle of the picture (keys `:small` and `:header`).
+- A header sits above the grid, as the chat header of schnattr. It shows the entry of the
+  grid: a square picture of 4 rows, the name, the age of the newest video and the counts. A
+  rule sits under it. The rule meets the line under the pinned entries in a `┼` joint. If the
+  grid is narrower than 24 columns, the header has one row without a picture.
 - The split follows schnattr. From 60 columns, the channel pane sits left of the grid. It
   takes 3/10 of the width, at least 36 columns and at most half. Below 60 columns, the
   channel pane sits above the grid with a third of the height.
@@ -182,15 +202,15 @@ Downloading "Title" 42% · 5 queued
   in whole cells, as in viewr.
 - The status line shows a question or the filter input first, then the download progress
   and the last error. It names no keys. `?` opens a help screen with every key, in two
-  columns as in schnattr, or in one column on a narrow screen. While the help is open, youtr
-  places no picture, because Kitty draws pictures above the text.
+  columns as in schnattr, or in one column on a narrow screen. While the help or the downloads
+  window is open, youtr places no picture, because Kitty draws pictures above the text.
 
 ## Mouse
 
 The wheel scrolls the pane under the pointer, without a focus change. A click selects a channel
 or a video and moves the focus. A double-click on a channel shows its videos. A double-click on
 a video plays it. A right click streams the video, and a middle click toggles its watched mark.
-A click closes the help, cancels a `W` question and ends the filter input with the filter kept.
+A click closes the help and the downloads window, cancels a `W` question and ends the filter input with the filter kept.
 The double-click compares the channel or the video, not the list position, so a refresh between
 the two clicks cannot hit another video. The loop draws only after an event that can change the screen. A
 pointer move, a key release and a focus event get no draw.
@@ -206,7 +226,10 @@ pointer move, a key release and a focus event get no draw.
 | `Enter` | enters the videos of the entry | plays the file. Without a file, downloads first, then plays. |
 | `p` | nothing | streams the video in mpv, without a download |
 | `r` | refreshes all feeds and the avatars | refreshes all feeds and the avatars |
-| `w` / `d` | nothing | toggles the watched mark. A new mark erases the downloaded file. |
+| `w` | nothing | toggles the watched mark. A new mark erases the downloaded file. |
+| `d` | nothing | downloads the video without a play afterwards |
+| `s` | opens the downloads window | opens the downloads window |
+| `c` | in the downloads window: cancels the selected download | the same |
 | `W` | marks every unwatched video of the entry, after a `y` | the same for the entry of the grid |
 | `o` | opens the channel page in the browser | opens the video in the browser |
 | `y` | copies the URL of the channel. During a question, confirms it. | copies the URL of the video. During a question, confirms it. |

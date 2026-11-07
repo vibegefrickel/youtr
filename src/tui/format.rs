@@ -24,6 +24,14 @@ pub(crate) fn age(published: DateTime<Utc>, now: DateTime<Utc>) -> String {
     format!("{count} {unit}{plural} ago")
 }
 
+/// One line of at most `width` columns that ends in `…` when text is missing.
+pub(crate) fn cut(text: &str, width: usize) -> String {
+    wrap_title(text, width, 1)
+        .into_iter()
+        .next()
+        .unwrap_or_default()
+}
+
 /// Wraps on spaces into at most `lines` lines of `width` columns. A cut title ends in `…`, so
 /// the reader sees that text is missing.
 pub(crate) fn wrap_title(title: &str, width: usize, lines: usize) -> Vec<String> {

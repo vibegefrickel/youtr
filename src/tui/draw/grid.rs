@@ -129,11 +129,9 @@ fn draw_cell(
     state: &CellState,
     now: DateTime<Utc>,
 ) {
-    // The cursor of an unfocused grid keeps a dim yellow frame, so the corners stay whole.
+    // As the cursor of the schnattr timeline, the cursor shows only in the focused grid.
     let border = if state.focused {
         Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-    } else if state.cursor {
-        Style::new().fg(Color::Yellow).add_modifier(Modifier::DIM)
     } else {
         Style::new().fg(Color::DarkGray)
     };

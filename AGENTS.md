@@ -109,8 +109,9 @@ src/store/         the store and the channel order (mod.rs), the merge (merge.rs
 src/thumbs/        the cache and its LRU (mod.rs), the background load (load.rs), the Kitty commands (kitty.rs)
 src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the video files (files.rs), mpv (mpv.rs)
 src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
-                   desktop), app/ (state, lists, navigation, marks, filter, queue), mouse/ (handler,
-                   layout), draw/ (layout, channels, grid, pictures), keys, format, help
+                   desktop), app/ (state, lists, navigation, marks, filter, queue, downloads
+                   window), mouse/ (handler, layout), draw/ (layout, channels, header, grid,
+                   pictures, downloads window), keys, format, help
 docs/PLAN.md       the design, the milestones and the open questions
 packaging/         the Homebrew formula and the installer templates
 ```

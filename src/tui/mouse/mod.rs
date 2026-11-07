@@ -69,7 +69,7 @@ impl App {
 
     /// The wheel works on the pane under it and leaves the focus where it is.
     fn wheel(&mut self, position: Position, action: Action) -> Option<Command> {
-        if self.help || self.pending_marks.is_some() {
+        if self.help || self.pending_marks.is_some() || self.downloads_window.is_some() {
             return None;
         }
         let pane = if self.mouse.layout.channels.contains(position) {
@@ -86,8 +86,8 @@ impl App {
     }
 
     fn press(&mut self, button: MouseButton, position: Position, now: Instant) -> Option<Command> {
-        // While the help, a question or the filter waits, a click counts as a key.
-        if self.help || self.pending_marks.is_some() {
+        // While the help, a window, a question or the filter waits, a click counts as a key.
+        if self.help || self.pending_marks.is_some() || self.downloads_window.is_some() {
             return self.apply(Action::Back);
         }
         if self.filtering {

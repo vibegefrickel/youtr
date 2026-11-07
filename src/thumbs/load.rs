@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
-use image::RgbImage;
+use image::{DynamicImage, RgbImage};
 use tokio::sync::mpsc;
 
 use crate::{msg::Msg, thumbs::Results};
@@ -13,9 +13,9 @@ const MAX_WIDTH: u32 = 640;
 const MAX_HEIGHT: u32 = 360;
 /// The grey, dimmed variant for a watched video.
 const WATCHED_SUFFIX: &str = ":watched";
-/// The channel pane copy. It shares the file of the plain key and has its own Kitty id, so the
-/// grid and the channel pane place it apart.
-const SMALL_SUFFIX: &str = ":small";
+/// The square copies of the channel pane and of the header. Each shares the file of the plain
+/// key and has its own Kitty id, so the grid, the channel pane and the header place it apart.
+const SQUARE_SUFFIXES: [&str; 2] = [":small", ":header"];
 const WATCHED_BRIGHTNESS: i32 = -60;
 
 /// The task shares no state with the TUI except `results`.
@@ -56,7 +56,11 @@ impl Task {
     /// The cache file wins over the network. A file that does not decode goes away, so the
     /// next start downloads it again.
     async fn load(&self) -> Result<RgbImage> {
-        let plain = self.key.strip_suffix(SMALL_SUFFIX).unwrap_or(&self.key);
+        let square_plain = SQUARE_SUFFIXES
+            .iter()
+            .find_map(|suffix| self.key.strip_suffix(suffix));
+        let square = square_plain.is_some();
+        let plain = square_plain.unwrap_or(&self.key);
         let (file_key, watched) = match plain.strip_suffix(WATCHED_SUFFIX) {
             Some(plain) => (plain, true),
             None => (plain, false),
@@ -66,7 +70,7 @@ impl Task {
             Ok(bytes) => bytes,
             Err(_) => self.download(&path).await?,
         };
-        let decoded = tokio::task::spawn_blocking(move || decode(&bytes, watched))
+        let decoded = tokio::task::spawn_blocking(move || decode(&bytes, watched, square))
             .await
             .context("join the decode task")?;
         if decoded.is_err()
@@ -107,8 +111,11 @@ impl Task {
 }
 
 /// Runs on a blocking thread. The Kitty transmit takes 24-bit RGB.
-fn decode(bytes: &[u8], watched: bool) -> Result<RgbImage> {
+fn decode(bytes: &[u8], watched: bool, square: bool) -> Result<RgbImage> {
     let mut image = image::load_from_memory(bytes).context("decode the picture")?;
+    if square {
+        image = square_middle(&image);
+    }
     if image.width() > MAX_WIDTH {
         image = image.thumbnail(MAX_WIDTH, MAX_HEIGHT);
     }
@@ -116,4 +123,13 @@ fn decode(bytes: &[u8], watched: bool) -> Result<RgbImage> {
         image = image.grayscale().brighten(WATCHED_BRIGHTNESS);
     }
     Ok(image.to_rgb8())
+}
+
+/// The square in the middle of the picture, so a 16:9 thumbnail fills a square box as an
+/// avatar does.
+fn square_middle(image: &DynamicImage) -> DynamicImage {
+    let side = image.width().min(image.height());
+    let x = (image.width() - side) / 2;
+    let y = (image.height() - side) / 2;
+    image.crop_imm(x, y, side, side)
 }

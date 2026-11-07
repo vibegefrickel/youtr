@@ -1,13 +1,17 @@
 //! Render tests of the whole screen on a `TestBackend`.
 
-use ratatui::{Terminal, backend::TestBackend, buffer::Cell};
+use ratatui::{Terminal, backend::TestBackend, buffer::Cell, style::Modifier};
 use ratatui_image::FontSize;
 
 use super::{
     pictures::{centered_cells, place_centered},
     *,
 };
-use crate::{model::VideoId, store::Store, tui::app::tests::feed};
+use crate::{
+    model::VideoId,
+    store::Store,
+    tui::{app::tests::feed, keys::Action},
+};
 
 /// Starts no download: one key has a picture, every other key has none.
 pub(crate) struct FakePictures {
@@ -87,24 +91,109 @@ fn the_help_screen_covers_the_panes_and_hides_the_pictures() {
 }
 
 #[test]
-fn a_long_age_never_cuts_the_count() {
+fn a_long_name_never_cuts_the_unwatched_pill() {
     let mut store = Store::default();
     // The store keeps 100 videos per channel, so the count is 100.
-    store.merge(feed("UC1", "Alpha", 120, 330));
+    store.merge(feed("UC1", "Alpha Bravo Charlie Delta Echo", 120, 330));
     let mut app = App::new(store, 2);
+    app.channel_cursor = PINNED;
     let mut pictures = FakePictures::with("");
-    // A narrow screen stacks the panes, so the channel pane is only 24 columns wide.
+    // A narrow screen stacks the panes, so the channel pane is 24 columns wide.
     let mut terminal = Terminal::new(TestBackend::new(24, 30)).unwrap();
     terminal
         .draw(|frame| draw(frame, &mut app, &mut pictures))
         .unwrap();
     let text = screen(&terminal);
-    assert!(text.contains("months"), "the age is missing in\n{text}");
-    assert!(text.contains("months…"), "the age is not cut in\n{text}");
+    // The pinned entries take rows 0 to 3, the line row 4, so the channel starts at row 5.
+    let name_row = row_of(&terminal, 5);
+    assert!(name_row.contains('…'), "the name is not cut in\n{text}");
+    assert!(name_row.ends_with(" 100 "), "the pill is cut in\n{text}");
+    let buffer = terminal.backend().buffer();
+    let pill = &buffer[(22, 5)];
+    assert_eq!(pill.symbol(), "0");
+    assert_eq!(pill.bg, Color::Yellow);
+    assert_eq!(pill.fg, Color::Black);
     assert!(
-        row_of(&terminal, 1).trim_end().ends_with(" 100"),
-        "the count is cut in\n{text}"
+        row_of(&terminal, 6).contains("months ago"),
+        "the age is missing in\n{text}"
     );
+}
+
+#[test]
+fn an_entry_without_unwatched_videos_has_no_pill_and_a_plain_name() {
+    let mut store = Store::default();
+    store.merge(feed("UC1", "Alpha", 2, 3));
+    let mut app = App::new(store, 2);
+    for video in app
+        .videos()
+        .iter()
+        .map(|video| video.id.clone())
+        .collect::<Vec<_>>()
+    {
+        app.store.watched.insert(video);
+    }
+    let (mut terminal, mut pictures) = (
+        Terminal::new(TestBackend::new(24, 30)).unwrap(),
+        FakePictures::with(""),
+    );
+    terminal
+        .draw(|frame| draw(frame, &mut app, &mut pictures))
+        .unwrap();
+    let name_row = row_of(&terminal, 5);
+    assert_eq!(name_row.trim_end(), "░░░░ Alpha", "{}", screen(&terminal));
+    let buffer = terminal.backend().buffer();
+    assert!(!buffer[(5, 5)].modifier.contains(Modifier::BOLD));
+    assert_ne!(buffer[(23, 5)].bg, Color::Yellow);
+}
+
+#[test]
+fn the_entry_text_starts_one_column_after_the_picture() {
+    let (terminal, _) = drawn_screen(120, 30);
+    // `All` on rows 0 and 1: four picture columns, one gap, then the name.
+    let row = row_of(&terminal, 0);
+    let start: String = row.chars().take(9).collect();
+    assert_eq!(start, "░░░░ All ", "{}", screen(&terminal));
+}
+
+#[test]
+fn the_header_shows_the_grid_entry_above_a_rule() {
+    let (mut terminal, mut app) = drawn_screen(120, 30);
+    app.channel_cursor = PINNED;
+    redraw(&mut terminal, &mut app);
+    let text = screen(&terminal);
+    let videos = app.mouse.layout.videos;
+    // The picture box sits one column in and is eight columns wide, the text follows after one
+    // column of padding.
+    let text_column = usize::from(videos.x + 1 + 8 + 2);
+    let row = |y| {
+        row_of(&terminal, y)
+            .chars()
+            .skip(text_column)
+            .collect::<String>()
+    };
+    assert!(row(0).starts_with("Alpha"), "{text}");
+    assert!(row(1).starts_with("1 day ago"), "{text}");
+    assert!(row(2).starts_with("4 videos, 4 unwatched"), "{text}");
+    let rule = row_of(&terminal, 4);
+    assert!(
+        rule.chars()
+            .skip(usize::from(videos.x))
+            .all(|symbol| symbol == '─'),
+        "{text}"
+    );
+    // The grid starts below the rule.
+    assert!(app.mouse.layout.cells.iter().all(|(_, cell)| cell.y > 4));
+}
+
+#[test]
+fn a_narrow_grid_gets_a_one_row_header() {
+    let (terminal, app) = drawn_screen(20, 30);
+    let videos = app.mouse.layout.videos;
+    let text = screen(&terminal);
+    let header = row_of(&terminal, videos.y);
+    assert!(header.starts_with(" All"), "{text}");
+    let rule = row_of(&terminal, videos.y + 1);
+    assert!(rule.chars().all(|symbol| symbol == '─'), "{text}");
 }
 
 #[test]
@@ -143,7 +232,8 @@ fn the_screen_shows_channels_titles_and_status() {
         "a pane title is still in\n{text}"
     );
     assert!(text.contains("┴"), "the joint is missing in\n{text}");
-    assert_eq!((app.channel_rows, app.grid_rows), (11, 3));
+    // The header takes five rows above the grid.
+    assert_eq!((app.channel_rows, app.grid_rows), (11, 2));
     assert_eq!(
         pictures.placed.len(),
         1,
@@ -155,8 +245,8 @@ fn the_screen_shows_channels_titles_and_status() {
         "a placed picture draws no placeholder"
     );
     assert!(
-        text.contains("─┤"),
-        "the line under All is missing in\n{text}"
+        text.contains("─┼─"),
+        "the line under All and the rule under the header are missing in\n{text}"
     );
 }
 
@@ -297,8 +387,9 @@ fn a_wide_screen_puts_the_panes_beside_each_other() {
         assert_eq!(layout.videos.right(), width, "{width}");
         let rule = row_of(&terminal, 28);
         assert_eq!(rule.chars().nth(usize::from(channels)), Some('┴'));
+        // The line under the pinned entries and the rule under the header meet in the divider.
         let line = row_of(&terminal, 4);
-        assert_eq!(line.chars().nth(usize::from(channels)), Some('┤'));
+        assert_eq!(line.chars().nth(usize::from(channels)), Some('┼'));
         assert_eq!(terminal.backend().buffer()[(channels, 0)].symbol(), "│");
     }
 }
@@ -376,4 +467,44 @@ fn a_resize_switches_between_both_layouts() {
     assert_eq!(app.mouse.layout.channels, Rect::new(0, 0, 36, 28));
     assert_eq!(app.mouse.layout.videos.x, 37);
     assert_eq!(terminal.backend().buffer()[(36, 28)].symbol(), "┴");
+}
+
+#[test]
+fn the_downloads_window_has_the_size_of_the_help_and_shows_bars() {
+    let (mut terminal, mut app) = drawn_screen(100, 30);
+    app.queue
+        .extend(["UC1-0", "UC1-1", "UC2-0"].map(VideoId::new));
+    while app.next_download(2).is_some() {}
+    app.download_progress(&VideoId::new("UC1-0"), 50.0);
+    app.apply(Action::Downloads);
+    let mut pictures = FakePictures::with("UC1-0:small");
+    terminal
+        .draw(|frame| draw(frame, &mut app, &mut pictures))
+        .unwrap();
+    let text = screen(&terminal);
+    assert!(pictures.placed.is_empty(), "the window hides the pictures");
+    for expected in [
+        " downloads: 2 running, 1 queued ",
+        "Alpha video 0",
+        "█",
+        " 50%",
+        "starting…",
+        "Beta video 0",
+        "queued",
+        "c cancels",
+    ] {
+        assert!(
+            text.contains(expected),
+            "{expected:?} is missing in\n{text}"
+        );
+    }
+    let (rect, _) = help::window(Rect::new(0, 0, 100, 30)).unwrap();
+    let corner = &terminal.backend().buffer()[(rect.x, rect.y)];
+    assert_eq!(
+        corner.symbol(),
+        "┌",
+        "the window takes the rect of the help"
+    );
+    app.apply(Action::Back);
+    assert_eq!(app.downloads_window, None);
 }

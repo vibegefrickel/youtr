@@ -52,14 +52,20 @@ async fn watched_key_shares_the_file_and_has_its_own_decode() {
 }
 
 #[tokio::test]
-async fn small_key_shares_the_file() {
+async fn small_and_header_keys_share_the_file_and_are_square() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("abc.jpg"), FIXTURE).unwrap();
     let (mut cache, mut rx) = cache(dir.path(), 4);
-    assert!(cache.get("abc:small", NEVER).is_none());
-    assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc:small"));
-    assert!(cache.get("abc:small", NEVER).is_some());
-    assert!(!dir.path().join("abc:small.jpg").exists());
+    assert!(cache.get("abc", NEVER).is_none());
+    assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc"));
+    let (width, height) = cache.get("abc", NEVER).unwrap();
+    for key in ["abc:small", "abc:header"] {
+        assert!(cache.get(key, NEVER).is_none());
+        assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key: ready } if ready == key));
+        let side = width.min(height);
+        assert_eq!(cache.get(key, NEVER), Some((side, side)), "{key}");
+        assert!(!dir.path().join(format!("{key}.jpg")).exists());
+    }
 }
 
 #[tokio::test]

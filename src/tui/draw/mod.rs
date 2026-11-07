@@ -2,7 +2,9 @@
 //! status line at the bottom.
 
 mod channels;
+mod downloads;
 mod grid;
+mod header;
 mod pictures;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -13,7 +15,7 @@ use ratatui::{
     Frame,
     buffer::Buffer,
     layout::{Constraint, Layout, Rect},
-    style::{Color, Style},
+    style::{Color, Modifier, Style},
     widgets::Paragraph,
 };
 
@@ -44,9 +46,11 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
     ])
     .areas(frame.area());
     let (channels, split, videos) = split(main);
-    // Kitty draws pictures above the text, so the help screen hides them all.
+    // Kitty draws pictures above the text, so the help screen and the downloads window hide
+    // them all.
+    let overlay = app.help || app.downloads_window.is_some();
     let mut hidden = pictures::Hidden(pictures);
-    let pictures: &mut dyn Pictures = if app.help { &mut hidden } else { hidden.0 };
+    let pictures: &mut dyn Pictures = if overlay { &mut hidden } else { hidden.0 };
     app.mouse.layout = ScreenLayout {
         screen: frame.area(),
         channels,
@@ -54,16 +58,26 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
         ..ScreenLayout::default()
     };
     channels::draw_channels(frame, app, pictures, channels);
-    grid::draw_videos(frame, app, pictures, videos);
+    let (header_rule, grid_area) = header::draw_header(frame, app, pictures, videos);
+    grid::draw_videos(frame, app, pictures, grid_area);
     let separator = (!channels::is_compact(channels.height)).then(|| Rect {
         y: channels.y + PINNED_ROWS - 1,
         height: 1,
         ..channels
     });
-    draw_lines(frame, app.pane, split, rule, separator);
+    let lines = Lines {
+        split,
+        rule,
+        separator,
+        header_rule,
+    };
+    draw_lines(frame, &lines);
+    dim_pane(frame.buffer_mut(), app.pane, channels, videos);
     draw_status(frame, app, status);
     if app.help {
         help::draw(frame);
+    } else if app.downloads_window.is_some() {
+        downloads::draw_downloads(frame, app);
     }
 }
 
@@ -103,76 +117,60 @@ fn split(main: Rect) -> (Rect, Split, Rect) {
     (channels, Split::Beside(divider), videos)
 }
 
-/// The line between the panes, the line under the pinned entries and the rule above the
-/// status line. A line is yellow next to the focused pane, so the user sees where the keys go. The line
-/// between stacked panes belongs to the channel pane above it.
-fn draw_lines(
-    frame: &mut Frame<'_>,
-    pane: Pane,
+/// The lines of one frame besides the text.
+struct Lines {
     split: Split,
+    /// The rule above the status line.
     rule: Rect,
+    /// The line under the pinned entries, when the channel pane has room for it.
     separator: Option<Rect>,
-) {
+    /// The line under the header of the grid.
+    header_rule: Option<Rect>,
+}
+
+/// The line between the panes, the line under the pinned entries, the line under the header
+/// and the rule above the status line. As in schnattr, every line is plain and dim and has no
+/// joints: the dimmed pane shows the focus, not the lines.
+fn draw_lines(frame: &mut Frame<'_>, lines: &Lines) {
     let buffer = frame.buffer_mut();
-    if let Some(separator) = separator {
-        for column in separator.left()..separator.right() {
-            if let Some(cell) = buffer.cell_mut((column, separator.y)) {
-                cell.set_symbol("─")
-                    .set_style(line_style(pane == Pane::Channels));
+    let rows = [lines.separator, lines.header_rule, Some(lines.rule)];
+    for row in rows.into_iter().flatten() {
+        draw_row(buffer, row, "─");
+    }
+    match lines.split {
+        Split::Beside(divider) => {
+            for y in divider.top()..divider.bottom() {
+                draw_row(buffer, Rect { y, ..divider }, "│");
             }
         }
-    }
-    match split {
-        Split::Beside(divider) => draw_divider(buffer, pane, divider, rule, separator),
-        Split::Above(line) => {
-            draw_row(buffer, line, line_style(pane == Pane::Channels));
-            draw_row(buffer, rule, line_style(pane == Pane::Videos));
-        }
+        Split::Above(line) => draw_row(buffer, line, "─"),
     }
 }
 
-/// The vertical divider with the `┤` joint, and the rule with the `┴` joint under it.
-fn draw_divider(
-    buffer: &mut Buffer,
-    pane: Pane,
-    divider: Rect,
-    rule: Rect,
-    separator: Option<Rect>,
-) {
-    let x = divider.x;
-    for y in divider.top()..divider.bottom() {
-        if let Some(cell) = buffer.cell_mut((x, y)) {
-            let joint = separator.is_some_and(|separator| separator.y == y);
-            cell.set_symbol(if joint { "┤" } else { "│" })
-                .set_style(line_style(true));
-        }
-    }
-    for column in rule.left()..rule.right() {
-        let (symbol, focused) = match column.cmp(&x) {
-            Ordering::Less => ("─", pane == Pane::Channels),
-            Ordering::Equal => ("┴", true),
-            Ordering::Greater => ("─", pane == Pane::Videos),
-        };
-        if let Some(cell) = buffer.cell_mut((column, rule.y)) {
-            cell.set_symbol(symbol).set_style(line_style(focused));
-        }
-    }
-}
-
-/// A plain horizontal line over the whole width of the area.
-fn draw_row(buffer: &mut Buffer, area: Rect, style: Style) {
+/// One row of `symbol` over the whole width of the area, in the dim style of the lines.
+fn draw_row(buffer: &mut Buffer, area: Rect, symbol: &str) {
+    let style = Style::new().fg(Color::DarkGray);
     for column in area.left()..area.right() {
         if let Some(cell) = buffer.cell_mut((column, area.y)) {
-            cell.set_symbol("─").set_style(style);
+            cell.set_symbol(symbol).set_style(style);
         }
     }
 }
 
-fn line_style(focused: bool) -> Style {
-    if focused {
-        Style::new().fg(Color::Yellow)
-    } else {
-        Style::new().fg(Color::DarkGray)
+/// The pane without the focus is faint, as in schnattr. Pictures stay bright, because the
+/// terminal draws them over the cells.
+fn dim_pane(buffer: &mut Buffer, pane: Pane, channels: Rect, videos: Rect) {
+    let inactive = match pane {
+        Pane::Channels => videos,
+        Pane::Videos => channels,
+    };
+    let faint = Style::new().add_modifier(Modifier::DIM);
+    for y in inactive.top()..inactive.bottom() {
+        for x in inactive.left()..inactive.right() {
+            if let Some(cell) = buffer.cell_mut((x, y)) {
+                cell.set_style(faint);
+            }
+        }
     }
 }
 

@@ -29,6 +29,12 @@ pub(crate) enum Action {
     Stream,
     /// `?`: opens the help screen.
     Help,
+    /// `d`: downloads the video without a play afterwards.
+    Download,
+    /// `s`: opens the downloads window.
+    Downloads,
+    /// `c`: cancels the selected download in the downloads window.
+    Cancel,
     /// `+`: fewer grid columns, so larger thumbnails.
     ZoomIn,
     /// `-`: more grid columns, so smaller thumbnails.
@@ -71,7 +77,10 @@ impl KeyMap {
             KeyCode::PageUp => Action::HalfPageUp,
             KeyCode::Enter => Action::Enter,
             KeyCode::Char('r') => Action::Refresh,
-            KeyCode::Char('w' | 'd') => Action::ToggleWatched,
+            KeyCode::Char('w') => Action::ToggleWatched,
+            KeyCode::Char('d') => Action::Download,
+            KeyCode::Char('s') => Action::Downloads,
+            KeyCode::Char('c') => Action::Cancel,
             KeyCode::Char('W') => Action::MarkAllWatched,
             KeyCode::Char('y') => Action::Yes,
             KeyCode::Char('o') => Action::OpenInBrowser,
@@ -127,7 +136,9 @@ mod tests {
             (KeyCode::Enter, Action::Enter),
             (KeyCode::Char('r'), Action::Refresh),
             (KeyCode::Char('w'), Action::ToggleWatched),
-            (KeyCode::Char('d'), Action::ToggleWatched),
+            (KeyCode::Char('d'), Action::Download),
+            (KeyCode::Char('s'), Action::Downloads),
+            (KeyCode::Char('c'), Action::Cancel),
             (KeyCode::Char('W'), Action::MarkAllWatched),
             (KeyCode::Char('y'), Action::Yes),
             (KeyCode::Char('o'), Action::OpenInBrowser),

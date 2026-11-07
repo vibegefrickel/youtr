@@ -1,6 +1,7 @@
 //! The state of the TUI. Nothing here touches the terminal, the network or the disk, so the
 //! tests drive it with plain values.
 
+mod download_window;
 mod downloads;
 mod filter;
 mod lists;
@@ -18,6 +19,7 @@ use crate::{
     tui::{keys::Action, mouse::MouseState},
 };
 
+pub(crate) use downloads::Running;
 pub(crate) use status::Status;
 
 /// The `All` grid stops here, so a long channel list keeps the grid fast.
@@ -53,6 +55,8 @@ pub(crate) enum Command {
     GridColumns(usize),
     Browse(String),
     Copy(String),
+    /// The `c` of the downloads window on a running download: yt-dlp stops.
+    CancelDownload(VideoId),
 }
 
 /// How the channel pane lists its entries.
@@ -86,8 +90,10 @@ pub(crate) struct App {
     pub(crate) grid_rows: usize,
     pub(crate) status: Status,
     pub(crate) refreshing: bool,
-    /// The video that yt-dlp downloads now.
-    pub(crate) download: Option<VideoId>,
+    /// The yt-dlp runs, in the order of their start.
+    pub(crate) downloads: Vec<Running>,
+    /// The cursor of the downloads window (`s`), when it is open.
+    pub(crate) downloads_window: Option<usize>,
     /// The ids of the files in the download directory.
     pub(crate) downloaded: HashSet<VideoId>,
     /// The videos of a `W` that waits for its `y`.
@@ -103,6 +109,10 @@ pub(crate) struct App {
     pub(crate) play_after: Option<VideoId>,
     /// The failed downloads. The automatic queue skips them until the next start.
     pub(crate) failed: HashSet<VideoId>,
+    /// The cancelled downloads. The automatic queue skips them until the next start.
+    pub(crate) cancelled: HashSet<VideoId>,
+    /// The videos of `d`, which download without a play afterwards.
+    pub(crate) wanted: Vec<VideoId>,
     /// Premieres, live streams and videos for members first. The grid hides them until the
     /// next start.
     pub(crate) not_out_yet: HashSet<VideoId>,
@@ -128,7 +138,8 @@ impl App {
             grid_rows: 1,
             status: Status::default(),
             refreshing: false,
-            download: None,
+            downloads: Vec::new(),
+            downloads_window: None,
             downloaded: HashSet::new(),
             pending_marks: None,
             not_out_yet: HashSet::new(),
@@ -138,6 +149,8 @@ impl App {
             queue: VecDeque::new(),
             play_after: None,
             failed: HashSet::new(),
+            cancelled: HashSet::new(),
+            wanted: Vec::new(),
             mouse: MouseState::default(),
         };
         app.refresh_order();
@@ -191,6 +204,9 @@ impl App {
             self.help = false;
             return None;
         }
+        if self.downloads_window.is_some() {
+            return self.apply_download_window(action);
+        }
         // A question takes the next key: `y` confirms it, every other key cancels it.
         if let Some(videos) = self.pending_marks.take() {
             self.status.question = None;
@@ -203,6 +219,10 @@ impl App {
         match action {
             Action::Help => {
                 self.help = true;
+                None
+            }
+            Action::Downloads => {
+                self.downloads_window = Some(0);
                 None
             }
             Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => self.zoom(action),

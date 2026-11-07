@@ -21,6 +21,8 @@ pub(crate) struct Config {
     pub(crate) mpv_args: Vec<String>,
     /// How many feeds youtr fetches at the same time.
     pub(crate) parallel_fetches: usize,
+    /// How many videos yt-dlp downloads at the same time, from 1 to 8.
+    pub(crate) parallel_downloads: usize,
     /// Thumbnails per row in the video pane.
     pub(crate) grid_columns: u16,
     /// How many days back youtr downloads unwatched videos on its own. 0 turns it off.
@@ -36,6 +38,7 @@ impl Default for Config {
             mpv: "mpv".into(),
             mpv_args: Vec::new(),
             parallel_fetches: 8,
+            parallel_downloads: 4,
             grid_columns: 2,
             auto_download_days: 7,
         }

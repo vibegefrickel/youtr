@@ -9,7 +9,10 @@ use super::*;
 use crate::{
     http::server::{Reply, Server},
     model::ChannelId,
-    tui::app::{Command, Pane, tests::feed},
+    tui::{
+        app::{Command, Pane, Running, tests::feed},
+        keys::Action,
+    },
 };
 
 const FEED: &[u8] = include_bytes!("../../feed/fixtures/feed.xml");
@@ -102,7 +105,7 @@ async fn a_finished_download_plays_only_the_video_of_enter() {
     let folder = files(&session, &names);
     let done = |session: &mut Session, index: usize| {
         let video = VideoId::new(format!("UC1-{index}"));
-        session.app.download = Some(video.clone());
+        session.app.downloads = vec![running(&video)];
         session.on_message(Msg::DownloadDone {
             video,
             path: folder.join(names[index]),
@@ -212,11 +215,11 @@ fn a_video_that_is_not_out_yet_leaves_the_grid_and_the_queue() {
     let dir = tempfile::tempdir().unwrap();
     let mut session = session(dir.path(), true);
     session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
-    session.app.download = Some(VideoId::new("UC1-0"));
+    session.app.downloads = vec![running(&VideoId::new("UC1-0"))];
     session.on_message(Msg::NotOutYet {
         video: VideoId::new("UC1-0"),
     });
-    assert_eq!(session.app.download, None);
+    assert!(session.app.downloads.is_empty());
     assert_eq!(session.app.videos().len(), 1);
     assert_eq!(session.app.status.text, "\"One video 0\" is not out yet");
     session.app.rebuild_queue(7, Utc::now());
@@ -267,7 +270,7 @@ fn a_download_shows_its_progress_and_ends() {
     let mut session = session(dir.path(), true);
     session.on_message(Msg::FeedFetched(feed("UC1", "One", 1, 1)));
     let video = VideoId::new("UC1-0");
-    session.app.download = Some(video.clone());
+    session.app.downloads = vec![running(&video)];
     session.on_message(Msg::DownloadProgress {
         video: video.clone(),
         percent: 42.3,
@@ -278,7 +281,7 @@ fn a_download_shows_its_progress_and_ends() {
         video: video.clone(),
         path: dir.path().join("One video 0 [UC1-0].mp4"),
     });
-    assert_eq!(session.app.download, None);
+    assert!(session.app.downloads.is_empty());
     assert!(session.app.downloaded.contains(&video));
     assert!(!session.app.store.watched.contains(&video));
     assert_eq!(session.app.status.left(0), "downloaded \"One video 0\"");
@@ -435,7 +438,7 @@ async fn a_failing_yt_dlp_fails_the_download_and_the_queue_moves_on() {
     let message = next(&mut messages).await;
     assert!(matches!(&message, Msg::DownloadFailed { error, .. } if error.contains("boom")));
     session.on_message(message);
-    assert_eq!(session.app.download, None);
+    assert!(session.app.downloads.is_empty());
     assert!(session.app.failed.contains(&VideoId::new("UC1-0")));
     assert!(
         session
@@ -706,4 +709,68 @@ fn a_thumbnail_message_changes_no_state() {
         error: "x".into(),
     });
     assert_eq!(session.app.status.error, None);
+}
+
+/// A running download without a percent yet.
+fn running(video: &VideoId) -> Running {
+    Running {
+        video: video.clone(),
+        percent: None,
+    }
+}
+
+#[tokio::test]
+async fn several_downloads_run_at_once_up_to_the_config() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = wired(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 4, 1)));
+    session.config.yt_dlp = script(dir.path(), "yt-dlp", "sleep 30");
+    session.config.parallel_downloads = 3;
+    for index in 0..4 {
+        session
+            .app
+            .request_download(VideoId::new(format!("UC1-{index}")));
+    }
+    assert!(session.start_next_download());
+    assert_eq!(session.app.downloads.len(), 3);
+    assert_eq!(session.download_tasks.len(), 3);
+    assert_eq!(
+        session.app.status.left(session.app.queue.len()),
+        "Downloading 3 videos · 1 queued"
+    );
+    assert!(!session.start_next_download(), "all places are taken");
+}
+
+#[tokio::test]
+async fn c_stops_yt_dlp_and_erases_the_partial_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = wired(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 1, 1)));
+    let folder = files(&session, &["One video 0 [UC1-0].mp4.part"]);
+    session.config.yt_dlp = script(dir.path(), "yt-dlp", "sleep 30");
+    session.app.request_download(VideoId::new("UC1-0"));
+    assert!(session.start_next_download());
+    session.app.apply(Action::Downloads);
+    let command = session.app.apply(Action::Cancel);
+    assert_eq!(
+        command,
+        Some(Command::CancelDownload(VideoId::new("UC1-0")))
+    );
+    assert!(!session.run(command));
+    assert!(session.download_tasks.is_empty());
+    assert!(session.app.downloads.is_empty());
+    assert_eq!(session.app.status.progress, None);
+    assert_eq!(session.app.status.text, "cancelled \"One video 0\"");
+    let partial = folder.join("One video 0 [UC1-0].mp4.part");
+    for _ in 0..50 {
+        if !partial.exists() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(!partial.exists(), "the partial file is gone");
+    assert!(
+        messages.try_recv().is_err(),
+        "a stopped download sends nothing"
+    );
 }

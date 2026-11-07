@@ -33,6 +33,7 @@ impl Session {
                 }
             }
             Some(Command::Refresh) => self.refresh(),
+            Some(Command::CancelDownload(video)) => self.cancel_download(&video),
             Some(Command::Open(video)) => self.open(video),
             Some(Command::Marked { video, watched }) => self.marked(&video, watched),
             Some(Command::MarkedAll(videos)) => self.marked_all(&videos),

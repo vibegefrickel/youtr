@@ -8,7 +8,7 @@ mod messages;
 #[cfg(test)]
 mod tests;
 
-use std::{path::PathBuf, time::Instant};
+use std::{collections::HashMap, path::PathBuf, time::Instant};
 
 use anyhow::Context;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind};
@@ -42,6 +42,8 @@ pub(crate) struct Session {
     keys: KeyMap,
     /// The running avatar pass.
     avatars: Option<JoinHandle<()>>,
+    /// The yt-dlp task of each running download, so `c` can stop it.
+    download_tasks: HashMap<VideoId, JoinHandle<()>>,
     /// The site of the feeds and the channel pages. A test points it at a local server.
     site: String,
     helpers: desktop::Helpers,
@@ -71,6 +73,7 @@ impl Session {
             app,
             keys: KeyMap::default(),
             avatars: None,
+            download_tasks: HashMap::new(),
             site: YOUTUBE_URL.into(),
             helpers: desktop::Helpers::default(),
         }

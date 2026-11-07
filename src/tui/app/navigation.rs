@@ -37,6 +37,9 @@ impl App {
             | Action::ZoomOut
             | Action::ZoomReset
             | Action::Refresh
+            | Action::Download
+            | Action::Downloads
+            | Action::Cancel
             | Action::Quit => {
                 return None;
             }
@@ -85,6 +88,10 @@ impl App {
                     .map(|video| Command::Stream(video.id.clone()));
             }
             Action::ToggleWatched => return self.toggle_watched(),
+            Action::Download => {
+                self.queue_selected();
+                cursor
+            }
             Action::Back => {
                 self.pane = Pane::Channels;
                 cursor
@@ -100,6 +107,8 @@ impl App {
             | Action::ZoomOut
             | Action::ZoomReset
             | Action::Refresh
+            | Action::Downloads
+            | Action::Cancel
             | Action::Quit => cursor,
         };
         self.keep_video_visible();
