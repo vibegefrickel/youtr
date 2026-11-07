@@ -47,7 +47,7 @@ files.
 | `Enter` | Play the video. If it is not downloaded yet, download it first. |
 | `p` | Stream the video in mpv, without a download |
 | `r` | Refresh all feeds and channel avatars |
-| `w` | Mark the video as watched, or unmark it. A new mark deletes the downloaded file. |
+| `w` / `d` | Mark the video as watched, or unmark it. A new mark deletes the downloaded file. |
 | `W` | Mark all unwatched videos of the selected entry as watched. youtr asks first. |
 | `o` | Open the video or the channel in the browser |
 | `y` | Copy the URL of the video or the channel |

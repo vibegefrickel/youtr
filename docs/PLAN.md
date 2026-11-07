@@ -107,7 +107,7 @@ Measured on 2026-10-30 and 2026-11-03 against live feeds:
   video without a download: yt-dlp writes `bv*[height<=1080]+ba/b` to its stdout, and mpv
   reads it from its stdin. A format in `yt_dlp_args` wins. When mpv ends, youtr ends the
   yt-dlp process.
-- **Watched**: `w` toggles the mark of one video, and `W` marks every unwatched video of the
+- **Watched**: `w` or `d` toggles the mark of one video, and `W` marks every unwatched video of the
   selected entry after a `y`. A new mark erases the downloaded file. A watched video shows a
   grey, dimmed thumbnail.
 - **Grid size**: `+` and `-` change the grid columns between 1 and 6, `0` goes back to
@@ -202,7 +202,7 @@ pointer move, a key release and a focus event get no draw.
 | `Enter` | enters the videos of the entry | plays the file. Without a file, downloads first, then plays. |
 | `p` | nothing | streams the video in mpv, without a download |
 | `r` | refreshes all feeds and the avatars | refreshes all feeds and the avatars |
-| `w` | nothing | toggles the watched mark. A new mark erases the downloaded file. |
+| `w` / `d` | nothing | toggles the watched mark. A new mark erases the downloaded file. |
 | `W` | marks every unwatched video of the entry, after a `y` | the same for the entry of the grid |
 | `o` | opens the channel page in the browser | opens the video in the browser |
 | `y` | copies the URL of the channel. During a question, confirms it. | copies the URL of the video. During a question, confirms it. |

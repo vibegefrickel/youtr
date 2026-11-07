@@ -39,7 +39,7 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
     .areas(frame.area());
     let channel_width = (main.width * 3 / 10)
         .max(CHANNEL_PANE_MIN_WIDTH)
-        .min(main.width);
+        .min(main.width / 2);
     let [channels, divider, videos] = Layout::horizontal([
         Constraint::Length(channel_width),
         Constraint::Length(1),

@@ -56,7 +56,7 @@ const COLUMNS: [&[Section]; 2] = [
             &[
                 ("enter", "play, download first"),
                 ("p", "stream, no download"),
-                ("w", "watched on / off"),
+                ("w / d", "watched on / off"),
                 ("W", "mark all as watched"),
                 ("o", "open in the browser"),
                 ("y", "copy the URL"),
