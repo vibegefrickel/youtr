@@ -212,7 +212,9 @@ src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the vi
 src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
                    desktop), app/ (state, lists, navigation, marks, filter, queue, downloads
                    window), mouse/ (handler, layout), draw/ (layout, channels, header, grid,
-                   pictures, downloads window, status bar), keys, format, help
+                   pictures and the frame adapter, downloads window, status bar), keys, format,
+                   help
+src/tui/frame/     the shared screen frame, a copy (SOURCE holds the sha256 of each file)
 ```
 
 ## The screen
@@ -288,9 +290,15 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
 - The second row is the message row: the filter input or a question. Otherwise, it shows the
   download progress with the last error in red, or with the status text. The automatic queue
   downloads most of the time, so a notice such as `cancelled` shows beside the progress.
-- `?` opens a help screen with every key, in two columns, or in one column on a narrow screen. The
-  help and the downloads window show no hint of their own, because the bar shows it. While one of
-  them is open, youtr places no picture, because Kitty draws pictures above the text.
+- `?` opens a help box with every key, in two columns. When two columns do not fit the width
+  and one column fits the height, the help shows one column. The whole help fits the box on an
+  80x24 terminal: 76x22 cells, because the box keeps a margin of 4 columns and 2 rows. The
+  bottom border of the help says `any key closes`. The downloads window has the box of the help
+  and no hint of its own, because the bar shows it. Both have a plain border. While one of them
+  is open, youtr places no picture, because Kitty draws pictures above the text.
+- The shared frame in `src/tui/frame/` draws the split, the lines, the dim, the channel entry,
+  the header box, the status bar and the help box. youtr fills its view structs and places the
+  pictures through an adapter (`EntryPicture` in `src/tui/draw/pictures.rs`).
 
 ## Mouse
 
@@ -378,14 +386,20 @@ the help and the downloads window too.
   The texts of the feed time are gone. The channel pane without the focus shows its pictures
   with half alpha, and every channel picture has rounded corners. youtr has 258 tests, and the
   line coverage is 95 %.
+- **M9, the shared frame** (2026-11-08): youtr draws the split, the lines, the dim, the
+  channel entry, the header box, the status bar and the help box with `src/tui/frame/`, a copy
+  of a master module. `just frame-check` compares the copy with `SOURCE`. The help box and the
+  downloads window lost the yellow border, and the help fits the 76x22 box on 80x24. Channel
+  names are cut inside a word. youtr has 291 tests.
 
 ## Open work
 
-- The screen frame (the split, the lines, the dimmed pane, the list entry, the header, the status
-  bar and the help box) moves into a `src/tui/frame/` module. The maintainer keeps the master copy
-  of this module in another project, and a sync copies it into youtr. youtr then deletes its own
-  copies of the frame code. Later, the picture engine of `src/thumbs/kitty.rs` moves into the
-  frame too. The plan of the maintainer has the phases and the rules.
+- youtr moves to the picture engine of the frame (`src/tui/frame/kitty.rs`) and deletes
+  `src/thumbs/kitty.rs`. `Placements::hide()` then replaces `Hidden`. The maintainer keeps the
+  master copy of the frame in another project, and a sync copies it into youtr.
+- Two frame changes in the master copy remove the last youtr copies of frame code: a hint
+  parameter for `help_box`, so the downloads window drops its own `window_box`, and an exported
+  `help_size`, so `help::window` drops its copy of the size rule.
 - The first release: `just release`, the Homebrew tap and the installer. The maintainer runs
   it. The maintainer postponed the release to Q1 2027 at the earliest. Until then, the
   maintainer tests youtr and only pushes the source to Codeberg for the dotfiles install.

@@ -115,7 +115,9 @@ src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the vi
 src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
                    desktop), app/ (state, lists, navigation, marks, filter, queue, downloads
                    window), mouse/ (handler, layout), draw/ (layout, channels, header, grid,
-                   pictures, downloads window, status bar), keys, format, help
+                   pictures and the frame adapter, downloads window, status bar), keys, format,
+                   help
+src/tui/frame/     the shared screen frame, a copy (SOURCE holds the sha256 of each file)
 docs/PLAN.md       the design, the milestones and the open questions
 packaging/         the Homebrew formula and the installer templates
 ```
@@ -131,6 +133,12 @@ packaging/         the Homebrew formula and the installer templates
   stubs hold `use crate_name as _;` lines for crates that no code uses yet. When your code uses
   the crate, remove the line.
 - The TUI owns stdout. Never print. Use `tracing`.
+- `src/tui/frame/` is a copy of a master module, and a sync writes it. Do not edit it. Change
+  the master copy, then run its sync. `just frame-check` (part of `just check`) compares each
+  file with its sha256 in `src/tui/frame/SOURCE`. It fails when `SOURCE` does not name a `.rs`
+  file.
+- `mod frame;` has `#[expect(dead_code, unused_imports, ...)]`, because youtr does not use every
+  frame item yet. Do not put an attribute into a frame file.
 
 ## Workflow for agents
 
