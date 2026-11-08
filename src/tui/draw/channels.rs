@@ -14,7 +14,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::{
     model::{ChannelFeed, Video},
-    thumbs::boxed_key,
+    thumbs::{boxed_key, dimmed_key},
     tui::{
         app::{App, ChannelList, PINNED, Pane, UNWATCHED},
         draw::{
@@ -56,8 +56,7 @@ pub(super) fn draw_channels(
     area: Rect,
 ) {
     // The pane has no padding, because the divider frames the pane.
-    let inner = area;
-    let list = if is_compact(inner.height) {
+    let list = if is_compact(area.height) {
         ChannelList::Compact
     } else {
         ChannelList::Split
@@ -67,13 +66,13 @@ pub(super) fn draw_channels(
         app.channel_scroll = 0;
     }
     app.channel_rows = if list == ChannelList::Compact {
-        usize::from(inner.height / 2)
+        usize::from(area.height / 2)
     } else {
-        usize::from(inner.height.saturating_sub(PINNED_ROWS) / 2)
+        usize::from(area.height.saturating_sub(PINNED_ROWS) / 2)
     }
     .max(1);
     app.keep_channel_visible();
-    app.mouse.layout.entries = draw_entries(frame, app, pictures, inner);
+    app.mouse.layout.entries = draw_entries(frame, app, pictures, area);
 }
 
 /// A pane without room for the pinned entries, the line and one channel shows one scrolling list.
@@ -186,7 +185,12 @@ fn draw_channel_entry(
         Constraint::Min(0),
     ])
     .areas(area);
-    draw_picture(frame, pictures, &entry, picture);
+    let shade = if app.pane == Pane::Channels {
+        Shade::Focused
+    } else {
+        Shade::Unfocused
+    };
+    draw_entry_picture(frame, pictures, &entry, picture, shade);
     // The entry gets the accent ground in the focused pane. In the other pane, it gets a dark
     // ground, so the entry of the grid stays visible. The picture keeps its cells.
     let selected = index == app.channel_cursor;
@@ -265,12 +269,6 @@ fn pill_style() -> Style {
         .add_modifier(Modifier::BOLD)
 }
 
-/// The avatar of the channel. Until the channel page names it, and for the pinned entries, the
-/// newest thumbnail shows in its place.
-fn draw_picture(frame: &mut Frame<'_>, pictures: &mut dyn Pictures, entry: &Entry<'_>, area: Rect) {
-    draw_entry_picture(frame, pictures, entry, area);
-}
-
 /// The columns of a box `rows` high that comes closest to a square. A terminal cell is about
 /// 1:2, but rarely exactly.
 pub(super) fn square_columns(font: FontSize, rows: u16) -> u16 {
@@ -279,27 +277,50 @@ pub(super) fn square_columns(font: FontSize, rows: u16) -> u16 {
     u16::try_from(columns).unwrap_or(u16::MAX).max(1)
 }
 
-/// The avatar or the newest thumbnail, cut to the shape of `area`, so it fills the box without a
-/// squish. Each box size has its own copy and Kitty id, so the channel pane and the header place
-/// the same picture apart.
+/// Which copy of an entry picture the draw places.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Shade {
+    /// The header belongs to the grid, so it has only the bright copy.
+    Header,
+    /// The channel pane with the focus: the bright copy.
+    Focused,
+    /// The channel pane without the focus: the dark copy, because ratatui cannot dim a picture.
+    Unfocused,
+}
+
+/// The avatar, cut to the shape of `area`, so it fills the box without a squish. Until the
+/// channel page names it, and for the pinned entries, the newest thumbnail shows in its place.
+/// Each box size has its own copy and Kitty id.
 pub(super) fn draw_entry_picture(
     frame: &mut Frame<'_>,
     pictures: &mut dyn Pictures,
     entry: &Entry<'_>,
     area: Rect,
+    shade: Shade,
 ) {
     let font = pictures.font_size();
     let pixels = (
         u32::from(area.width) * u32::from(font.width.max(1)),
         u32::from(area.height) * u32::from(font.height.max(1)),
     );
-    let placed = match &entry.avatar {
-        Some((key, url)) => place_centered(pictures, &boxed_key(key, pixels), url, area),
-        None => entry.latest.is_some_and(|video| {
-            let key = boxed_key(video.id.as_str(), pixels);
-            place_centered(pictures, &key, &video.id.thumbnail_url(), area)
-        }),
+    let source = match &entry.avatar {
+        Some((key, url)) => Some((key.clone(), (*url).to_owned())),
+        None => entry
+            .latest
+            .map(|video| (video.id.as_str().to_owned(), video.id.thumbnail_url())),
     };
+    let placed = source.is_some_and(|(key, url)| {
+        let bright = boxed_key(&key, pixels);
+        // After a focus change, the other copy shows until the wanted one is ready, so the box
+        // does not go empty. This also loads both copies, so the next change is instant.
+        let keys = match shade {
+            Shade::Header => vec![bright],
+            Shade::Focused => vec![bright, boxed_key(&dimmed_key(&key), pixels)],
+            Shade::Unfocused => vec![boxed_key(&dimmed_key(&key), pixels), bright],
+        };
+        keys.iter()
+            .any(|key| place_centered(pictures, key, &url, area))
+    });
     if !placed {
         let fill = Line::from("░".repeat(usize::from(area.width)));
         let lines = vec![fill; usize::from(area.height)];

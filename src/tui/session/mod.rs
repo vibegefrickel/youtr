@@ -45,7 +45,7 @@ pub(crate) struct Session {
     avatars: Option<JoinHandle<()>>,
     /// The yt-dlp task of each running download, so `c` can stop it.
     download_tasks: HashMap<VideoId, JoinHandle<()>>,
-    /// The site of the feeds and the channel pages. A test points it at a local server.
+    /// The site of the channel pages. A test points it at a local server.
     site: String,
     helpers: desktop::Helpers,
 }
@@ -119,8 +119,12 @@ impl Session {
                     None => return Ok(()),
                 },
                 Some(message) = messages.recv() => {
-                    self.on_message(message);
-                    true
+                    let mut changed = self.on_message(message);
+                    // A burst of thumbnails or progress lines costs one draw, not one each.
+                    while let Ok(message) = messages.try_recv() {
+                        changed |= self.on_message(message);
+                    }
+                    changed
                 }
                 () = tokio::time::sleep(until_next_minute(Local::now().naive_local())) => true,
             };

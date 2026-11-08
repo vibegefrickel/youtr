@@ -77,20 +77,24 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
 - **Videos** come from the `/videos` tab of each channel. `yt-dlp --flat-playlist` lists the 15
   newest full-length uploads with the id, the title and the duration, so no live stream and no
   short reaches the store. The list leaves out a video for the members first
-  (`subscriber_only`), an announced premiere and a running stream.
+  (`subscriber_only`), a paid or login-only video (`premium_only`, `needs_auth`), an announced
+  premiere and a running stream.
 - **Dates**: the list names an approximate date (`youtubetab:approximate_date`). For an id that
   the store does not know, one yt-dlp run per channel prints the exact `timestamp` of all new
   videos of the last 30 days. An older video keeps the approximate date, because the ages and
   the automatic downloads look at the recent videos. A video without a date stays out until a
   later round. A channel goes to the grid when its list and its dates are complete, so the
-  order and the ages never jump.
+  order and the ages never jump. The date lines come one by one, so a timeout keeps the dates
+  that came before it. If the date run gives no date at all, the listed videos still merge, and
+  the message row shows the last line of yt-dlp, for example a bot check of YouTube.
 - **yt-dlp is required.** youtr has no feed fallback. If yt-dlp is missing, each channel fails
   with a hint to install it, and the message row shows that hint. If yt-dlp is too old for the
   current YouTube pages, each channel fails too, and `brew upgrade yt-dlp` helps.
-- **Refresh rounds** handle 8 channels at a time, on start and on `r`. youtr has no refresh
-  timer. With a known store, a round over 25 channels took 6 s. With an empty store, the date
-  runs for 3 channels and 38 videos took 37 s at first, then 23 s with the faster date call,
-  and 7 s with the approximate dates for old videos (measured on 2026-11-08).
+- **Refresh rounds** handle 8 channels at a time (`parallel_fetches`, 1 to 16), on start and
+  on `r`. youtr has no refresh timer. With a known store, a round over 25 channels took 6 s.
+  With an empty store, the date runs for 3 channels and 38 videos took 37 s at first, then 23 s
+  with the faster date call, and 7 s with the approximate dates for old videos (measured on
+  2026-11-08).
 - **Store**: a refresh merges into `feeds-long-form.json` in the cache directory. The file keeps its
   name from the time of the feeds. Old videos stay, at most 100 per channel, newest first. The
   watched list is `watched.json` in the state directory. youtr erases the older `feeds.json`,
@@ -109,8 +113,9 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   ratatui-image only answers the terminal query for the cell size. The thumbnail cache keeps
   256 decoded pictures with their Kitty ids. The draw computes the centered cells of each
   picture. After `terminal.draw`, the cache sends what changed:
-  - a new picture one time (`a=t`, RGB)
-  - a new or moved placement (`a=p,c=,r=,C=1`)
+  - a new picture one time (`a=t`), as RGB, or as RGBA for a dimmed copy
+  - a new or moved placement (`a=p,c=,r=,C=1`). A picture in several places, for example the
+    newest video in `All` and in `Unwatched`, gets one placement id per place.
   - a removed placement (`d=i`)
   - a picture that left the cache (`d=I`)
 
@@ -118,7 +123,15 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   deletes all of them. The key `<id>:watched` is the grey, dimmed variant. A key
   `<id>:box-<width>x<height>` is a copy for a box of cells, with the box size in pixels. The
   copy is cut from the middle of the picture to the exact shape of the box, so the scale to
-  the cells does not squish it. All of them share the file of `<id>`.
+  the cells does not squish it. All of them share the file of `<id>`. A failed picture loads
+  again after one minute, so a start without a network recovers.
+
+  A key `<key>:dim` is the dimmed copy for the channel pane without the focus, for example
+  `<id>:dim:box-32x32`. It has the alpha of each pixel at 50 %, so it blends into the
+  background of the terminal in a dark and in a light theme. The DIM text of Ghostty has the
+  same 0.5 (`faint-opacity`). When the bright copy is ready, the cache makes the dimmed copy from
+  the decoded bitmap at once, so a focus change decodes no file. Until the wanted copy is ready,
+  the other copy fills the box. The header stays bright, because it belongs to the grid.
 - **Downloads** run through `yt-dlp`, `parallel_downloads` at a time (default 4, at most 8),
   into `~/Downloads/youtube`. The output template is `%(title)s [%(id)s].%(ext)s`, so youtr
   finds a file by its id. A file counts only with a video container extension. Each run gets
@@ -135,7 +148,8 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   queue. Only the video of Enter starts mpv after its download. `d` queues a video without a play
   afterwards, behind the video of Enter and the earlier videos of `d`, but before the automatic
   ones. When a refresh round fills the queue again, the videos of `d` keep their place. A video of
-  `d` that is not out yet leaves this list, so it does not start again in each round.
+  `d` leaves this list when its run ends, when `w` or `W` marks it, or when it is not out yet.
+  So a `w` that erases its file does not start a new download in the next round.
 - **Downloads window**: `s` opens a window with the size of the help. It lists the running
   downloads with a progress bar, then the queue. `j` and `k` select an entry, `c` cancels it,
   and `Esc`, `q` or `s` close it. The selection follows its video, because the entries move up
@@ -144,12 +158,15 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   erases the partial files of the video. The
   erase matches the last `[<id>]` of a file name only, because a title can hold another id. A
   cancelled video stays out of the automatic queue until the next start, an Enter or a `d`.
-  It does not download again before its erase ends, so the erase cannot hit a new run. The
-  message row shows the title and the percent of one download, or the count of several.
+  It does not download again before its erase ends, so the erase cannot hit a new run. An end
+  message of the cancelled run that comes after the cancel changes nothing. The message row
+  shows the title and the percent of one download, or the count of several. yt-dlp loads the
+  video and then the audio, each from 0 to 100 %, so the percent never goes back: it stays at
+  100 % during the audio and the merge.
 - **Playback** runs through `mpv` in its own window. Playback marks nothing. `p` streams the
   video without a download: yt-dlp writes `bv*[height<=1080]+ba/b` to its stdout, and mpv
-  reads it from its stdin. A format in `yt_dlp_args` wins. When mpv ends, youtr ends the
-  yt-dlp process.
+  reads it from its stdin. A format in `yt_dlp_args` wins. When mpv ends, youtr kills the
+  process group of yt-dlp, so the ffmpeg of a merge ends too.
 - **Watched**: `w` toggles the mark of one video, and `W` marks every unwatched video of the
   selected entry after a `y`. A new mark erases the downloaded file. A watched video shows a
   grey, dimmed thumbnail.
@@ -207,8 +224,9 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
 
 - The screen has no pane frames and no pane titles. One line divides the channel pane from the grid
   and ends at the status bar. Every line is plain dark grey and has no joints.
-- The pane without the focus is dim: youtr sets the DIM modifier on its cells, but the pictures stay
-  bright. In the focused pane, the selected channel entry and the selected title of the downloads
+- The pane without the focus is dim: youtr sets the DIM modifier on its cells. The DIM modifier
+  cannot reach a Kitty picture, so the channel pane places dimmed copies with half alpha. The
+  pictures of the grid stay bright. In the focused pane, the selected channel entry and the selected title of the downloads
   window get the accent ground of the active herdr tab. This ground is `Color::Gray` (palette slot
   7) with `Color::Black` (slot 0) as text. youtr uses the palette slots, not an RGB value, so every
   terminal theme keeps its own colors. In the other pane, the entry keeps a dark grey ground, so the
@@ -239,10 +257,10 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
   4. The first line of the description.
 
   `All` and `Unwatched` show the name, the age and the count of the videos in the grid. A
-  rule sits under the header, on the same row as the line under the pinned entries. If the
-  grid is narrower than 24 columns, the header has one row without a picture. If the grid area
-  has fewer than 13 rows, the header has one row too, so the grid keeps one whole cell of 8
-  rows.
+  rule sits under the header. Under a header of 4 rows, the rule is on the same row as the line
+  under the pinned entries. If the grid is narrower than 24 columns, the header has one row
+  without a picture. If the grid area has fewer than 13 rows, the header has one row too, so
+  the grid keeps one whole cell of 8 rows.
 - From 60 columns, the channel pane sits left of the grid. It takes 3/10 of the width and at least
   36 columns, but never more than half. From 60 to 71 columns, half the width is less than 36
   columns. Below 60 columns, the channel pane sits above the grid with a third of the height.
@@ -268,14 +286,15 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
 
 ## Mouse
 
-The wheel scrolls the pane under the pointer, without a focus change. A click selects a channel
-or a video and moves the focus. A double-click on a channel shows its videos. A double-click on
-a video plays it. A right click streams the video, and a middle click toggles its watched mark.
-A click closes the help and the downloads window, cancels a `W` question and ends the filter
-input, but keeps the filter. The double-click compares the channel or the video, not the list
-position, so a refresh between the two clicks cannot hit another video. The loop draws only
-after an event that can change the screen. A pointer move, a key release and a focus event cause
-no draw.
+The wheel moves the selection in the pane under the pointer, without a focus change. A click
+selects a channel or a video and moves the focus. A double-click on a channel shows its videos.
+A double-click on a video plays it. A right click streams the video, and a middle click toggles
+its watched mark. A click closes the help and the downloads window, cancels a `W` question and
+ends the filter input, but keeps the filter. The double-click compares the channel or the
+video, not the list position, so a refresh between the two clicks cannot hit another video. The
+loop draws only after an event that can change the screen. A burst of messages, such as many
+finished thumbnails, costs one draw. A pointer move, a key release and a focus event cause no
+draw.
 
 ## Keys
 
@@ -342,12 +361,30 @@ the help and the downloads window too.
   required. The Atom parse, the feed fetch with its retries, the live status check of the
   fallback and feed-rs are gone. A missing yt-dlp fails each channel with a hint to install it.
   youtr has 245 tests.
+- **M8, a fourth review** (2026-11-08): three reviews read the feed, the player and the draw
+  code. The fixes: a video of `d` no longer downloads again after `w` erases its file, `All` and
+  `Unwatched` both show their picture, a failed date run names its reason, and a late end
+  message after a cancel keeps a new Enter. The percent never goes back, the stream stops the
+  ffmpeg of a merge, and a download gets no terminal on stdin. A burst of messages costs one
+  draw, a failed picture loads again after one minute, and `parallel_fetches` is limited to 16.
+  The texts of the feed time are gone. The channel pane without the focus shows its pictures
+  with half alpha. youtr has 253 tests, and the line coverage is 95 %.
 
 ## Open work
+
+- The screen frame (the split, the lines, the dimmed pane, the list entry, the header, the status
+  bar and the help box) moves into a `src/tui/frame/` module. The maintainer keeps the master copy
+  of this module in another project, and a sync copies it into youtr. youtr then deletes its own
+  copies of the frame code. Later, the picture engine of `src/thumbs/kitty.rs` moves into the
+  frame too. The plan of the maintainer has the phases and the rules.
 
 - The first release: `just release`, the Homebrew tap and the installer. The maintainer runs
   it. The maintainer postponed the release to Q1 2027 at the earliest. Until then, the
   maintainer tests youtr and only pushes the source to Codeberg for the dotfiles install.
+- A grid title is cut at a word, so a long first word leaves the rest of the line empty, as in
+  `A…`. A cut inside the word fills the line. The maintainer decides.
+- The approximate dates can put an older video above a newer one near the 30-day line,
+  because they were up to 9 days off.
 - A video older than 30 days keeps its approximate date for good. The date was up to 9 days
   off in the measurement. The age text of such a video reads in months, so the error rarely
   shows.

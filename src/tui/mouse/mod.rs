@@ -1,4 +1,5 @@
-//! The mouse: the wheel scrolls the pane under it, a click selects and a double-click acts.
+//! The mouse: the wheel moves the selection in the pane under it,
+//! a click selects and a double-click acts.
 //! The draw stores the screen areas of the last frame, so a position maps to a target.
 
 mod layout;

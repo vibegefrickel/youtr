@@ -156,11 +156,13 @@ impl Downloads {
         true
     }
 
-    /// A video that is not out yet leaves the queue and the videos of `d`, so it does not come
-    /// back with every refresh round.
-    pub(crate) fn forget(&mut self, video: &VideoId) {
-        self.wanted.retain(|wanted| wanted != video);
-        self.queue.retain(|queued| queued != video);
+    /// A watched video or a video that is not out yet leaves the queue, the videos of `d` and
+    /// the play after its download, so it does not come back with every refresh round.
+    pub(crate) fn forget(&mut self, videos: &[VideoId]) {
+        self.wanted.retain(|wanted| !videos.contains(wanted));
+        self.queue.retain(|queued| !videos.contains(queued));
+        self.play_after
+            .take_if(|requested| videos.contains(requested));
     }
 
     /// The front of the queue, while fewer than `parallel` downloads run.
@@ -180,11 +182,17 @@ impl Downloads {
         Some(video)
     }
 
-    /// Takes the video out of the running downloads. When the video ran, the result is `true`.
+    /// Takes the video out of the running downloads. A video that ran also leaves the videos of
+    /// `d`, so a later erase of its file does not queue it again. When the video ran, the result
+    /// is `true`.
     pub(crate) fn end(&mut self, video: &VideoId) -> bool {
         let before = self.running.len();
         self.running.retain(|running| running.video != *video);
-        self.running.len() < before
+        let ran = self.running.len() < before;
+        if ran {
+            self.wanted.retain(|wanted| wanted != video);
+        }
+        ran
     }
 
     /// Keeps the percent of a run for the progress bar and the message row.

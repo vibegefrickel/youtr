@@ -15,7 +15,7 @@ use crate::config::Config;
 pub(crate) struct Paths {
     /// `config.toml` and `channels.toml`.
     pub(crate) config_dir: PathBuf,
-    /// Fetched feeds and thumbnails. Everything here is a copy of public data.
+    /// The stored videos, the avatars and the thumbnails. Everything here is a copy of public data.
     pub(crate) cache_dir: PathBuf,
     /// The log file and the watched list.
     pub(crate) state_dir: PathBuf,
@@ -84,7 +84,7 @@ impl Paths {
         self.cache_dir.join("thumbs")
     }
 
-    /// The ids of the videos that youtr played.
+    /// The ids of the videos that `w` or `W` marked as watched.
     pub(crate) fn watched_file(&self) -> PathBuf {
         self.state_dir.join("watched.json")
     }

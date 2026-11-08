@@ -5,7 +5,6 @@ use ratatui::{
     Frame,
     layout::{Constraint, Layout, Margin, Rect},
     style::{Color, Modifier, Style, Stylize},
-    text::Line,
     widgets::{Block, Paragraph},
 };
 use ratatui_image::FontSize;
@@ -161,11 +160,8 @@ fn draw_cell(
     } else {
         Style::new()
     };
-    let lines: Vec<Line<'_>> = format::wrap_title(&video.title, usize::from(title.width), 1)
-        .into_iter()
-        .map(Line::from)
-        .collect();
-    frame.render_widget(Paragraph::new(lines).style(text), title);
+    let line = format::cut(&video.title, usize::from(title.width));
+    frame.render_widget(Paragraph::new(line).style(text), title);
     let age = format::age(video.published, now);
     let parts: Vec<&str> = [state.watched.then_some("●"), state.marker, Some(&age)]
         .into_iter()

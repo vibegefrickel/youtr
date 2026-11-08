@@ -6,16 +6,14 @@ use crate::{
 };
 
 impl App {
-    /// A watched video leaves the queue. When it downloads now, mpv does not start at the end.
+    /// A watched video leaves the queue and the videos of `d`. When it downloads now, mpv does
+    /// not start at the end.
     pub(super) fn toggle_watched(&mut self) -> Option<Command> {
         let video = self.selected_video()?.id.clone();
         let watched = !self.store.watched.remove(&video);
         if watched {
             self.store.watched.insert(video.clone());
-            self.downloads.queue.retain(|queued| *queued != video);
-            if self.downloads.play_after.as_ref() == Some(&video) {
-                self.downloads.play_after = None;
-            }
+            self.downloads.forget(std::slice::from_ref(&video));
         }
         // In `Unwatched` the video leaves the list.
         self.keep_cursor_inside();
@@ -67,17 +65,7 @@ impl App {
         for video in &videos {
             self.store.watched.insert(video.clone());
         }
-        self.downloads
-            .queue
-            .retain(|queued| !videos.contains(queued));
-        if self
-            .downloads
-            .play_after
-            .as_ref()
-            .is_some_and(|video| videos.contains(video))
-        {
-            self.downloads.play_after = None;
-        }
+        self.downloads.forget(&videos);
         self.keep_cursor_inside();
         self.status.text = format!("marked {} as watched", videos.len());
         Command::MarkedAll(videos)

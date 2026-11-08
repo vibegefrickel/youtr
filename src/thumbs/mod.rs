@@ -11,10 +11,10 @@ use std::{
     num::NonZeroUsize,
     path::PathBuf,
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
-use image::RgbImage;
+use image::{DynamicImage, GenericImageView as _};
 use lru::LruCache;
 use ratatui::layout::Rect;
 use ratatui_image::{
@@ -23,7 +23,7 @@ use ratatui_image::{
 };
 use tokio::sync::mpsc;
 
-pub(crate) use load::boxed_key;
+pub(crate) use load::{boxed_key, dimmed_key};
 
 use crate::msg::Msg;
 
@@ -34,14 +34,17 @@ use crate::msg::Msg;
 const DEFAULT_CAPACITY: NonZeroUsize = NonZeroUsize::new(256).unwrap();
 /// A slow server must not block a thumbnail task for ever.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
+/// A failed picture loads again after this time, so a start without a network recovers.
+const RETRY_AFTER: Duration = Duration::from_secs(60);
 
 /// The finished loads by key, `None` for a failure. The tasks fill it, and `get` drains it.
-type Results = Arc<Mutex<HashMap<String, Option<RgbImage>>>>;
+type Results = Arc<Mutex<HashMap<String, Option<DynamicImage>>>>;
 
 /// A decoded picture and the Kitty id that the terminal stores it under.
 struct Ready {
     id: u32,
-    image: RgbImage,
+    /// RGB, or RGBA for a dimmed picture.
+    image: DynamicImage,
 }
 
 /// The pictures that the TUI can draw now, plus the downloads and decodes in flight.
@@ -62,13 +65,13 @@ pub(crate) struct ThumbCache {
     /// The Kitty ids of the pictures that left the cache. The next flush deletes them.
     evicted: Vec<u32>,
     /// The cells of each picture in the frame that the TUI draws now.
-    frame: HashMap<u32, Rect>,
+    frame: kitty::Placements,
     /// What the terminal holds already.
     screen: kitty::Screen,
     /// The keys with a task whose result is not drained yet.
     in_flight: HashSet<String>,
-    /// The keys that failed. They stay failed until the next start.
-    failed: HashSet<String>,
+    /// The keys that failed, with the time of the failure.
+    failed: HashMap<String, Instant>,
     results: Results,
 }
 
@@ -102,7 +105,7 @@ impl ThumbCache {
             frame: HashMap::new(),
             screen: kitty::Screen::default(),
             in_flight: HashSet::new(),
-            failed: HashSet::new(),
+            failed: HashMap::new(),
             results: Results::default(),
         }
     }
@@ -123,15 +126,41 @@ impl ThumbCache {
         if let Some(ready) = self.ready.get(key) {
             return Some(ready.image.dimensions());
         }
-        if !self.failed.contains(key) && !self.in_flight.contains(key) {
+        if let Some(size) = self.dim_from_bright(key) {
+            return Some(size);
+        }
+        let waits = self
+            .failed
+            .get(key)
+            .is_some_and(|failed| failed.elapsed() < RETRY_AFTER);
+        if !waits && !self.in_flight.contains(key) {
             self.spawn_load(key, url);
         }
         None
     }
 
+    /// A dimmed key whose bright copy is ready gets its picture at once, from the decoded bitmap.
+    /// So a focus change shows the dimmed copy without a second decode of the file.
+    fn dim_from_bright(&mut self, key: &str) -> Option<(u32, u32)> {
+        let bright = load::undimmed_key(key)?;
+        let image = load::dimmed(&self.ready.peek(&bright)?.image);
+        let size = image.dimensions();
+        self.insert(key.to_owned(), image);
+        Some(size)
+    }
+
+    /// Stores a decoded picture under a new Kitty id. The least recently drawn picture leaves.
+    fn insert(&mut self, key: String, image: DynamicImage) {
+        let id = self.next_kitty_id;
+        self.next_kitty_id = self.next_kitty_id.wrapping_add(1).max(1);
+        if let Some((_, old)) = self.ready.push(key, Ready { id, image }) {
+            self.evicted.push(old.id);
+        }
+    }
+
     pub(crate) fn place_picture(&mut self, key: &str, cells: Rect) {
         if let Some(ready) = self.ready.peek(key) {
-            self.frame.insert(ready.id, cells);
+            self.frame.entry(ready.id).or_default().push(cells);
         }
     }
 
@@ -149,12 +178,11 @@ impl ThumbCache {
             ready
                 .iter()
                 .find(|(_, ready)| ready.id == id)
-                .map(|(_, ready)| {
-                    (
-                        ready.image.width(),
-                        ready.image.height(),
-                        ready.image.as_raw().as_slice(),
-                    )
+                .map(|(_, ready)| kitty::Pixels {
+                    width: ready.image.width(),
+                    height: ready.image.height(),
+                    data: ready.image.as_bytes(),
+                    alpha: ready.image.color().has_alpha(),
                 })
         };
         let result = screen.update(out, frame, evicted, pixels);
@@ -189,14 +217,11 @@ impl ThumbCache {
         for (key, result) in finished {
             self.in_flight.remove(&key);
             let Some(image) = result else {
-                self.failed.insert(key);
+                self.failed.insert(key, Instant::now());
                 continue;
             };
-            let id = self.next_kitty_id;
-            self.next_kitty_id = self.next_kitty_id.wrapping_add(1).max(1);
-            if let Some((_, old)) = self.ready.push(key, Ready { id, image }) {
-                self.evicted.push(old.id);
-            }
+            self.failed.remove(&key);
+            self.insert(key, image);
         }
     }
 

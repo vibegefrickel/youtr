@@ -1,7 +1,7 @@
 //! The channel pane: the entries, the pill, the picture and the scroll.
 
 use super::*;
-use crate::thumbs::boxed_key;
+use crate::thumbs::{boxed_key, dimmed_key};
 
 #[test]
 fn a_long_name_never_cuts_the_unwatched_pill() {
@@ -166,4 +166,30 @@ fn the_selected_name_stays_bold_without_unwatched_videos() {
         .map(|position| &buffer[position])
         .unwrap();
     assert!(cell.modifier.contains(Modifier::BOLD), "{text}");
+}
+
+#[test]
+fn the_channel_pane_without_the_focus_places_the_dimmed_pictures() {
+    let mut store = Store::default();
+    store.merge(feed("UC1", "Alpha", 2, 1));
+    let mut app = App::new(store, 2);
+    let bright = boxed_key("UC1-0", (32, 32));
+    let dark = boxed_key(&dimmed_key("UC1-0"), (32, 32));
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    let mut placed = |app: &mut App, pictures: &mut FakePictures| {
+        pictures.placed.clear();
+        terminal.draw(|frame| draw(frame, app, pictures)).unwrap();
+        let keys: Vec<String> = pictures.placed.iter().map(|(key, _)| key.clone()).collect();
+        keys
+    };
+    let mut both = FakePictures::with(&bright).and(&dark);
+    app.pane = Pane::Channels;
+    let keys = placed(&mut app, &mut both);
+    assert!(keys.contains(&bright) && !keys.contains(&dark), "{keys:?}");
+    app.pane = Pane::Videos;
+    let keys = placed(&mut app, &mut both);
+    assert!(keys.contains(&dark) && !keys.contains(&bright), "{keys:?}");
+    // Until the dimmed copy is ready, the bright copy keeps the box filled.
+    let keys = placed(&mut app, &mut FakePictures::with(&bright));
+    assert!(keys.contains(&bright), "{keys:?}");
 }

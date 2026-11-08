@@ -148,7 +148,7 @@ impl App {
     /// and the queue until the next start.
     pub(crate) fn hide_not_out_yet(&mut self, video: VideoId) {
         self.keep_selection(|app| {
-            app.downloads.forget(&video);
+            app.downloads.forget(std::slice::from_ref(&video));
             app.not_out_yet.insert(video);
         });
     }

@@ -6,21 +6,22 @@ use std::{collections::HashMap, process::Stdio, time::Duration};
 
 use anyhow::{Context, bail};
 use chrono::{DateTime, Utc};
+use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, BufReader};
 
 use crate::{
     config::Config,
     model::{Channel, ChannelFeed, Video, VideoId},
 };
 
-/// The entries of one list. A feed holds as many.
+/// The entries of one list.
 const LIST_LENGTH: &str = "15";
 /// The list of one channel takes about 0.8 s (measured on 2026-11-07).
 const LIST_TIMEOUT: Duration = Duration::from_secs(60);
-/// The date of one video takes about 1.5 s (measured on 2026-11-08).
 /// A new video of the last 30 days gets an exact date. An older one keeps the approximate date
 /// of the list, which was up to 9 days off (measured on 2026-11-08). The ages of the grid and
 /// the automatic downloads look at the recent videos.
 const EXACT_DAYS: i64 = 30;
+/// The date of one video takes about 1.5 s (measured on 2026-11-08).
 const DATE_TIMEOUT_PER_VIDEO: Duration = Duration::from_secs(20);
 
 /// One entry of the list. The list names no date.
@@ -41,6 +42,14 @@ impl Listed {
     }
 }
 
+/// The list of one channel. A date run that gave no date at all names its reason, so the user
+/// learns why the new videos stay out.
+#[derive(Debug)]
+pub(super) struct Fetched {
+    pub(super) feed: ChannelFeed,
+    pub(super) date_error: Option<String>,
+}
+
 /// The full-length videos of the channel. `known` holds the dates of the store, so only a new
 /// video costs a date call. A new video without a date stays out until a later round: an
 /// announced premiere, a live stream or a video for the members first.
@@ -49,7 +58,7 @@ pub(super) async fn fetch(
     base: &str,
     channel: &Channel,
     known: &HashMap<VideoId, DateTime<Utc>>,
-) -> anyhow::Result<ChannelFeed> {
+) -> anyhow::Result<Fetched> {
     let listed = list(config, base, channel).await?;
     let since = Utc::now() - chrono::Duration::days(EXACT_DAYS);
     let new: Vec<&VideoId> = listed
@@ -57,7 +66,14 @@ pub(super) async fn fetch(
         .filter(|entry| !known.contains_key(&entry.id) && entry.needs_exact_date(since))
         .map(|entry| &entry.id)
         .collect();
-    let dates = dates(config, &new).await;
+    let (dates, date_error) = match details(config, &new).await {
+        Ok(details) => (out_dates(details), None),
+        Err(error) => {
+            let error = format!("{error:#}");
+            tracing::warn!(channel = %channel.id, error, "get the dates of new videos");
+            (HashMap::new(), Some(error))
+        }
+    };
     let mut videos: Vec<Video> = listed
         .into_iter()
         .filter_map(|entry| {
@@ -81,11 +97,11 @@ pub(super) async fn fetch(
     let mut feed = ChannelFeed::new(channel.clone());
     feed.videos = videos;
     feed.fetched_at = Some(Utc::now());
-    Ok(feed)
+    Ok(Fetched { feed, date_error })
 }
 
 /// The newest entries of the `/videos` tab. A channel without that tab is an error, so the
-/// round falls back to the feeds.
+/// channel fails in this round.
 async fn list(config: &Config, base: &str, channel: &Channel) -> anyhow::Result<Vec<Listed>> {
     let url = format!("{}/videos", channel.id.page_url(base));
     let arguments = [
@@ -111,20 +127,13 @@ async fn list(config: &Config, base: &str, channel: &Channel) -> anyhow::Result<
         .collect())
 }
 
-/// The publish dates of `ids`, from one yt-dlp run. A video that fails gives no date, and the
-/// others still do, because yt-dlp goes on after an error.
-async fn dates(config: &Config, ids: &[&VideoId]) -> HashMap<VideoId, DateTime<Utc>> {
-    match details(config, ids).await {
-        Ok(details) => details
-            .into_iter()
-            .filter(|(_, details)| details.is_out())
-            .filter_map(|(id, details)| Some((id, details.published?)))
-            .collect(),
-        Err(error) => {
-            tracing::warn!(error = format!("{error:#}"), "get the dates of new videos");
-            HashMap::new()
-        }
-    }
+/// The publish dates of the videos that are out. A premiere or a stream waits for a later round.
+fn out_dates(details: HashMap<VideoId, Details>) -> HashMap<VideoId, DateTime<Utc>> {
+    details
+        .into_iter()
+        .filter(|(_, details)| details.is_out())
+        .filter_map(|(id, details)| Some((id, details.published?)))
+        .collect()
 }
 
 /// What one yt-dlp run tells about a video.
@@ -142,7 +151,9 @@ impl Details {
 }
 
 /// The date and the live status of `ids`, from one yt-dlp run. A video that fails gives no
-/// line, and the others still do, because yt-dlp goes on after an error.
+/// line, and the others still do, because yt-dlp goes on after an error. The lines come one by
+/// one, so a timeout keeps the dates that came before it. A run without any line is an error
+/// with the last line of stderr, for example a bot check of YouTube.
 async fn details(config: &Config, ids: &[&VideoId]) -> anyhow::Result<HashMap<VideoId, Details>> {
     if ids.is_empty() {
         return Ok(HashMap::new());
@@ -159,12 +170,46 @@ async fn details(config: &Config, ids: &[&VideoId]) -> anyhow::Result<HashMap<Vi
         "%(id)s\t%(timestamp)s\t%(live_status)s",
     ];
     arguments.extend(urls.iter().map(String::as_str));
+    let mut child = command(config, &arguments)
+        .spawn()
+        .with_context(|| start_hint(config))?;
+    let stdout = child.stdout.take().context("yt-dlp stdout is not piped")?;
+    let mut stderr = child.stderr.take().context("yt-dlp stderr is not piped")?;
+    let stderr = tokio::spawn(async move {
+        let mut text = String::new();
+        drop(stderr.read_to_string(&mut text).await);
+        text
+    });
+    let mut found = HashMap::new();
+    let read = async {
+        let mut lines = BufReader::new(stdout).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            found.extend(parse_details(&line));
+        }
+    };
     let timeout = DATE_TIMEOUT_PER_VIDEO * u32::try_from(ids.len()).unwrap_or(u32::MAX);
-    let output = run(config, &arguments, timeout).await?;
-    Ok(String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .filter_map(parse_details)
-        .collect())
+    let finished = tokio::time::timeout(timeout, read).await.is_ok();
+    let success = finished && child.wait().await.is_ok_and(|status| status.success());
+    // A timeout drops the child here, and `kill_on_drop` ends it.
+    drop(child);
+    if !success {
+        let stderr = stderr.await.unwrap_or_default();
+        let reason = match stderr.lines().last() {
+            _ if !finished => "yt-dlp took too long",
+            Some(line) => line,
+            None => "no message",
+        };
+        if found.is_empty() {
+            bail!("yt-dlp could not get the dates: {reason}");
+        }
+        tracing::warn!(
+            dates = found.len(),
+            of = ids.len(),
+            reason,
+            "some dates failed"
+        );
+    }
+    Ok(found)
 }
 
 /// Runs yt-dlp and collects its output. A run that takes too long ends, because
@@ -174,22 +219,30 @@ async fn run(
     arguments: &[&str],
     timeout: Duration,
 ) -> anyhow::Result<std::process::Output> {
-    let output = tokio::process::Command::new(&config.yt_dlp)
+    tokio::time::timeout(timeout, command(config, arguments).output())
+        .await
+        .context("yt-dlp took too long")?
+        .with_context(|| start_hint(config))
+}
+
+/// yt-dlp without a terminal on stdin, with both outputs piped. A dropped child ends.
+fn command(config: &Config, arguments: &[&str]) -> tokio::process::Command {
+    let mut command = tokio::process::Command::new(&config.yt_dlp);
+    command
         .args(arguments)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .output();
-    tokio::time::timeout(timeout, output)
-        .await
-        .context("yt-dlp took too long")?
-        .with_context(|| {
-            format!(
-                "start {}: youtr needs yt-dlp to list the videos, install it with `brew install yt-dlp`",
-                config.yt_dlp
-            )
-        })
+        .kill_on_drop(true);
+    command
+}
+
+/// The error of a missing yt-dlp names the fix.
+fn start_hint(config: &Config) -> String {
+    format!(
+        "start {}: youtr needs yt-dlp to list the videos, install it with `brew install yt-dlp`",
+        config.yt_dlp
+    )
 }
 
 /// `<id>\t<duration>\t<availability>\t<live_status>\t<timestamp>\t<title>`. A line without a
@@ -202,11 +255,7 @@ fn parse_listed(line: &str) -> Option<Listed> {
     let duration = parts.next()?;
     let availability = parts.next()?;
     let live_status = parts.next()?;
-    let approximate = parts
-        .next()?
-        .parse()
-        .ok()
-        .and_then(|timestamp| DateTime::from_timestamp(timestamp, 0));
+    let approximate = timestamp(parts.next()?);
     let title = parts.next()?.trim();
     let not_out_yet = matches!(
         availability,
@@ -227,11 +276,7 @@ fn parse_listed(line: &str) -> Option<Listed> {
 fn parse_details(line: &str) -> Option<(VideoId, Details)> {
     let mut parts = line.splitn(3, '\t');
     let id = parts.next().filter(|id| is_video_id(id))?;
-    let published = parts
-        .next()?
-        .parse()
-        .ok()
-        .and_then(|timestamp| DateTime::from_timestamp(timestamp, 0));
+    let published = timestamp(parts.next()?);
     let live_status = parts.next()?.trim().to_owned();
     Some((
         VideoId::new(id),
@@ -240,6 +285,11 @@ fn parse_details(line: &str) -> Option<(VideoId, Details)> {
             live_status,
         },
     ))
+}
+
+/// yt-dlp writes a date as Unix seconds, or `NA` when it knows none.
+fn timestamp(text: &str) -> Option<DateTime<Utc>> {
+    DateTime::from_timestamp(text.parse().ok()?, 0)
 }
 
 /// yt-dlp writes the duration as whole or fractional seconds, or `NA`.

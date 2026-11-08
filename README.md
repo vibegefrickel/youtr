@@ -66,7 +66,7 @@ terminal has 60 columns or more, the channel list sits left of the grid.
 
 | Mouse | Action |
 |-------|--------|
-| Wheel | Scroll the channels or the grid under the pointer |
+| Wheel | Move the selection in the channels or the grid under the pointer |
 | Click | Select a channel or a video |
 | Double-click | Show the videos of a channel, or play a video |
 | Right click | Stream the video |
@@ -82,7 +82,7 @@ yt_dlp = "yt-dlp"
 yt_dlp_args = []
 mpv = "mpv"
 mpv_args = []
-parallel_fetches = 8
+parallel_fetches = 8    # 1 to 16
 parallel_downloads = 4  # 1 to 8
 grid_columns = 2
 auto_download_days = 7

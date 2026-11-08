@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
-use image::{DynamicImage, RgbImage};
+use image::DynamicImage;
 use tokio::sync::mpsc;
 
 use crate::{msg::Msg, thumbs::Results};
@@ -13,6 +13,12 @@ const MAX_WIDTH: u32 = 640;
 const MAX_HEIGHT: u32 = 360;
 /// The grey, dimmed variant for a watched video.
 const WATCHED_SUFFIX: &str = ":watched";
+/// The dimmed variant for the pane without the focus. The DIM text of a terminal has about half
+/// its brightness, for example the `faint-opacity` of 0.5 in Ghostty.
+const DIM_SUFFIX: &str = ":dim";
+/// The alpha of a dimmed picture in percent. The picture then blends into the background of the
+/// terminal, in a dark and in a light theme.
+const DIMMED_ALPHA_PERCENT: u16 = 50;
 /// A copy for a box of cells: `<key>:box-<width>x<height>` with the box size in pixels. It
 /// shares the file of the plain key and has its own Kitty id, so the grid, the channel pane and
 /// the header place the picture apart.
@@ -56,8 +62,12 @@ impl Task {
 
     /// The cache file wins over the network. youtr erases a file that does not decode, so the
     /// next start downloads it again.
-    async fn load(&self) -> Result<RgbImage> {
+    async fn load(&self) -> Result<DynamicImage> {
         let (plain, cell_box) = split_box(&self.key);
+        let (plain, dimmed) = match plain.strip_suffix(DIM_SUFFIX) {
+            Some(plain) => (plain, true),
+            None => (plain, false),
+        };
         let (file_key, watched) = match plain.strip_suffix(WATCHED_SUFFIX) {
             Some(plain) => (plain, true),
             None => (plain, false),
@@ -67,7 +77,12 @@ impl Task {
             Ok(bytes) => bytes,
             Err(_) => self.download(&path).await?,
         };
-        let decoded = tokio::task::spawn_blocking(move || decode(&bytes, watched, cell_box))
+        let look = Look {
+            watched,
+            dimmed,
+            cell_box,
+        };
+        let decoded = tokio::task::spawn_blocking(move || decode(&bytes, &look))
             .await
             .context("join the decode task")?;
         if decoded.is_err()
@@ -107,6 +122,33 @@ impl Task {
     }
 }
 
+/// The key of the dark copy of `key`. A box key wraps it: `<key>:dim:box-<width>x<height>`.
+pub(crate) fn dimmed_key(key: &str) -> String {
+    format!("{key}{DIM_SUFFIX}")
+}
+
+/// The key of the bright copy of a dimmed key, so the cache can dim a decoded picture without a
+/// second decode. `None` for a key that is not dimmed.
+pub(super) fn undimmed_key(key: &str) -> Option<String> {
+    let (plain, cell_box) = split_box(key);
+    let bright = plain.strip_suffix(DIM_SUFFIX)?;
+    Some(match cell_box {
+        Some(cell_box) => boxed_key(bright, cell_box),
+        None => bright.to_owned(),
+    })
+}
+
+/// A copy of `image` with the alpha of each pixel at `DIMMED_ALPHA_PERCENT`. A transparent pixel
+/// stays transparent. The Kitty transmit sends the copy as RGBA.
+pub(super) fn dimmed(image: &DynamicImage) -> DynamicImage {
+    let mut pixels = image.to_rgba8();
+    for pixel in pixels.pixels_mut() {
+        let alpha = (u16::from(pixel.0[3]) * DIMMED_ALPHA_PERCENT + 50) / 100;
+        pixel.0[3] = u8::try_from(alpha).unwrap_or(u8::MAX);
+    }
+    DynamicImage::ImageRgba8(pixels)
+}
+
 /// The key of the copy of `key` that fills a box of `width` x `height` pixels exactly.
 pub(crate) fn boxed_key(key: &str, (width, height): (u32, u32)) -> String {
     format!("{key}{BOX_SUFFIX}{width}x{height}")
@@ -127,19 +169,27 @@ fn split_box(key: &str) -> (&str, Option<(u32, u32)>) {
     }
 }
 
-/// Runs on a blocking thread. The Kitty transmit takes 24-bit RGB.
-fn decode(bytes: &[u8], watched: bool, cell_box: Option<(u32, u32)>) -> Result<RgbImage> {
+/// What the key of a picture asks for beside the file.
+struct Look {
+    watched: bool,
+    dimmed: bool,
+    cell_box: Option<(u32, u32)>,
+}
+
+/// Runs on a blocking thread. The Kitty transmit takes 24-bit RGB, or RGBA for a dimmed picture.
+fn decode(bytes: &[u8], look: &Look) -> Result<DynamicImage> {
     let mut image = image::load_from_memory(bytes).context("decode the picture")?;
-    if let Some(cell_box) = cell_box {
+    if let Some(cell_box) = look.cell_box {
         image = cover(&image, cell_box);
     }
     if image.width() > MAX_WIDTH {
         image = image.thumbnail(MAX_WIDTH, MAX_HEIGHT);
     }
-    if watched {
+    if look.watched {
         image = image.grayscale().brighten(WATCHED_BRIGHTNESS);
     }
-    Ok(image.to_rgb8())
+    let rgb = DynamicImage::ImageRgb8(image.to_rgb8());
+    Ok(if look.dimmed { dimmed(&rgb) } else { rgb })
 }
 
 /// The middle part of the picture with the shape of the box. The terminal scales a picture to

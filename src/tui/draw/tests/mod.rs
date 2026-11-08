@@ -24,16 +24,22 @@ mod pictures;
 mod screen;
 mod windows;
 
-/// Starts no download: one key has a picture, every other key has none.
+/// Starts no download: the given keys have a picture, every other key has none.
 pub(crate) struct FakePictures {
-    key: String,
+    keys: Vec<String>,
     placed: Vec<(String, Rect)>,
 }
 
 impl FakePictures {
+    /// One more key with a picture.
+    pub(crate) fn and(mut self, key: &str) -> Self {
+        self.keys.push(key.to_owned());
+        self
+    }
+
     pub(crate) fn with(key: &str) -> Self {
         Self {
-            key: key.to_owned(),
+            keys: vec![key.to_owned()],
             placed: Vec::new(),
         }
     }
@@ -41,7 +47,10 @@ impl FakePictures {
 
 impl Pictures for FakePictures {
     fn picture(&mut self, key: &str, _url: &str) -> Option<(u32, u32)> {
-        (key == self.key).then_some((320, 180))
+        self.keys
+            .iter()
+            .any(|known| known == key)
+            .then_some((320, 180))
     }
 
     fn place(&mut self, key: &str, cells: Rect) {

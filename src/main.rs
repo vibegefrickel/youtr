@@ -1,6 +1,7 @@
-//! youtr: a terminal browser for the YouTube channels that you follow. It reads the public RSS
-//! feed of each channel and shows the videos as a thumbnail grid. It downloads a selected video
-//! with yt-dlp and plays the file in mpv. It never talks to the YouTube API and it hides shorts.
+//! youtr: a terminal browser for the YouTube channels that you follow. It lists the `/videos` tab
+//! of each channel with yt-dlp and shows the videos as a thumbnail grid. It downloads a selected
+//! video with yt-dlp and plays the file in mpv. It never talks to the YouTube API and it shows no
+//! shorts.
 
 mod config;
 mod feed;
@@ -32,7 +33,7 @@ struct Cli {
 enum Command {
     /// Add the channels of a Google Takeout `subscriptions.csv` to channels.toml.
     Import { file: PathBuf },
-    /// Fetch every feed once and save it, without the TUI.
+    /// List the videos of every channel once and save them, without the TUI.
     Refresh,
     /// Show the paths that youtr uses.
     Paths,

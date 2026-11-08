@@ -8,10 +8,15 @@ use crate::model::ChannelId;
 /// An executable fake yt-dlp in `dir`: it prints `list` for a list run and `dates` for a
 /// date run, and it writes its arguments to `calls`.
 fn fake_yt_dlp(dir: &Path, list: &str, dates: &str) -> Config {
+    scripted_yt_dlp(dir, list, &format!("printf '{dates}'"))
+}
+
+/// A fake yt-dlp whose date run is the shell command `date_run`.
+fn scripted_yt_dlp(dir: &Path, list: &str, date_run: &str) -> Config {
     let path = dir.join("yt-dlp");
     let calls = dir.join("calls");
     let body = format!(
-        "#!/bin/sh\necho \"$@\" >> '{}'\ncase \"$*\" in\n  *--flat-playlist*) printf '{list}' ;;\n  *) printf '{dates}' ;;\nesac\n",
+        "#!/bin/sh\necho \"$@\" >> '{}'\ncase \"$*\" in\n  *--flat-playlist*) printf '{list}' ;;\n  *) {date_run} ;;\nesac\n",
         calls.display()
     );
     std::fs::write(&path, body).unwrap();
@@ -42,9 +47,11 @@ async fn the_list_and_the_dates_give_the_full_length_videos() {
     let config = fake_yt_dlp(dir.path(), list, dates);
     let known_date = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
     let known = HashMap::from([(VideoId::new("bbbbbbbbbbb"), known_date)]);
-    let feed = fetch(&config, "https://site", &channel(), &known)
+    let fetched = fetch(&config, "https://site", &channel(), &known)
         .await
         .unwrap();
+    assert_eq!(fetched.date_error, None);
+    let feed = fetched.feed;
     let videos: Vec<_> = feed
         .videos
         .iter()
@@ -97,7 +104,8 @@ async fn known_videos_need_no_date_run() {
     let known = HashMap::from([(VideoId::new("aaaaaaaaaaa"), Utc::now())]);
     let feed = fetch(&config, "https://site", &channel(), &known)
         .await
-        .unwrap();
+        .unwrap()
+        .feed;
     assert_eq!(feed.videos.len(), 1);
     let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
     assert_eq!(calls.lines().count(), 1);
@@ -135,6 +143,27 @@ async fn a_failing_or_missing_yt_dlp_is_an_error() {
         format!("{error:#}").contains("does not have a videos tab"),
         "{error:#}"
     );
+}
+
+#[tokio::test]
+async fn a_failed_date_run_names_its_reason_and_keeps_the_dates_that_came() {
+    let dir = tempfile::tempdir().unwrap();
+    let list = "aaaaaaaaaaa\\t60\\tNA\\tNA\\tNA\\tNew\\nbbbbbbbbbbb\\t60\\tNA\\tNA\\tNA\\tOther\\n";
+    let bot = "echo 'ERROR: Sign in to confirm you are not a bot' >&2; exit 1";
+    let config = scripted_yt_dlp(dir.path(), list, bot);
+    let fetched = fetch(&config, "https://site", &channel(), &HashMap::new())
+        .await
+        .unwrap();
+    assert!(fetched.feed.videos.is_empty(), "new videos wait for a date");
+    let error = fetched.date_error.unwrap_or_default();
+    assert!(error.contains("not a bot"), "{error}");
+    let one = format!("printf 'aaaaaaaaaaa\\t1793640048\\tnot_live\\n'; {bot}");
+    let config = scripted_yt_dlp(dir.path(), list, &one);
+    let fetched = fetch(&config, "https://site", &channel(), &HashMap::new())
+        .await
+        .unwrap();
+    assert_eq!(fetched.feed.videos.len(), 1);
+    assert_eq!(fetched.date_error, None, "one date is enough");
 }
 
 #[test]
@@ -181,7 +210,8 @@ async fn lists_a_real_channel() {
         &HashMap::new(),
     )
     .await
-    .unwrap();
+    .unwrap()
+    .feed;
     assert!(!feed.videos.is_empty());
     assert!(feed.videos.iter().all(|video| video.duration.is_some()));
 }

@@ -5,7 +5,7 @@ use std::{ffi::OsString, path::Path, process::Stdio};
 use anyhow::Context;
 use tokio::{process::Child, sync::mpsc};
 
-use crate::{config::Config, model::VideoId, msg::Msg};
+use crate::{config::Config, model::VideoId, msg::Msg, player::download::ProcessGroup};
 
 /// yt-dlp merges separate video and audio up to 1080p into the pipe. If these streams do not
 /// exist, yt-dlp takes the best single file.
@@ -24,7 +24,7 @@ pub(crate) fn play(
 
 /// Plays the video without a download: yt-dlp writes the stream to its stdout and mpv reads it
 /// from its stdin. mpv cannot fetch the stream URLs itself, because YouTube answers its requests
-/// with 403. When mpv ends, the yt-dlp process ends too.
+/// with 403. When mpv ends, yt-dlp and its children end too, for example the ffmpeg of a merge.
 pub(crate) fn stream(
     config: &Config,
     video: &VideoId,
@@ -36,13 +36,15 @@ pub(crate) fn stream(
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true)
+        .process_group(0)
         .spawn()
         .with_context(|| format!("start {}", config.yt_dlp))?;
+    let group = ProcessGroup(source.id());
     let output = source.stdout.take().context("yt-dlp stdout is not piped")?;
     let input: Stdio = output.try_into().context("pipe yt-dlp into mpv")?;
     // `-` reads stdin. The window opens at once, so it shows while the stream buffers.
     let arguments = ["--force-window=immediate".into(), "-".into()];
-    spawn_mpv(config, &arguments, input, Some(source), video, tx)
+    spawn_mpv(config, &arguments, input, Some((source, group)), video, tx)
 }
 
 /// The yt-dlp command line of a stream to stdout. A format of `yt_dlp_args` wins over
@@ -68,7 +70,7 @@ fn spawn_mpv(
     config: &Config,
     arguments: &[OsString],
     input: Stdio,
-    source: Option<Child>,
+    source: Option<(Child, ProcessGroup)>,
     video: &VideoId,
     tx: mpsc::UnboundedSender<Msg>,
 ) -> anyhow::Result<()> {
@@ -92,10 +94,15 @@ fn spawn_mpv(
                 false
             }
         };
-        if let Some(mut source) = source
-            && let Err(error) = source.kill().await
-        {
-            tracing::debug!(%error, "the stream source ended already");
+        if let Some((mut source, mut group)) = source {
+            // A yt-dlp that ended gave its group id free, so the kill must not hit it.
+            if source.try_wait().is_ok_and(|status| status.is_some()) {
+                group.disarm();
+            }
+            drop(group);
+            if let Err(error) = source.kill().await {
+                tracing::debug!(%error, "the stream source ended already");
+            }
         }
         drop(tx.send(Msg::PlayerExited { video, success }));
     });
@@ -172,6 +179,34 @@ mod tests {
             fs::read_to_string(&input).unwrap(),
             "stream of -f bv*[height<=1080]+ba/b --no-playlist --quiet --no-warnings -o - https://www.youtube-nocookie.com/embed/abc123\n"
         );
+    }
+
+    #[tokio::test]
+    async fn the_end_of_mpv_stops_the_children_of_yt_dlp() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempdir().unwrap();
+        let late = dir.path().join("late");
+        let script = dir.path().join("yt-dlp");
+        // The child stands in for the ffmpeg of a merge: it writes a file after a second.
+        fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\n(sleep 1; touch '{}') &\nsleep 30\n",
+                late.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let config = Config {
+            yt_dlp: script.display().to_string(),
+            mpv: "/usr/bin/true".into(),
+            ..Default::default()
+        };
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        stream(&config, &VideoId::new("abc123"), tx).unwrap();
+        assert!(matches!(rx.recv().await, Some(Msg::PlayerExited { .. })));
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        assert!(!late.exists(), "the child of yt-dlp went on after mpv");
     }
 
     #[test]

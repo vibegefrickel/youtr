@@ -31,8 +31,11 @@ pub(crate) async fn download(
         .with_context(|| format!("create {}", download_dir.display()))?;
     let args = yt_dlp_arguments(config, download_dir, video);
     tracing::debug!(program = %config.yt_dlp, ?args, "spawn yt-dlp");
+    // A background process group that reads the terminal gets SIGTTIN and hangs, so stdin is
+    // empty.
     let mut child = tokio::process::Command::new(&config.yt_dlp)
         .args(&args)
+        .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
@@ -54,6 +57,7 @@ pub(crate) async fn download(
         Vec::from(lines)
     });
     let mut run = Run::default();
+    let mut shown = 0.0_f32;
     let mut reader = BufReader::new(stdout).lines();
     while let Some(line) = reader
         .next_line()
@@ -63,7 +67,10 @@ pub(crate) async fn download(
         if let Some(status) = line.strip_prefix(STATUS_PREFIX) {
             run.live_status = Some(status.trim().to_owned());
         } else if line.starts_with(PROGRESS_PREFIX) {
-            if let Some(percent) = parse_progress(&line) {
+            // yt-dlp loads the video and then the audio, each from 0 to 100 %. The percent
+            // never goes back, so it stays at 100 % during the audio and the merge.
+            if let Some(percent) = parse_progress(&line).filter(|percent| *percent > shown) {
+                shown = percent;
                 drop(tx.send(Msg::DownloadProgress {
                     video: video.clone(),
                     percent,
@@ -81,14 +88,15 @@ pub(crate) async fn download(
     run.outcome(&config.yt_dlp)
 }
 
-/// Kills the process group of yt-dlp when the download future drops, on a cancel or a quit.
+/// Kills the process group of yt-dlp when the download future drops, on a cancel or a quit, and
+/// when the mpv of a stream ends.
 /// `kill_on_drop` stops only yt-dlp. The ffmpeg of a merge then goes on and writes a
 /// `.temp.mp4` after the erase of the partial files.
-struct ProcessGroup(Option<u32>);
+pub(super) struct ProcessGroup(pub(super) Option<u32>);
 
 impl ProcessGroup {
     /// yt-dlp ended by itself, so its group needs no kill.
-    fn disarm(&mut self) {
+    pub(super) fn disarm(&mut self) {
         self.0 = None;
     }
 }
@@ -205,7 +213,8 @@ mod tests {
         fs::write(
             &script,
             format!(
-                "#!/bin/sh\necho 'youtr-progress  42.3% 00:51'\necho 'youtr-progress 100% NA'\necho '{}'\n",
+                "#!/bin/sh\necho 'youtr-progress  42.3% 00:51'\necho 'youtr-progress 100% NA'\n\
+                 echo 'youtr-progress   3.0% 00:02'\necho 'youtr-progress 100% NA'\necho '{}'\n",
                 output.display()
             ),
         )
@@ -228,6 +237,10 @@ mod tests {
             };
             assert_eq!((id, percent), (video.clone(), expected));
         }
+        assert!(
+            rx.try_recv().is_err(),
+            "the audio part sends no lower percent"
+        );
     }
 
     #[tokio::test]

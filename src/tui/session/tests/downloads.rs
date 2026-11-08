@@ -232,3 +232,27 @@ async fn c_stops_yt_dlp_and_erases_the_partial_files() {
     assert!(session.start_next_download());
     assert!(session.app.downloads.is_running(&VideoId::new("UC1-0")));
 }
+
+#[test]
+fn a_late_end_message_after_a_cancel_keeps_the_new_enter() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    let video = VideoId::new("UC1-0");
+    session.app.downloads.running = vec![running(&video)];
+    assert!(session.app.downloads.cancel(&video));
+    session.app.downloads.request(video.clone());
+    // yt-dlp ended before the cancel, so its message comes after the new Enter.
+    session.on_message(Msg::DownloadFailed {
+        video: video.clone(),
+        error: "late".to_owned(),
+    });
+    session.on_message(Msg::NotOutYet {
+        video: video.clone(),
+    });
+    assert_eq!(session.app.downloads.play_after, Some(video.clone()));
+    assert_eq!(session.app.downloads.queue, std::slice::from_ref(&video));
+    assert!(!session.app.downloads.failed.contains(&video));
+    assert_eq!(session.app.status.error, None);
+    assert_eq!(session.app.videos().len(), 2);
+}

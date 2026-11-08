@@ -18,6 +18,9 @@ use crate::{
     store::Store,
 };
 
+/// Each list starts one or two yt-dlp processes, so a typo such as 100 must not start 200.
+const MAX_PARALLEL_FETCHES: usize = 16;
+
 /// Lists `config.parallel_fetches` channels at a time with yt-dlp. Each result goes out as
 /// `Msg::FeedFetched` or `Msg::FeedFailed`, and `Msg::RefreshDone` ends the round. `base` is the
 /// site. Outside of the tests, it is `YOUTUBE_URL`. `known` holds the publish dates of the
@@ -29,7 +32,9 @@ pub(crate) async fn refresh_all(
     known: HashMap<VideoId, DateTime<Utc>>,
     tx: mpsc::UnboundedSender<Msg>,
 ) {
-    let permits = Arc::new(Semaphore::new(config.parallel_fetches.max(1)));
+    let permits = Arc::new(Semaphore::new(
+        config.parallel_fetches.clamp(1, MAX_PARALLEL_FETCHES),
+    ));
     let (config, known) = (Arc::new(config.clone()), Arc::new(known));
     let mut tasks = JoinSet::new();
     for channel in channels {
@@ -62,17 +67,23 @@ async fn fetch_and_send(
     known: &HashMap<VideoId, DateTime<Utc>>,
     tx: &mpsc::UnboundedSender<Msg>,
 ) -> bool {
-    let msg = match listing::fetch(config, base, &channel, known).await {
-        Ok(feed) => Msg::FeedFetched(feed),
+    let (feed, error) = match listing::fetch(config, base, &channel, known).await {
+        Ok(fetched) => (Some(fetched.feed), fetched.date_error),
         Err(error) => {
             tracing::warn!(channel = %channel.id, error = format!("{error:#}"), "a list failed");
-            Msg::FeedFailed {
-                channel: channel.id,
-                error: format!("{error:#}"),
-            }
+            (None, Some(format!("{error:#}")))
         }
     };
-    tx.send(msg).is_ok()
+    let fetched = feed.is_none_or(|feed| tx.send(Msg::FeedFetched(feed)).is_ok());
+    // A failed date run still merges the listed videos, and the error tells why new ones miss.
+    let failed = error.is_none_or(|error| {
+        tx.send(Msg::FeedFailed {
+            channel: channel.id,
+            error,
+        })
+        .is_ok()
+    });
+    fetched && failed
 }
 
 /// `youtr refresh`: one round without the TUI. The function merges the lists into the store
@@ -87,20 +98,23 @@ pub(crate) async fn refresh_once(base: &str, config: &Config, paths: &Paths) -> 
     store.sync_channels(&channels);
     let (tx, mut rx) = mpsc::unbounded_channel();
     refresh_all(base, config, channels, store.dates(), tx).await;
-    let (mut listed, mut failed) = (0_usize, 0_usize);
+    let (mut listed, mut errors) = (0_usize, 0_usize);
     while let Ok(msg) = rx.try_recv() {
         match msg {
             Msg::FeedFetched(feed) => {
                 listed += 1;
                 store.merge(feed);
             }
-            Msg::FeedFailed { .. } => failed += 1,
+            Msg::FeedFailed { channel, error } => {
+                errors += 1;
+                println!("{channel}: {error}");
+            }
             _ => {}
         }
     }
     store.save(paths)?;
     let videos: usize = store.feeds.iter().map(|feed| feed.videos.len()).sum();
-    println!("{listed} channels listed, {failed} failed, {videos} videos");
+    println!("{listed} channels listed, {errors} errors, {videos} videos");
     Ok(())
 }
 

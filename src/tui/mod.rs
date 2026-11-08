@@ -35,7 +35,7 @@ pub(crate) async fn run(config: Config, paths: Paths) -> anyhow::Result<()> {
     let picker = Picker::from_query_stdio().unwrap_or_else(|error| {
         tracing::warn!(
             ?error,
-            "the terminal answers no picture query, youtr uses halfblocks"
+            "the terminal answers no picture query, youtr shows no pictures"
         );
         Picker::halfblocks()
     });

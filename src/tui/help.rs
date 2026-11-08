@@ -30,7 +30,7 @@ const COLUMNS: [&[Section]; 2] = [
                 ("enter l", "show the videos"),
                 ("/", "filter by name"),
                 ("esc", "clear the filter"),
-                ("r", "refresh feeds and avatars"),
+                ("r", "refresh channels, avatars"),
             ],
         ),
         (
@@ -75,7 +75,7 @@ const COLUMNS: [&[Section]; 2] = [
         (
             "Mouse",
             &[
-                ("wheel", "scroll the pane under it"),
+                ("wheel", "select under the pointer"),
                 ("click", "select"),
                 ("2x click", "show the videos / play"),
                 ("right", "stream the video"),
@@ -217,7 +217,7 @@ mod tests {
             .collect();
         for line in [
             "channels / videos",
-            "refresh feeds and avatars",
+            "refresh channels, avatars",
             "stream, no download",
         ] {
             assert!(text.contains(line), "{line} is cut");

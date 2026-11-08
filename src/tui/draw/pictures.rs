@@ -30,7 +30,8 @@ impl Pictures for ThumbCache {
     }
 }
 
-/// The pictures while the help screen is open: they load as usual and get no placement.
+/// The pictures while the help or the downloads window is open: they load as usual and get no
+/// placement.
 pub(super) struct Hidden<'a>(pub(super) &'a mut dyn Pictures);
 
 impl Pictures for Hidden<'_> {

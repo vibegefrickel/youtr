@@ -1,4 +1,4 @@
-//! The HTTP client of the feeds, the avatars and the thumbnails.
+//! The HTTP client of the channel pages, the avatars and the thumbnails.
 
 use std::time::Duration;
 

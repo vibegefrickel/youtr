@@ -72,7 +72,7 @@ pub(crate) async fn fetch_all(
 }
 
 /// The HTTP client of the channel pages.
-pub(super) fn page_client() -> anyhow::Result<reqwest::Client> {
+fn page_client() -> anyhow::Result<reqwest::Client> {
     crate::http::http_client(PAGE_TIMEOUT)
 }
 

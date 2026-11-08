@@ -32,8 +32,8 @@ const NAME_MIN_COLUMNS: u16 = 10;
 /// the frame, the title and the age. A shorter area gets the one-row header.
 const GRID_MIN_ROWS: u16 = 8;
 
-/// Draws the header of the entry that the grid shows. Returns the row of its rule, for the
-/// joint in the divider, and the area below the rule. A tiny area gets no header.
+/// Draws the header of the entry that the grid shows. Returns the row of its rule, which
+/// `draw_lines` draws, and the area below the rule. A tiny area gets no header.
 pub(super) fn draw_header(
     frame: &mut Frame<'_>,
     app: &App,
@@ -62,7 +62,7 @@ pub(super) fn draw_header(
             width: columns,
             ..header
         };
-        channels::draw_entry_picture(frame, pictures, &entry, picture);
+        channels::draw_entry_picture(frame, pictures, &entry, picture, channels::Shade::Header);
         let used = columns + 2;
         Rect {
             x: header.x + used,

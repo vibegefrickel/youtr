@@ -17,59 +17,71 @@ use ratatui::layout::Rect;
 
 /// The base64 bytes of one transmit chunk, as the protocol allows.
 const CHUNK: usize = 4096;
-/// One placement per picture. A new `a=p` with the same ids moves it.
-const PLACEMENT: u32 = 1;
+/// The cells of each picture in one frame. A picture can show in several places, for example
+/// the newest video in `All` and in `Unwatched`. The n-th cells get the placement id n.
+pub(crate) type Placements = HashMap<u32, Vec<Rect>>;
 
-/// What the terminal holds: the sent pictures and the cells of their placements.
+/// The pixels of one picture: 24-bit RGB, or 32-bit RGBA when `alpha` is `true`.
+pub(crate) struct Pixels<'a> {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) data: &'a [u8],
+    pub(crate) alpha: bool,
+}
+
+/// What the terminal holds: the sent pictures and the cells of their placements. A new `a=p`
+/// with the same picture id and placement id moves a placement.
 #[derive(Debug, Default)]
 pub(crate) struct Screen {
     sent: HashSet<u32>,
-    placed: HashMap<u32, Rect>,
+    /// The cells by picture id and placement id.
+    placed: HashMap<(u32, u32), Rect>,
     /// The size after the last resize. A resize to the same size clears nothing.
     size: Option<(u16, u16)>,
 }
 
 impl Screen {
     /// Sends what changed since the last frame: new pictures, moved placements, removed
-    /// placements and deleted pictures. `pixels` gives the RGB data of a picture that the
+    /// placements and deleted pictures. `pixels` gives the data of a picture that the
     /// terminal does not have yet.
     pub(crate) fn update<'a>(
         &mut self,
         out: &mut impl Write,
-        wanted: &HashMap<u32, Rect>,
+        wanted: &Placements,
         deleted: &[u32],
-        mut pixels: impl FnMut(u32) -> Option<(u32, u32, &'a [u8])>,
+        mut pixels: impl FnMut(u32) -> Option<Pixels<'a>>,
     ) -> io::Result<()> {
         let mut bytes = Vec::new();
         for id in deleted {
             delete_picture(&mut bytes, *id);
             self.sent.remove(id);
-            self.placed.remove(id);
+            self.placed.retain(|(placed, _), _| placed != id);
         }
-        let gone: Vec<u32> = self
+        let wanted = numbered(wanted);
+        let mut gone: Vec<(u32, u32)> = self
             .placed
             .keys()
-            .filter(|id| !wanted.contains_key(id))
+            .filter(|key| !wanted.iter().any(|(wanted, _)| wanted == *key))
             .copied()
             .collect();
-        for id in gone {
-            delete_placement(&mut bytes, id);
-            self.placed.remove(&id);
+        gone.sort_unstable();
+        for key in gone {
+            delete_placement(&mut bytes, key);
+            self.placed.remove(&key);
         }
-        let mut wanted: Vec<(u32, Rect)> = wanted.iter().map(|(id, cells)| (*id, *cells)).collect();
-        wanted.sort_unstable_by_key(|(id, _)| *id);
-        for (id, cells) in wanted {
+        for (key, cells) in wanted {
+            let id = key.0;
             if self.sent.insert(id) {
                 // An evicted picture has no pixels left, so it gets no placement.
-                let Some((width, height, rgb)) = pixels(id) else {
+                let Some(picture) = pixels(id) else {
                     self.sent.remove(&id);
                     continue;
                 };
-                transmit(&mut bytes, id, width, height, rgb);
+                transmit(&mut bytes, id, &picture);
             }
-            if self.placed.get(&id) != Some(&cells) {
-                place(&mut bytes, id, cells);
-                self.placed.insert(id, cells);
+            if self.placed.get(&key) != Some(&cells) {
+                place(&mut bytes, key, cells);
+                self.placed.insert(key, cells);
             }
         }
         if bytes.is_empty() {
@@ -100,16 +112,40 @@ impl Screen {
     }
 }
 
-/// `a=t`: the RGB pixels in base64 chunks, stored under `id`, without a placement.
-fn transmit(bytes: &mut Vec<u8>, id: u32, width: u32, height: u32, rgb: &[u8]) {
-    let data = STANDARD.encode(rgb);
+/// The placements of a frame by picture id and placement id, sorted, so the bytes stay the same
+/// for the same frame.
+fn numbered(wanted: &Placements) -> Vec<((u32, u32), Rect)> {
+    let mut numbered: Vec<((u32, u32), Rect)> = wanted
+        .iter()
+        .flat_map(|(id, cells)| {
+            (1..)
+                .zip(cells)
+                .map(move |(placement, cells)| ((*id, placement), *cells))
+        })
+        .collect();
+    numbered.sort_unstable_by_key(|(key, _)| *key);
+    numbered
+}
+
+/// `a=t`: the pixels in base64 chunks, stored under `id`, without a placement. RGBA goes out
+/// only for a picture with alpha, because it is a third larger than RGB.
+fn transmit(bytes: &mut Vec<u8>, id: u32, picture: &Pixels<'_>) {
+    let Pixels {
+        width,
+        height,
+        alpha,
+        ..
+    } = *picture;
+    let format = if alpha { 32 } else { 24 };
+    let data = STANDARD.encode(picture.data);
     let chunks: Vec<&[u8]> = data.as_bytes().chunks(CHUNK).collect();
     let last = chunks.len().saturating_sub(1);
     for (index, chunk) in chunks.iter().enumerate() {
         let more = u8::from(index < last);
         if index == 0 {
             bytes.extend_from_slice(
-                format!("\x1b_Ga=t,f=24,t=d,s={width},v={height},i={id},q=2,m={more};").as_bytes(),
+                format!("\x1b_Ga=t,f={format},t=d,s={width},v={height},i={id},q=2,m={more};")
+                    .as_bytes(),
             );
         } else {
             bytes.extend_from_slice(format!("\x1b_Gm={more};").as_bytes());
@@ -120,20 +156,20 @@ fn transmit(bytes: &mut Vec<u8>, id: u32, width: u32, height: u32, rgb: &[u8]) {
 }
 
 /// `a=p`: the picture fills these cells. `C=1` keeps the cursor where it is.
-fn place(bytes: &mut Vec<u8>, id: u32, cells: Rect) {
+fn place(bytes: &mut Vec<u8>, (id, placement): (u32, u32), cells: Rect) {
     let (row, column) = (cells.y + 1, cells.x + 1);
     let (columns, rows) = (cells.width, cells.height);
     bytes.extend_from_slice(
         format!(
-            "\x1b[{row};{column}H\x1b_Ga=p,i={id},p={PLACEMENT},c={columns},r={rows},C=1,q=2\x1b\\"
+            "\x1b[{row};{column}H\x1b_Ga=p,i={id},p={placement},c={columns},r={rows},C=1,q=2\x1b\\"
         )
         .as_bytes(),
     );
 }
 
 /// `d=i`: the placement goes, and the picture stays in the terminal for a later placement.
-fn delete_placement(bytes: &mut Vec<u8>, id: u32) {
-    bytes.extend_from_slice(format!("\x1b_Ga=d,d=i,i={id},p={PLACEMENT},q=2\x1b\\").as_bytes());
+fn delete_placement(bytes: &mut Vec<u8>, (id, placement): (u32, u32)) {
+    bytes.extend_from_slice(format!("\x1b_Ga=d,d=i,i={id},p={placement},q=2\x1b\\").as_bytes());
 }
 
 /// `d=I`: the picture and its placements go, so the store of the terminal stays small.
@@ -160,10 +196,21 @@ mod tests {
     const RGB: [u8; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
     fn update(screen: &mut Screen, wanted: &[(u32, Rect)], deleted: &[u32]) -> String {
-        let wanted: HashMap<u32, Rect> = wanted.iter().copied().collect();
+        let mut placements = Placements::new();
+        for (id, cells) in wanted {
+            placements.entry(*id).or_default().push(*cells);
+        }
+        let wanted = placements;
         let mut out = Vec::new();
         screen
-            .update(&mut out, &wanted, deleted, |_| Some((2, 2, &RGB[..])))
+            .update(&mut out, &wanted, deleted, |_| {
+                Some(Pixels {
+                    width: 2,
+                    height: 2,
+                    data: &RGB[..],
+                    alpha: false,
+                })
+            })
             .unwrap();
         String::from_utf8(out).unwrap()
     }
@@ -239,9 +286,28 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_in_two_places_gets_two_placements() {
+        let mut screen = Screen::default();
+        let (all, unwatched) = (Rect::new(0, 0, 4, 2), Rect::new(0, 2, 4, 2));
+        let both = update(&mut screen, &[(7, all), (7, unwatched)], &[]);
+        assert_eq!(both.matches("a=t,").count(), 1, "one transmit: {both:?}");
+        assert!(both.contains("\x1b[1;1H\x1b_Ga=p,i=7,p=1,c=4,r=2"));
+        assert!(both.contains("\x1b[3;1H\x1b_Ga=p,i=7,p=2,c=4,r=2"));
+        let one = update(&mut screen, &[(7, all)], &[]);
+        assert_eq!(one, "\x1b7\x1b_Ga=d,d=i,i=7,p=2,q=2\x1b\\\x1b8");
+    }
+
+    #[test]
     fn a_large_picture_goes_out_in_chunks() {
         let mut bytes = Vec::new();
-        transmit(&mut bytes, 3, 64, 64, &[0; 64 * 64 * 3]);
+        let data = [0; 64 * 64 * 3];
+        let picture = Pixels {
+            width: 64,
+            height: 64,
+            data: &data,
+            alpha: false,
+        };
+        transmit(&mut bytes, 3, &picture);
         let text = String::from_utf8(bytes).unwrap();
         assert_eq!(
             text.matches("\x1b_G").count(),
@@ -250,6 +316,24 @@ mod tests {
         );
         assert!(text.contains("q=2,m=1;"));
         assert!(text.contains("\x1b_Gm=0;"));
+    }
+
+    #[test]
+    fn a_picture_with_alpha_goes_out_as_rgba() {
+        let mut bytes = Vec::new();
+        let data = [9; 2 * 2 * 4];
+        let picture = Pixels {
+            width: 2,
+            height: 2,
+            data: &data,
+            alpha: true,
+        };
+        transmit(&mut bytes, 5, &picture);
+        let text = String::from_utf8(bytes).unwrap();
+        assert!(
+            text.starts_with("\x1b_Ga=t,f=32,t=d,s=2,v=2,i=5,"),
+            "{text:?}"
+        );
     }
 
     #[test]

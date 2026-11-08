@@ -11,8 +11,8 @@ use crate::{
 pub(super) const MAX_VIDEOS: usize = 100;
 
 impl Store {
-    /// The new videos first, then the old videos that the new feed no longer lists, newest
-    /// first, at most `MAX_VIDEOS` per channel.
+    /// The listed videos and the stored videos that the list no longer holds, newest first, at
+    /// most `MAX_VIDEOS` per channel.
     pub(crate) fn merge(&mut self, mut feed: ChannelFeed) {
         let Some(known) = self
             .feeds
@@ -23,10 +23,6 @@ impl Store {
             self.feeds.push(feed);
             return;
         };
-        // The yt-dlp list names no channel. An empty name of `channels.toml` keeps the known one.
-        if feed.channel.name.is_empty() {
-            feed.channel.name = std::mem::take(&mut known.channel.name);
-        }
         let mut videos = std::mem::take(&mut feed.videos);
         let listed: HashSet<VideoId> = videos.iter().map(|video| video.id.clone()).collect();
         videos.extend(

@@ -6,7 +6,7 @@ use std::{collections::HashSet, fmt};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-/// The site that the feeds and the channel pages come from.
+/// The site that the channel lists and the channel pages come from.
 pub(crate) const YOUTUBE_URL: &str = "https://www.youtube.com";
 
 /// The `UC...` id of a channel, as in `https://www.youtube.com/channel/UC...`.

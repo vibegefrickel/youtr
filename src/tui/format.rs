@@ -88,7 +88,7 @@ pub(crate) fn cut(text: &str, width: usize) -> String {
 
 /// Wraps on spaces into at most `lines` lines of `width` columns. A cut title ends in `…`, so
 /// the reader sees that text is missing.
-pub(crate) fn wrap_title(title: &str, width: usize, lines: usize) -> Vec<String> {
+fn wrap_title(title: &str, width: usize, lines: usize) -> Vec<String> {
     if width == 0 || lines == 0 {
         return Vec::new();
     }

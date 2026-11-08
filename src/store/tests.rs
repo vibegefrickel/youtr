@@ -196,13 +196,3 @@ fn merge_caps_a_known_channel() {
     assert_eq!(store.feeds[0].videos.len(), MAX_VIDEOS);
     assert_eq!(store.feeds[0].videos[0].id.as_str(), "new0");
 }
-
-#[test]
-fn a_feed_without_a_name_keeps_the_known_name() {
-    let mut store = Store::default();
-    store.merge(feed("UC1", 3));
-    let mut nameless = feed("UC1", 1);
-    nameless.channel.name = String::new();
-    store.merge(nameless);
-    assert_eq!(store.feeds[0].channel.name, channel("UC1").name);
-}

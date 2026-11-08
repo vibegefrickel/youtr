@@ -23,12 +23,7 @@ pub(crate) fn downloaded_ids(download_dir: &Path) -> HashSet<VideoId> {
 /// Erases what a stopped yt-dlp run of the video leaves: `.part` and `.ytdl` files and the
 /// single streams before the merge. A finished video file stays. Returns the erased count.
 pub(crate) fn erase_partial(download_dir: &Path, video: &VideoId) -> usize {
-    std::fs::read_dir(download_dir)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.is_file())
+    files(download_dir)
         .filter(|path| {
             path.file_name()
                 .and_then(|name| name.to_str())
@@ -54,15 +49,18 @@ fn names_video(name: &str, video: &VideoId) -> bool {
     })
 }
 
-/// A missing directory has no files.
 fn video_files(download_dir: &Path) -> impl Iterator<Item = (VideoId, PathBuf)> {
+    files(download_dir).filter_map(|path| Some((video_id_of(&path)?, path)))
+}
+
+/// The files of the download directory. A missing directory has no files.
+fn files(download_dir: &Path) -> impl Iterator<Item = PathBuf> {
     std::fs::read_dir(download_dir)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| path.is_file())
-        .filter_map(|path| Some((video_id_of(&path)?, path)))
 }
 
 /// Only a video container counts, so a thumbnail or a temporary file of yt-dlp (`.part`,

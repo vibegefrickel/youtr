@@ -189,7 +189,24 @@ fn next_skips_a_video_whose_erase_runs_and_forget_drops_it() {
     assert_eq!(downloads.next(4), None, "a waits for its erase");
     downloads.erasing.clear();
     assert!(downloads.want(VideoId::new("c")));
-    downloads.forget(&VideoId::new("c"));
+    downloads.forget(&[VideoId::new("c")]);
     assert!(downloads.wanted.is_empty());
     assert_eq!(downloads.queue, [VideoId::new("a")]);
+}
+
+#[test]
+fn an_ended_run_or_a_watched_video_leaves_the_videos_of_d() {
+    let mut downloads = Downloads::default();
+    let (done, marked) = (VideoId::new("a"), VideoId::new("b"));
+    assert!(downloads.want(done.clone()));
+    assert!(downloads.want(marked.clone()));
+    downloads.play_after = Some(marked.clone());
+    assert_eq!(downloads.next(4), Some(done.clone()));
+    assert!(downloads.end(&done));
+    downloads.forget(std::slice::from_ref(&marked));
+    // A `w` erases the file of `a`, but the next round does not queue it again.
+    downloads.rebuild(Vec::new(), &HashSet::new());
+    assert!(downloads.queue.is_empty());
+    assert!(downloads.wanted.is_empty());
+    assert_eq!(downloads.play_after, None);
 }
