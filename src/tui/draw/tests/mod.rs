@@ -30,9 +30,13 @@ mod screen;
 mod windows;
 
 /// Starts no download: the given keys have a picture, every other key has none.
+/// `Placements::hide` lasts for one frame, but `hide` on the fake lasts until the test makes a
+/// new fake. A test that draws again after an overlay closes needs a new fake.
 pub(crate) struct FakePictures {
     keys: Vec<String>,
     placed: Vec<(String, Rect)>,
+    /// An overlay hides the pictures of this frame, as `Placements::hide` does.
+    hidden: bool,
 }
 
 impl FakePictures {
@@ -46,6 +50,7 @@ impl FakePictures {
         Self {
             keys: vec![key.to_owned()],
             placed: Vec::new(),
+            hidden: false,
         }
     }
 }
@@ -59,7 +64,14 @@ impl Pictures for FakePictures {
     }
 
     fn place(&mut self, key: &str, cells: Rect) {
-        self.placed.push((key.to_owned(), cells));
+        if !self.hidden {
+            self.placed.push((key.to_owned(), cells));
+        }
+    }
+
+    fn hide(&mut self) {
+        self.placed.clear();
+        self.hidden = true;
     }
 
     fn font_size(&self) -> FontSize {

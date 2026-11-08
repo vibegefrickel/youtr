@@ -1,8 +1,8 @@
 //! Pictures in the terminal. This module downloads a thumbnail into the cache directory and
-//! decodes it off the render thread. `kitty.rs` places it through the Kitty graphics protocol.
+//! decodes it off the render thread. The picture engine of the shared frame places it through
+//! the Kitty graphics protocol.
 
 mod corners;
-mod kitty;
 mod load;
 #[cfg(test)]
 mod tests;
@@ -26,7 +26,10 @@ use tokio::sync::mpsc;
 
 pub(crate) use load::{boxed_key, dimmed_key};
 
-use crate::msg::Msg;
+use crate::{
+    msg::Msg,
+    tui::frame::kitty::{Pixels, Placements, Screen},
+};
 
 /// The pictures that stay decoded and stored in the terminal. A thumbnail is 320x180, about
 /// 230 KB in the terminal, and herdr stores each picture twice. 256 pictures are about 120 MB
@@ -66,9 +69,12 @@ pub(crate) struct ThumbCache {
     /// The Kitty ids of the pictures that left the cache. The next flush deletes them.
     evicted: Vec<u32>,
     /// The cells of each picture in the frame that the TUI draws now.
-    frame: kitty::Placements,
+    frame: Placements,
     /// What the terminal holds already.
-    screen: kitty::Screen,
+    screen: Screen,
+    /// Another app had the focus, so the terminal holds the sent pictures or not. The next
+    /// flush deletes them all first.
+    stale: bool,
     /// The keys with a task whose result is not drained yet.
     in_flight: HashSet<String>,
     /// The keys that failed, with the time of the failure.
@@ -103,8 +109,9 @@ impl ThumbCache {
             ready: LruCache::new(capacity),
             next_kitty_id: 1,
             evicted: Vec::new(),
-            frame: HashMap::new(),
-            screen: kitty::Screen::default(),
+            frame: Placements::default(),
+            screen: Screen::default(),
+            stale: false,
             in_flight: HashSet::new(),
             failed: HashMap::new(),
             results: Results::default(),
@@ -161,35 +168,52 @@ impl ThumbCache {
 
     pub(crate) fn place_picture(&mut self, key: &str, cells: Rect) {
         if let Some(ready) = self.ready.peek(key) {
-            self.frame.entry(ready.id).or_default().push(cells);
+            self.frame.place(ready.id, cells);
         }
     }
 
+    /// An overlay covers the screen, so the frame that the TUI draws now places no picture.
+    /// The loads go on as usual.
+    pub(crate) fn hide_pictures(&mut self) {
+        self.frame.hide();
+    }
+
     /// Sends the placements of the drawn frame, after `terminal.draw`. A picture that the frame
-    /// did not place loses its placement, and an evicted picture leaves the terminal.
+    /// did not place loses its placement, and an evicted picture leaves the terminal. After
+    /// `cleared`, every sent picture leaves the terminal first.
     pub(crate) fn flush(&mut self, out: &mut impl std::io::Write) -> std::io::Result<()> {
         let Self {
             ready,
             frame,
             evicted,
             screen,
+            stale,
             ..
         } = self;
         let pixels = |id: u32| {
             ready
                 .iter()
                 .find(|(_, ready)| ready.id == id)
-                .map(|(_, ready)| kitty::Pixels {
+                .map(|(_, ready)| Pixels {
                     width: ready.image.width(),
                     height: ready.image.height(),
                     data: ready.image.as_bytes(),
                     alpha: ready.image.color().has_alpha(),
                 })
         };
-        let result = screen.update(out, frame, evicted, pixels);
-        frame.clear();
+        // One write holds the deletes and the frame, so the terminal gets both at once.
+        let mut bytes = Vec::new();
+        if std::mem::take(stale) {
+            screen.delete_all(&mut bytes)?;
+        }
+        // The update empties `frame`.
+        screen.update(&mut bytes, frame, evicted, pixels)?;
         evicted.clear();
-        result
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        out.write_all(&bytes)?;
+        out.flush()
     }
 
     /// A resize to a new size clears the screen and deletes every picture, so the next flush
@@ -199,14 +223,15 @@ impl ThumbCache {
     }
 
     /// The terminal or a multiplexer can drop stored pictures while another app has the focus,
-    /// so the next flush sends every picture again.
+    /// or keep them. The next flush deletes every picture that the engine sent, so no picture
+    /// stays in the terminal without a record, and then it sends every picture again.
     pub(crate) fn cleared(&mut self) {
-        self.screen.cleared();
+        self.stale = true;
     }
 
     /// The terminal keeps a picture until a delete. When youtr quits, it deletes all pictures.
-    pub(crate) fn delete_all(&self, out: &mut impl std::io::Write) -> std::io::Result<()> {
-        kitty::delete_all(out, &self.screen.sent())
+    pub(crate) fn delete_all(&mut self, out: &mut impl std::io::Write) -> std::io::Result<()> {
+        self.screen.delete_all(out)
     }
 
     /// Runs on the render thread, so the tasks never touch the LRU.

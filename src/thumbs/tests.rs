@@ -277,6 +277,61 @@ async fn placed_pictures_go_out_and_an_evicted_one_gets_deleted() {
 }
 
 #[tokio::test]
+async fn a_hidden_frame_places_no_picture_and_the_next_frame_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut cache, mut rx) = cache(dir.path(), 2);
+    std::fs::write(dir.path().join("a.jpg"), FIXTURE).unwrap();
+    assert!(cache.get("a", NEVER).is_none());
+    assert!(matches!(next(&mut rx).await, Msg::ThumbReady { .. }));
+    assert!(cache.get("a", NEVER).is_some());
+    let flush = |cache: &mut ThumbCache, hidden: bool| {
+        if hidden {
+            cache.hide_pictures();
+        }
+        cache.place_picture("a", Rect::new(0, 0, 8, 3));
+        let mut out = Vec::new();
+        cache.flush(&mut out).unwrap();
+        String::from_utf8(out).unwrap()
+    };
+    assert_eq!(flush(&mut cache, true), "", "the overlay hides the picture");
+    assert!(flush(&mut cache, false).contains("a=p,i=1,p=1,c=8,r=3"));
+}
+
+#[tokio::test]
+async fn after_a_focus_change_every_sent_picture_goes_and_the_frame_comes_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut cache, mut rx) = cache(dir.path(), 2);
+    for key in ["a", "b"] {
+        std::fs::write(dir.path().join(format!("{key}.jpg")), FIXTURE).unwrap();
+        assert!(cache.get(key, NEVER).is_none());
+        assert!(matches!(next(&mut rx).await, Msg::ThumbReady { .. }));
+        assert!(cache.get(key, NEVER).is_some());
+    }
+    let flush = |cache: &mut ThumbCache, keys: &[&str]| {
+        for key in keys {
+            cache.place_picture(key, Rect::new(0, 0, 8, 3));
+        }
+        let mut out = Vec::new();
+        cache.flush(&mut out).unwrap();
+        String::from_utf8(out).unwrap()
+    };
+    flush(&mut cache, &["a", "b"]);
+    cache.cleared();
+    // The terminal can keep `b` off the screen, so `b` goes too, and only `a` comes back.
+    let out = flush(&mut cache, &["a"]);
+    for id in [1, 2] {
+        assert!(
+            out.contains(&format!("\x1b_Ga=d,d=I,i={id},q=2\x1b\\")),
+            "{out:?}"
+        );
+    }
+    assert!(out.contains("a=t,f=24,t=d,s=320,v=180,i=1,"), "{out:?}");
+    assert!(!out.contains("i=2,q=2,m="), "{out:?}");
+    assert!(out.contains("a=p,i=1,p=1,c=8,r=3"), "{out:?}");
+    assert_eq!(flush(&mut cache, &["a"]).matches("d=I").count(), 0);
+}
+
+#[tokio::test]
 async fn a_terminal_without_kitty_gets_no_pictures() {
     let dir = tempfile::tempdir().unwrap();
     let (mut cache, _rx) = cache(dir.path(), 2);

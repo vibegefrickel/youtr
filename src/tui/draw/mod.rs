@@ -39,9 +39,9 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
     let (channels, split, videos) = frame::split(main, true);
     // Kitty draws pictures above the text, so the help screen and the downloads window hide
     // them all.
-    let overlay = matches!(app.mode(), Mode::Help | Mode::Downloads);
-    let mut hidden = pictures::Hidden(pictures);
-    let pictures: &mut dyn Pictures = if overlay { &mut hidden } else { hidden.0 };
+    if matches!(app.mode(), Mode::Help | Mode::Downloads) {
+        pictures.hide();
+    }
     app.mouse.layout = ScreenLayout {
         screen: frame.area(),
         channels,

@@ -16,6 +16,9 @@ pub(crate) trait Pictures {
     fn picture(&mut self, key: &str, url: &str) -> Option<(u32, u32)>;
     /// Puts the picture on these cells in the frame that the TUI draws now.
     fn place(&mut self, key: &str, cells: Rect);
+    /// An overlay covers the screen: the frame that the TUI draws now shows no picture, and a
+    /// later `place` in this frame does nothing. The pictures still load.
+    fn hide(&mut self);
     /// The pixel size of one terminal cell.
     fn font_size(&self) -> FontSize;
 }
@@ -29,24 +32,12 @@ impl Pictures for ThumbCache {
         self.place_picture(key, cells);
     }
 
+    fn hide(&mut self) {
+        self.hide_pictures();
+    }
+
     fn font_size(&self) -> FontSize {
         self.cell_pixels()
-    }
-}
-
-/// The pictures while the help or the downloads window is open: they load as usual and get no
-/// placement.
-pub(super) struct Hidden<'a>(pub(super) &'a mut dyn Pictures);
-
-impl Pictures for Hidden<'_> {
-    fn picture(&mut self, key: &str, url: &str) -> Option<(u32, u32)> {
-        self.0.picture(key, url)
-    }
-
-    fn place(&mut self, _key: &str, _cells: Rect) {}
-
-    fn font_size(&self) -> FontSize {
-        self.0.font_size()
     }
 }
 
