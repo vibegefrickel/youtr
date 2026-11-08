@@ -377,14 +377,8 @@ the help and the downloads window too.
   of this module in another project, and a sync copies it into youtr. youtr then deletes its own
   copies of the frame code. Later, the picture engine of `src/thumbs/kitty.rs` moves into the
   frame too. The plan of the maintainer has the phases and the rules.
-
 - The first release: `just release`, the Homebrew tap and the installer. The maintainer runs
   it. The maintainer postponed the release to Q1 2027 at the earliest. Until then, the
   maintainer tests youtr and only pushes the source to Codeberg for the dotfiles install.
 - A grid title is cut at a word, so a long first word leaves the rest of the line empty, as in
   `A…`. A cut inside the word fills the line. The maintainer decides.
-- The approximate dates can put an older video above a newer one near the 30-day line,
-  because they were up to 9 days off.
-- A video older than 30 days keeps its approximate date for good. The date was up to 9 days
-  off in the measurement. The age text of such a video reads in months, so the error rarely
-  shows.
