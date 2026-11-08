@@ -2,7 +2,8 @@
 //! channel and the cut title.
 
 use chrono::{DateTime, Utc};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+use crate::tui::frame;
 
 /// A relative age reads faster than a date in a dense grid.
 pub(crate) fn age(published: DateTime<Utc>, now: DateTime<Utc>) -> String {
@@ -78,86 +79,12 @@ fn round_div(dividend: i64, divisor: i64) -> i64 {
     (2 * dividend + divisor) / (2 * divisor)
 }
 
-/// One line of at most `width` columns. When text is missing, the line ends in `…`.
+/// One line of at most `width` columns. Line breaks and runs of spaces become one space, because
+/// a title or a description of YouTube can hold them. When text is missing, the line ends in
+/// `…`, and the cut falls inside a word, so the line stays full.
 pub(crate) fn cut(text: &str, width: usize) -> String {
-    wrap_title(text, width, 1)
-        .into_iter()
-        .next()
-        .unwrap_or_default()
-}
-
-/// Wraps on spaces into at most `lines` lines of `width` columns. A cut title ends in `…`, so
-/// the reader sees that text is missing.
-fn wrap_title(title: &str, width: usize, lines: usize) -> Vec<String> {
-    if width == 0 || lines == 0 {
-        return Vec::new();
-    }
-    let mut wrapped: Vec<String> = Vec::new();
-    let mut current = String::new();
-    for piece in title
-        .split_whitespace()
-        .flat_map(|word| split_long(word, width))
-    {
-        // The first piece of a line always fits, also a character wider than the line.
-        if !current.is_empty() {
-            if current.width() + 1 + piece.width() > width {
-                wrapped.push(std::mem::take(&mut current));
-            } else {
-                current.push(' ');
-            }
-        }
-        current.push_str(&piece);
-    }
-    if !current.is_empty() {
-        wrapped.push(current);
-    }
-    if wrapped.len() > lines {
-        wrapped.truncate(lines);
-        if let Some(last) = wrapped.last_mut() {
-            *last = with_ellipsis(last, width);
-        }
-    }
-    wrapped
-}
-
-/// The start of the text that leaves one cell for the `…`.
-fn before_ellipsis(text: &str, width: usize) -> String {
-    let mut kept = String::new();
-    let mut used = 0;
-    for character in text.chars() {
-        let character_width = character.width().unwrap_or(0);
-        if used + character_width + 1 > width {
-            break;
-        }
-        kept.push(character);
-        used += character_width;
-    }
-    kept
-}
-
-/// A word wider than the cell breaks between characters, because it never fits on a line.
-fn split_long(word: &str, width: usize) -> Vec<String> {
-    let mut pieces = vec![String::new()];
-    let mut used = 0;
-    for character in word.chars() {
-        let character_width = character.width().unwrap_or(0);
-        if used + character_width > width && used > 0 {
-            pieces.push(String::new());
-            used = 0;
-        }
-        if let Some(piece) = pieces.last_mut() {
-            piece.push(character);
-        }
-        used += character_width;
-    }
-    pieces
-}
-
-/// Cuts the line so that the `…` still fits into the width.
-fn with_ellipsis(line: &str, width: usize) -> String {
-    let mut kept = before_ellipsis(line, width).trim_end().to_owned();
-    kept.push('…');
-    kept
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    frame::truncate_width(&line, width)
 }
 
 #[cfg(test)]
@@ -221,30 +148,23 @@ mod tests {
     }
 
     #[test]
-    fn a_long_title_wraps_into_two_lines_with_an_ellipsis() {
-        let lines = wrap_title("The quick brown fox jumps over the lazy dog", 15, 2);
-        assert_eq!(lines, ["The quick brown", "fox jumps over…"]);
-        assert!(lines.iter().all(|line| line.width() <= 15));
+    fn a_long_title_cuts_inside_a_word_to_one_full_line() {
+        assert_eq!(
+            cut("Did the AI bubble just pop this week", 16),
+            "Did the AI bubb…"
+        );
+        assert_eq!(cut("A Verylongwordtitle that goes on", 10), "A Verylon…");
     }
 
     #[test]
-    fn a_long_title_cuts_to_one_line_with_an_ellipsis() {
-        let lines = wrap_title("Did the AI bubble just pop this week", 16, 1);
-        assert_eq!(lines.len(), 1);
-        assert!(lines[0].ends_with('…'), "{lines:?}");
-        assert!(lines[0].width() <= 16, "{lines:?}");
+    fn a_short_title_stays_whole_and_the_spaces_collapse() {
+        assert_eq!(cut("Short", 15), "Short");
+        assert_eq!(cut("Two\nlines  and   tabs\t", 40), "Two lines and tabs");
+        assert_eq!(cut("Short", 0), "");
     }
 
     #[test]
-    fn a_short_title_stays_whole() {
-        assert_eq!(wrap_title("Short", 15, 2), ["Short"]);
-        assert_eq!(wrap_title("Short", 0, 2), Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_wide_word_breaks_between_characters() {
-        assert_eq!(wrap_title("abcdefghij", 4, 3), ["abcd", "efgh", "ij"]);
-        assert_eq!(wrap_title("日本語のタイトル", 6, 1), ["日本…"]);
-        assert_eq!(wrap_title("日本", 1, 2), ["日", "本"]);
+    fn a_wide_character_counts_two_columns() {
+        assert_eq!(cut("日本語のタイトル", 6), "日本…");
     }
 }

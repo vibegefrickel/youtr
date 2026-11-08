@@ -289,6 +289,8 @@ src/tui/frame/     the shared screen frame and the picture engine (kitty.rs), a 
 - The grid has 2 columns by default (`grid_columns`). One frame holds the thumbnail, one title
   line and one line with the state markers, the age and the duration, as in `✓ 2 days ago ·
   22:45`. If the cell is too narrow, the line drops the duration. youtr shows no view count.
+  A long title, a header row and a download title are cut inside a word with `…`, so the line
+  stays full. Line breaks and runs of spaces in a title become one space.
 - The markers are `●` watched, `✓` downloaded, `↓` downloads now and `…` queued.
 - The picture is 16:9 in pixels. It scales up or down to fill its area and sits in the middle
   in whole cells.
@@ -416,5 +418,3 @@ the help and the downloads window too.
 - The first release: `just release`, the Homebrew tap and the installer. The maintainer runs
   it. The maintainer postponed the release to Q1 2027 at the earliest. Until then, the
   maintainer tests youtr and only pushes the source to Codeberg for the dotfiles install.
-- A grid title is cut at a word, so a long first word leaves the rest of the line empty, as in
-  `A…`. A cut inside the word fills the line. The maintainer decides.
