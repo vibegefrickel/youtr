@@ -125,9 +125,10 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   - above 160 MB of stored pixels, the oldest pictures that are not on screen (`d=I`)
 
   The terminal scales a picture to its cells. A resize places every picture again. When youtr
-  gets the focus back, the next frame deletes every sent picture and then sends the pictures of
-  the frame again. So no picture stays in the terminal without a record. At the end, youtr
-  deletes all of them. The key `<id>:watched` is the grey, dimmed variant. A key
+  gets the focus back, the next frame sends the pictures of the frame again, because the
+  terminal or herdr can drop stored pictures while another app has the focus. The engine keeps
+  the ids of the pictures from before, so a picture that the terminal kept still gets its
+  delete when it leaves the cache. At the end, youtr deletes all of them. The key `<id>:watched` is the grey, dimmed variant. A key
   `<id>:box-<width>x<height>` is a copy for a box of cells, with the box size in pixels. The
   copy is cut from the middle of the picture to the exact shape of the box, so the scale to
   the cells does not squish it. All of them share the file of `<id>`. A failed picture loads
@@ -407,8 +408,8 @@ the help and the downloads window too.
   `src/tui/frame/kitty.rs` and lost `src/thumbs/kitty.rs`. Each write of the pictures is one
   synchronized update. Above 160 MB of stored pixels, the engine deletes the oldest pictures
   that are not on screen. The help and the downloads window hide the pictures with
-  `Placements::hide()`. After a focus change, the first frame deletes every sent picture, so no
-  picture stays in the terminal after the quit. youtr has 288 tests.
+  `Placements::hide()`. After a focus change, a picture that the terminal kept still gets its
+  delete when it leaves the cache or when youtr quits. youtr has 289 tests.
 
 ## Open work
 

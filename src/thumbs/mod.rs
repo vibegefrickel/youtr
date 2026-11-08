@@ -72,9 +72,6 @@ pub(crate) struct ThumbCache {
     frame: Placements,
     /// What the terminal holds already.
     screen: Screen,
-    /// Another app had the focus, so the terminal holds the sent pictures or not. The next
-    /// flush deletes them all first.
-    stale: bool,
     /// The keys with a task whose result is not drained yet.
     in_flight: HashSet<String>,
     /// The keys that failed, with the time of the failure.
@@ -111,7 +108,6 @@ impl ThumbCache {
             evicted: Vec::new(),
             frame: Placements::default(),
             screen: Screen::default(),
-            stale: false,
             in_flight: HashSet::new(),
             failed: HashMap::new(),
             results: Results::default(),
@@ -179,15 +175,13 @@ impl ThumbCache {
     }
 
     /// Sends the placements of the drawn frame, after `terminal.draw`. A picture that the frame
-    /// did not place loses its placement, and an evicted picture leaves the terminal. After
-    /// `cleared`, every sent picture leaves the terminal first.
+    /// did not place loses its placement, and an evicted picture leaves the terminal.
     pub(crate) fn flush(&mut self, out: &mut impl std::io::Write) -> std::io::Result<()> {
         let Self {
             ready,
             frame,
             evicted,
             screen,
-            stale,
             ..
         } = self;
         let pixels = |id: u32| {
@@ -201,19 +195,10 @@ impl ThumbCache {
                     alpha: ready.image.color().has_alpha(),
                 })
         };
-        // One write holds the deletes and the frame, so the terminal gets both at once.
-        let mut bytes = Vec::new();
-        if std::mem::take(stale) {
-            screen.delete_all(&mut bytes)?;
-        }
         // The update empties `frame`.
-        screen.update(&mut bytes, frame, evicted, pixels)?;
+        let result = screen.update(out, frame, evicted, pixels);
         evicted.clear();
-        if bytes.is_empty() {
-            return Ok(());
-        }
-        out.write_all(&bytes)?;
-        out.flush()
+        result
     }
 
     /// A resize to a new size clears the screen and deletes every picture, so the next flush
@@ -223,10 +208,10 @@ impl ThumbCache {
     }
 
     /// The terminal or a multiplexer can drop stored pictures while another app has the focus,
-    /// or keep them. The next flush deletes every picture that the engine sent, so no picture
-    /// stays in the terminal without a record, and then it sends every picture again.
+    /// or keep them. The next flush sends every picture of the frame again. The engine still
+    /// deletes a kept picture later, when it leaves the cache or when youtr quits.
     pub(crate) fn cleared(&mut self) {
-        self.stale = true;
+        self.screen.cleared();
     }
 
     /// The terminal keeps a picture until a delete. When youtr quits, it deletes all pictures.

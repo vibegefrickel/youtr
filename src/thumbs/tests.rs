@@ -298,7 +298,7 @@ async fn a_hidden_frame_places_no_picture_and_the_next_frame_does() {
 }
 
 #[tokio::test]
-async fn after_a_focus_change_every_sent_picture_goes_and_the_frame_comes_back() {
+async fn after_a_focus_change_the_frame_comes_back_and_a_kept_picture_still_goes() {
     let dir = tempfile::tempdir().unwrap();
     let (mut cache, mut rx) = cache(dir.path(), 2);
     for key in ["a", "b"] {
@@ -317,18 +317,21 @@ async fn after_a_focus_change_every_sent_picture_goes_and_the_frame_comes_back()
     };
     flush(&mut cache, &["a", "b"]);
     cache.cleared();
-    // The terminal can keep `b` off the screen, so `b` goes too, and only `a` comes back.
+    // The frame after the focus change sends `a` again and deletes nothing yet.
     let out = flush(&mut cache, &["a"]);
+    assert!(out.contains("a=t,f=24,t=d,s=320,v=180,i=1,"), "{out:?}");
+    assert!(out.contains("a=p,i=1,p=1,c=8,r=3"), "{out:?}");
+    assert!(!out.contains("d=I"), "{out:?}");
+    // The terminal can still keep `b`, so the quit deletes it too.
+    let mut out = Vec::new();
+    cache.delete_all(&mut out).unwrap();
+    let out = String::from_utf8(out).unwrap();
     for id in [1, 2] {
         assert!(
             out.contains(&format!("\x1b_Ga=d,d=I,i={id},q=2\x1b\\")),
             "{out:?}"
         );
     }
-    assert!(out.contains("a=t,f=24,t=d,s=320,v=180,i=1,"), "{out:?}");
-    assert!(!out.contains("i=2,q=2,m="), "{out:?}");
-    assert!(out.contains("a=p,i=1,p=1,c=8,r=3"), "{out:?}");
-    assert_eq!(flush(&mut cache, &["a"]).matches("d=I").count(), 0);
 }
 
 #[tokio::test]
