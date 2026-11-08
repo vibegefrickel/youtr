@@ -110,8 +110,10 @@ impl Session {
             changed = tokio::select! {
                 event = events.recv() => match event {
                     Some(Ok(event)) => {
-                        if let Event::Resize(columns, rows) = event {
-                            thumbs.resized(columns, rows);
+                        match event {
+                            Event::Resize(columns, rows) => thumbs.resized(columns, rows),
+                            Event::FocusGained => thumbs.cleared(),
+                            _ => {}
                         }
                         if self.on_event(&event) {
                             return Ok(());
@@ -186,12 +188,13 @@ fn mouse_acts(kind: MouseEventKind) -> bool {
 }
 
 /// `false` for the events that `on_event` ignores. Mouse capture reports every pointer move,
-/// and a draw for each move costs time but changes nothing.
+/// and a draw for each move costs time but changes nothing. The focus coming back draws, so the
+/// pictures go out again.
 fn changes_screen(event: &Event) -> bool {
     match event {
         Event::Key(key) => key.kind != KeyEventKind::Release,
         Event::Mouse(mouse) => mouse_acts(mouse.kind),
-        Event::Resize(..) => true,
+        Event::Resize(..) | Event::FocusGained => true,
         _ => false,
     }
 }

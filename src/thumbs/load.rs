@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
-use image::{DynamicImage, imageops::FilterType};
+use image::{DynamicImage, RgbaImage, imageops::FilterType};
 use tokio::sync::mpsc;
 
 use crate::{
@@ -27,6 +27,9 @@ const DIMMED_ALPHA_PERCENT: u16 = 50;
 /// the header place the picture apart.
 const BOX_SUFFIX: &str = ":box-";
 const WATCHED_BRIGHTNESS: i32 = -60;
+/// The transparent pixels around a channel picture on each side, so two pictures in the channel
+/// pane do not touch.
+const CHANNEL_INSET: u32 = 1;
 
 /// The task shares no state with the TUI except `results`.
 pub(super) struct Task {
@@ -181,32 +184,56 @@ struct Look {
 
 /// Runs on a blocking thread. The Kitty transmit takes 24-bit RGB, or RGBA for a box copy with
 /// rounded corners and for a dimmed copy. Only the channel pane and the header use box keys, so
-/// only the channel pictures get the corners. The grid thumbnails keep hard corners.
+/// only the channel pictures get the corners and the inset. The grid thumbnails keep hard corners.
 fn decode(bytes: &[u8], look: &Look) -> Result<DynamicImage> {
     let mut image = image::load_from_memory(bytes).context("decode the picture")?;
-    if let Some(cell_box) = look.cell_box {
-        image = shrink(cover(&image, cell_box), cell_box);
-    }
-    if image.width() > MAX_WIDTH {
-        image = image.thumbnail(MAX_WIDTH, MAX_HEIGHT);
-    }
     if look.watched {
         image = image.grayscale().brighten(WATCHED_BRIGHTNESS);
     }
-    let mut image = DynamicImage::ImageRgb8(image.to_rgb8());
-    if look.cell_box.is_some() {
-        image = corners::round_corners(image);
-    }
+    let image = match look.cell_box {
+        Some(cell_box) => channel_copy(&image, cell_box),
+        None if image.width() > MAX_WIDTH => image.thumbnail(MAX_WIDTH, MAX_HEIGHT),
+        None => image,
+    };
+    let image = match image {
+        DynamicImage::ImageRgba8(_) => image,
+        _ => DynamicImage::ImageRgb8(image.to_rgb8()),
+    };
     // The mask comes first, so the transparent corners stay transparent in the dimmed copy.
     Ok(if look.dimmed { dimmed(&image) } else { image })
 }
 
-/// A box copy with the pixel size of its box. The terminal then shows it without a scale, so the
-/// soft edge of the corners stays one pixel. `Triangle` averages the pixels, so the shrink does not
-/// alias. A smaller picture keeps its size.
-fn shrink(image: DynamicImage, (box_width, box_height): (u32, u32)) -> DynamicImage {
-    if image.width() <= box_width || image.height() <= box_height {
-        return image;
+/// A channel picture: cut to the shape of the box less `CHANNEL_INSET` on each side, sized to
+/// that exact size with `FilterType::Triangle`, rounded, and put in the middle of a transparent
+/// box. The terminal then shows the copy without a scale, so the soft edge of the corners stays
+/// one pixel. A small source grows too, so the inset stays one pixel. A box of 4 pixels or less
+/// gets no inset.
+fn channel_copy(source: &DynamicImage, (box_width, box_height): (u32, u32)) -> DynamicImage {
+    let inset = if box_width > 4 * CHANNEL_INSET && box_height > 4 * CHANNEL_INSET {
+        CHANNEL_INSET
+    } else {
+        0
+    };
+    let inner = (box_width - 2 * inset, box_height - 2 * inset);
+    let picture = corners::round_corners(exact(&cover(source, inner), inner));
+    if inset == 0 {
+        return picture;
+    }
+    let mut canvas = RgbaImage::new(box_width, box_height);
+    image::imageops::replace(
+        &mut canvas,
+        &picture.to_rgba8(),
+        i64::from(inset),
+        i64::from(inset),
+    );
+    DynamicImage::ImageRgba8(canvas)
+}
+
+/// `image` with exactly the size of the box. `Triangle` averages the pixels, so a shrink does not
+/// alias.
+fn exact(image: &DynamicImage, (box_width, box_height): (u32, u32)) -> DynamicImage {
+    if (image.width(), image.height()) == (box_width, box_height) {
+        return image.clone();
     }
     image.resize_exact(box_width, box_height, FilterType::Triangle)
 }
@@ -227,4 +254,42 @@ fn cover(image: &DynamicImage, (box_width, box_height): (u32, u32)) -> DynamicIm
     let x = image.width().saturating_sub(cut_width) / 2;
     let y = image.height().saturating_sub(cut_height) / 2;
     image.crop_imm(x, y, cut_width, cut_height)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn alpha(image: &DynamicImage, x: u32, y: u32) -> u8 {
+        image.to_rgba8().get_pixel(x, y).0[3]
+    }
+
+    #[test]
+    fn a_channel_copy_keeps_one_transparent_pixel_on_each_side() {
+        let photo = DynamicImage::new_rgb8(400, 400);
+        let copy = channel_copy(&photo, (40, 40));
+        assert_eq!((copy.width(), copy.height()), (40, 40), "the exact box");
+        for (x, y) in [(20, 0), (20, 39), (0, 20), (39, 20)] {
+            assert_eq!(alpha(&copy, x, y), 0, "the inset at {x},{y}");
+        }
+        for (x, y) in [(20, 1), (20, 38), (1, 20), (38, 20)] {
+            assert_eq!(alpha(&copy, x, y), 255, "the picture at {x},{y}");
+        }
+        let tiny = channel_copy(&photo, (4, 4));
+        assert_eq!(alpha(&tiny, 2, 0), 255, "a tiny box gets no inset");
+    }
+
+    #[test]
+    fn a_small_channel_picture_grows_to_the_box_less_the_inset() {
+        let small = DynamicImage::new_rgb8(24, 24);
+        let copy = channel_copy(&small, (64, 64));
+        assert_eq!((copy.width(), copy.height()), (64, 64), "the exact box");
+        assert_eq!(alpha(&copy, 32, 0), 0, "the inset");
+        assert_eq!(
+            alpha(&copy, 32, 1),
+            255,
+            "the picture starts after one pixel"
+        );
+        assert_eq!(alpha(&copy, 1, 1), 0, "a rounded corner");
+    }
 }

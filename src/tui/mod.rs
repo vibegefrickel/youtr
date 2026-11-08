@@ -19,7 +19,9 @@ mod session;
 use std::io;
 
 use anyhow::Context;
-use crossterm::event::{DisableMouseCapture, EnableMouseCapture, Event};
+use crossterm::event::{
+    DisableFocusChange, DisableMouseCapture, EnableFocusChange, EnableMouseCapture, Event,
+};
 use ratatui::{DefaultTerminal, Terminal, backend::CrosstermBackend};
 use ratatui_image::picker::Picker;
 use tokio::sync::mpsc;
@@ -61,25 +63,27 @@ pub(crate) async fn run(config: Config, paths: Paths) -> anyhow::Result<()> {
     result
 }
 
-/// Raw mode, the alternate screen and the mouse capture, as `ratatui::try_init` does it, but with
-/// the panic hook of youtr.
+/// Raw mode, the alternate screen, the mouse capture and the focus reports, as
+/// `ratatui::try_init` does it, but with the panic hook of youtr. The focus report tells the loop
+/// to send the pictures again when youtr gets the focus back.
 fn init_terminal() -> anyhow::Result<DefaultTerminal> {
     install_panic_hook();
     crossterm::terminal::enable_raw_mode().context("enable raw mode")?;
     crossterm::execute!(
         io::stdout(),
         crossterm::terminal::EnterAlternateScreen,
-        EnableMouseCapture
+        EnableMouseCapture,
+        EnableFocusChange
     )
     .context("enter the alternate screen")?;
     Terminal::new(CrosstermBackend::new(io::stdout())).context("start the terminal")
 }
 
-/// Every exit path calls this. The mouse capture goes off first, so the shell never receives
-/// mouse reports.
+/// Every exit path calls this. The mouse capture and the focus reports go off first, so the
+/// shell never receives such reports.
 fn restore_terminal() {
-    if let Err(error) = crossterm::execute!(io::stdout(), DisableMouseCapture) {
-        tracing::warn!(%error, "disable the mouse capture");
+    if let Err(error) = crossterm::execute!(io::stdout(), DisableMouseCapture, DisableFocusChange) {
+        tracing::warn!(%error, "disable the mouse capture and the focus reports");
     }
     ratatui::restore();
 }

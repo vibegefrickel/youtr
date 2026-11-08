@@ -198,6 +198,12 @@ impl ThumbCache {
         self.screen.resized(columns, rows);
     }
 
+    /// The terminal or a multiplexer can drop stored pictures while another app has the focus,
+    /// so the next flush sends every picture again.
+    pub(crate) fn cleared(&mut self) {
+        self.screen.cleared();
+    }
+
     /// The terminal keeps a picture until a delete. When youtr quits, it deletes all pictures.
     pub(crate) fn delete_all(&self, out: &mut impl std::io::Write) -> std::io::Result<()> {
         kitty::delete_all(out, &self.screen.sent())

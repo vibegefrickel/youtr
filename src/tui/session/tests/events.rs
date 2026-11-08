@@ -36,6 +36,10 @@ fn a_pointer_move_needs_no_draw() {
     };
     assert!(!changes_screen(&mouse(MouseEventKind::Moved)));
     assert!(!changes_screen(&Event::FocusLost));
+    assert!(
+        changes_screen(&Event::FocusGained),
+        "the pictures go out again"
+    );
     assert!(changes_screen(&mouse(MouseEventKind::ScrollDown)));
     assert!(changes_screen(&Event::Resize(80, 24)));
     let key = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);

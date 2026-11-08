@@ -112,10 +112,12 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
 - **Pictures** go out as Kitty direct placements (`src/thumbs/kitty.rs`).
   ratatui-image only answers the terminal query for the cell size. The thumbnail cache keeps
   256 decoded pictures with their Kitty ids. The draw computes the centered cells of each
-  picture. After `terminal.draw`, the cache sends what changed:
-  - a new picture one time (`a=t`), as RGB, or as RGBA for a dimmed copy
-  - a new or moved placement (`a=p,c=,r=,C=1`). A picture in several places, for example the
-    newest video in `All` and in `Unwatched`, gets one placement id per place.
+  picture. After `terminal.draw`, the cache sends the frame:
+  - a new picture one time (`a=t`), as RGB, or as RGBA for a box copy or a dimmed copy
+  - every placement of the frame (`a=p,c=,r=,C=1`), also an unchanged one. A placement is a
+    few bytes, and a terminal or herdr that dropped one gets it back in the next frame. A
+    picture in several places, for example the newest video in `All` and in `Unwatched`, gets
+    one placement id per place.
   - a removed placement (`d=i`)
   - a picture that left the cache (`d=I`)
 
@@ -127,10 +129,13 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   again after one minute, so a start without a network recovers.
 
   Only the channel pane and the header use box keys, so a box copy is always a channel picture.
-  It shrinks to the pixel size of its box with `FilterType::Triangle` and gets rounded corners:
-  an alpha mask with a radius of 10 % of the shorter side and a soft edge of one pixel. The
-  terminal then shows the copy without a scale, because a scale in the terminal can make the
-  soft edge jagged. A box copy goes out as RGBA. The grid thumbnails keep hard corners.
+  It is cut to the shape of the box less one pixel on each side, and it gets exactly that size
+  with `FilterType::Triangle`, so a small source grows too. Then it gets rounded corners: an
+  alpha mask with a radius of 10 % of the shorter side and a soft edge of one pixel. It sits in
+  the middle of a transparent box of the full size, so two pictures in the channel pane have 2
+  pixels between them. A box of 4 pixels or less gets no inset. The terminal shows the copy
+  without a scale, because a scale in the terminal can make the soft edge jagged. A box copy
+  goes out as RGBA. The grid thumbnails keep hard corners and no inset.
 
   A key `<key>:dim` is the dimmed copy for the channel pane without the focus, for example
   `<id>:dim:box-32x32`. It takes the corner mask first, so the corners stay transparent. Then
@@ -309,8 +314,9 @@ its watched mark. A click closes the help and the downloads window, cancels a `W
 ends the filter input, but keeps the filter. The double-click compares the channel or the
 video, not the list position, so a refresh between the two clicks cannot hit another video. The
 loop draws only after an event that can change the screen. A burst of messages, such as many
-finished thumbnails, costs one draw. A pointer move, a key release and a focus event cause no
-draw.
+finished thumbnails, costs one draw. A pointer move, a key release and the loss of the focus
+cause no draw. When youtr gets the focus back, it draws and sends every picture again, because
+the terminal or herdr can drop stored pictures while another app has the focus.
 
 ## Keys
 

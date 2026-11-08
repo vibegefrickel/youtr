@@ -41,9 +41,9 @@ pub(crate) struct Screen {
 }
 
 impl Screen {
-    /// Sends what changed since the last frame: new pictures, moved placements, removed
-    /// placements and deleted pictures. `pixels` gives the data of a picture that the
-    /// terminal does not have yet.
+    /// Sends the frame: deleted pictures, removed placements, new pictures and every placement of
+    /// the frame, also an unchanged one. `pixels` gives the data of a picture that the terminal
+    /// does not have yet.
     pub(crate) fn update<'a>(
         &mut self,
         out: &mut impl Write,
@@ -79,10 +79,10 @@ impl Screen {
                 };
                 transmit(&mut bytes, id, &picture);
             }
-            if self.placed.get(&key) != Some(&cells) {
-                place(&mut bytes, key, cells);
-                self.placed.insert(key, cells);
-            }
+            // Each frame places every picture again: a placement is a few bytes, and a terminal
+            // or a multiplexer that dropped one gets it back in the next frame.
+            place(&mut bytes, key, cells);
+            self.placed.insert(key, cells);
         }
         if bytes.is_empty() {
             return Ok(());
@@ -100,6 +100,12 @@ impl Screen {
         if self.size.replace((columns, rows)) == Some((columns, rows)) {
             return;
         }
+        self.cleared();
+    }
+
+    /// The terminal holds no picture any more, for example after a multiplexer dropped them
+    /// while another app had the focus. The next update sends and places every picture again.
+    pub(crate) fn cleared(&mut self) {
         self.sent.clear();
         self.placed.clear();
     }
@@ -226,10 +232,14 @@ mod tests {
         );
         assert!(first.contains("\x1b_Ga=t,f=24,t=d,s=2,v=2,i=7,q=2,m=0;AQIDBAUGBwgJCgsM\x1b\\"));
         assert!(first.contains("\x1b[3;5H\x1b_Ga=p,i=7,p=1,c=10,r=5,C=1,q=2\x1b\\"));
-        assert_eq!(
-            update(&mut screen, &[(7, cells)], &[]),
-            "",
-            "nothing changed"
+        let same = update(&mut screen, &[(7, cells)], &[]);
+        assert!(
+            !same.contains("a=t"),
+            "the same frame sends no pixels: {same:?}"
+        );
+        assert!(
+            same.contains("\x1b[3;5H\x1b_Ga=p,i=7,p=1"),
+            "the same frame places again: {same:?}"
         );
         let moved = update(&mut screen, &[(7, Rect::new(4, 9, 10, 5))], &[]);
         assert!(!moved.contains("a=t"), "a move sends no pixels: {moved:?}");
@@ -276,10 +286,14 @@ mod tests {
             "the clear deleted the picture: {again:?}"
         );
         screen.resized(80, 24);
-        assert_eq!(
-            update(&mut screen, &[(7, cells)], &[]),
-            "",
+        assert!(
+            !update(&mut screen, &[(7, cells)], &[]).contains("a=t,"),
             "the same size clears nothing"
+        );
+        screen.cleared();
+        assert!(
+            update(&mut screen, &[(7, cells)], &[]).contains("a=t,"),
+            "a cleared screen gets every picture again"
         );
         screen.resized(100, 24);
         assert!(update(&mut screen, &[(7, cells)], &[]).contains("a=t,"));
@@ -294,7 +308,11 @@ mod tests {
         assert!(both.contains("\x1b[1;1H\x1b_Ga=p,i=7,p=1,c=4,r=2"));
         assert!(both.contains("\x1b[3;1H\x1b_Ga=p,i=7,p=2,c=4,r=2"));
         let one = update(&mut screen, &[(7, all)], &[]);
-        assert_eq!(one, "\x1b7\x1b_Ga=d,d=i,i=7,p=2,q=2\x1b\\\x1b8");
+        assert!(one.contains("\x1b_Ga=d,d=i,i=7,p=2,q=2\x1b\\"), "{one:?}");
+        assert!(
+            one.contains("a=p,i=7,p=1") && !one.contains("a=p,i=7,p=2"),
+            "{one:?}"
+        );
     }
 
     #[test]
