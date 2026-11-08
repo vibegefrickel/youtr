@@ -1,6 +1,7 @@
 //! Pictures in the terminal. This module downloads a thumbnail into the cache directory and
 //! decodes it off the render thread. `kitty.rs` places it through the Kitty graphics protocol.
 
+mod corners;
 mod kitty;
 mod load;
 #[cfg(test)]

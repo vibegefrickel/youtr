@@ -52,26 +52,37 @@ async fn watched_key_shares_the_file_and_has_its_own_decode() {
 }
 
 #[tokio::test]
-async fn box_keys_share_the_file_and_take_the_shape_of_their_box() {
+async fn box_keys_share_the_file_and_take_the_size_and_the_corners_of_their_box() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("abc.jpg"), FIXTURE).unwrap();
     let (mut cache, mut rx) = cache(dir.path(), 4);
     assert!(cache.get("abc", NEVER).is_none());
     assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc"));
-    let (width, height) = cache.get("abc", NEVER).unwrap();
+    assert!(cache.get("abc", NEVER).is_some());
+    let alpha = |cache: &ThumbCache, key: &str, x: u32, y: u32| {
+        let image = &cache.ready.peek(key).unwrap().image;
+        image.to_rgba8().get_pixel(x, y).0[3]
+    };
+    assert_eq!(
+        alpha(&cache, "abc", 0, 0),
+        255,
+        "a grid thumbnail keeps hard corners"
+    );
     // A square box of 4 x 2 cells of 8 x 16 pixels, and the same box with a cell of 9 x 20.
     for cell_box in [(32, 32), (36, 40)] {
         let key = boxed_key("abc", cell_box);
         assert!(cache.get(&key, NEVER).is_none());
         assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key: ready } if ready == key));
-        let (box_width, box_height) = cell_box;
-        let expected = if width * box_height > height * box_width {
-            (height * box_width / box_height, height)
-        } else {
-            (width, width * box_height / box_width)
-        };
-        assert_eq!(cache.get(&key, NEVER), Some(expected), "{key}");
+        assert_eq!(cache.get(&key, NEVER), Some(cell_box), "{key}");
         assert!(!dir.path().join(format!("{key}.jpg")).exists());
+        let (right, bottom) = (cell_box.0 - 1, cell_box.1 - 1);
+        assert_eq!(alpha(&cache, &key, 0, 0), 0, "a rounded corner of {key}");
+        assert_eq!(
+            alpha(&cache, &key, right, bottom),
+            0,
+            "a rounded corner of {key}"
+        );
+        assert_eq!(alpha(&cache, &key, 16, 16), 255, "the middle of {key}");
     }
 }
 

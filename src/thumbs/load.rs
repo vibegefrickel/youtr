@@ -3,10 +3,13 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
-use image::DynamicImage;
+use image::{DynamicImage, imageops::FilterType};
 use tokio::sync::mpsc;
 
-use crate::{msg::Msg, thumbs::Results};
+use crate::{
+    msg::Msg,
+    thumbs::{Results, corners},
+};
 
 /// A wider picture shrinks into this 16:9 box, so a large avatar does not cost a megabyte.
 const MAX_WIDTH: u32 = 640;
@@ -176,11 +179,13 @@ struct Look {
     cell_box: Option<(u32, u32)>,
 }
 
-/// Runs on a blocking thread. The Kitty transmit takes 24-bit RGB, or RGBA for a dimmed picture.
+/// Runs on a blocking thread. The Kitty transmit takes 24-bit RGB, or RGBA for a box copy with
+/// rounded corners and for a dimmed copy. Only the channel pane and the header use box keys, so
+/// only the channel pictures get the corners. The grid thumbnails keep hard corners.
 fn decode(bytes: &[u8], look: &Look) -> Result<DynamicImage> {
     let mut image = image::load_from_memory(bytes).context("decode the picture")?;
     if let Some(cell_box) = look.cell_box {
-        image = cover(&image, cell_box);
+        image = shrink(cover(&image, cell_box), cell_box);
     }
     if image.width() > MAX_WIDTH {
         image = image.thumbnail(MAX_WIDTH, MAX_HEIGHT);
@@ -188,8 +193,22 @@ fn decode(bytes: &[u8], look: &Look) -> Result<DynamicImage> {
     if look.watched {
         image = image.grayscale().brighten(WATCHED_BRIGHTNESS);
     }
-    let rgb = DynamicImage::ImageRgb8(image.to_rgb8());
-    Ok(if look.dimmed { dimmed(&rgb) } else { rgb })
+    let mut image = DynamicImage::ImageRgb8(image.to_rgb8());
+    if look.cell_box.is_some() {
+        image = corners::round_corners(image);
+    }
+    // The mask comes first, so the transparent corners stay transparent in the dimmed copy.
+    Ok(if look.dimmed { dimmed(&image) } else { image })
+}
+
+/// A box copy with the pixel size of its box. The terminal then shows it without a scale, so the
+/// soft edge of the corners stays one pixel. `Triangle` averages the pixels, so the shrink does not
+/// alias. A smaller picture keeps its size.
+fn shrink(image: DynamicImage, (box_width, box_height): (u32, u32)) -> DynamicImage {
+    if image.width() <= box_width || image.height() <= box_height {
+        return image;
+    }
+    image.resize_exact(box_width, box_height, FilterType::Triangle)
 }
 
 /// The middle part of the picture with the shape of the box. The terminal scales a picture to

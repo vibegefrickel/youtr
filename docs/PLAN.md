@@ -126,12 +126,19 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   the cells does not squish it. All of them share the file of `<id>`. A failed picture loads
   again after one minute, so a start without a network recovers.
 
+  Only the channel pane and the header use box keys, so a box copy is always a channel picture.
+  It shrinks to the pixel size of its box with `FilterType::Triangle` and gets rounded corners:
+  an alpha mask with a radius of 10 % of the shorter side and a soft edge of one pixel. The
+  terminal then shows the copy without a scale, because a scale in the terminal can make the
+  soft edge jagged. A box copy goes out as RGBA. The grid thumbnails keep hard corners.
+
   A key `<key>:dim` is the dimmed copy for the channel pane without the focus, for example
-  `<id>:dim:box-32x32`. It has the alpha of each pixel at 50 %, so it blends into the
-  background of the terminal in a dark and in a light theme. The DIM text of Ghostty has the
-  same 0.5 (`faint-opacity`). When the bright copy is ready, the cache makes the dimmed copy from
-  the decoded bitmap at once, so a focus change decodes no file. Until the wanted copy is ready,
-  the other copy fills the box. The header stays bright, because it belongs to the grid.
+  `<id>:dim:box-32x32`. It takes the corner mask first, so the corners stay transparent. Then
+  it has the alpha of each pixel at 50 %, so it blends into the background of the terminal in
+  a dark and in a light theme. The DIM text of Ghostty has the same 0.5 (`faint-opacity`). When
+  the bright copy is ready, the cache makes the dimmed copy from the decoded bitmap at once, so
+  a focus change decodes no file. Until the wanted copy is ready, the other copy fills the box.
+  The header stays bright, because it belongs to the grid.
 - **Downloads** run through `yt-dlp`, `parallel_downloads` at a time (default 4, at most 8),
   into `~/Downloads/youtube`. The output template is `%(title)s [%(id)s].%(ext)s`, so youtr
   finds a file by its id. A file counts only with a video container extension. Each run gets
@@ -246,7 +253,8 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
   of the newest video.
 - The picture is the avatar. Until the channel page names it, and for the pinned entries, the
   newest thumbnail stands in. The channel pane and the header each get a copy with the shape
-  of their box (keys `:box-<width>x<height>`).
+  of their box (keys `:box-<width>x<height>`). Each channel picture is a square with rounded
+  corners. The terminal shows its background through the corners.
 - A header sits above the grid. It shows the entry of the grid with a picture of 4 rows. Its width
   comes from the font, at most 12 columns, so a square picture fills the 4 rows. For a channel, the
   4 rows beside the picture are:
@@ -368,7 +376,8 @@ the help and the downloads window too.
   ffmpeg of a merge, and a download gets no terminal on stdin. A burst of messages costs one
   draw, a failed picture loads again after one minute, and `parallel_fetches` is limited to 16.
   The texts of the feed time are gone. The channel pane without the focus shows its pictures
-  with half alpha. youtr has 253 tests, and the line coverage is 95 %.
+  with half alpha, and every channel picture has rounded corners. youtr has 258 tests, and the
+  line coverage is 95 %.
 
 ## Open work
 
