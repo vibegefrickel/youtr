@@ -18,26 +18,6 @@ fn a_tiny_terminal_draws_without_a_panic() {
 }
 
 #[test]
-fn the_channel_pane_gets_three_tenths_of_the_width_within_its_limits() {
-    for (total, expected) in [
-        (220, 66),
-        (160, 48),
-        (120, 36),
-        (100, 36),
-        (80, 36),
-        (72, 36),
-        (60, 30),
-        (50, 25),
-        (40, 20),
-        (20, 10),
-        (1, 0),
-        (u16::MAX, 19_660),
-    ] {
-        assert_eq!(channel_width(total), expected, "width {total}");
-    }
-}
-
-#[test]
 fn a_wide_screen_puts_the_panes_beside_each_other() {
     for (width, channels) in [(220, 66), (120, 36), (80, 36), (60, 30)] {
         let (terminal, app) = drawn_screen(width, 30);

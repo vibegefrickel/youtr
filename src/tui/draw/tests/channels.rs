@@ -70,19 +70,6 @@ fn the_entry_text_starts_one_column_after_the_picture() {
 }
 
 #[test]
-fn a_wide_name_in_one_column_does_not_overflow() {
-    let entry = crate::tui::draw::channels::Entry {
-        name: "日",
-        latest: None,
-        avatar: None,
-        unwatched: 0,
-        feed: None,
-    };
-    assert_eq!(crate::tui::draw::channels::name_line(&entry, 1).width(), 2);
-    assert_eq!(crate::tui::draw::channels::name_line(&entry, 0).width(), 0);
-}
-
-#[test]
 fn the_pinned_entries_skip_a_video_that_is_not_out_yet() {
     let mut store = Store::default();
     store.merge(feed("UC1", "Alpha", 2, 1));
@@ -131,21 +118,6 @@ fn a_short_channel_pane_scrolls_the_pinned_entries_with_the_channels() {
             assert!(layout.channels.bottom() <= layout.videos.y, "{height}");
         }
     }
-}
-
-#[test]
-fn the_picture_box_comes_closest_to_a_square_for_the_font() {
-    let font = |width, height| FontSize { width, height };
-    let columns = crate::tui::draw::channels::square_columns;
-    assert_eq!(columns(font(8, 16), 2), 4);
-    assert_eq!(columns(font(9, 20), 2), 4);
-    assert_eq!(
-        columns(font(9, 20), 4),
-        9,
-        "a taller cell needs one column more"
-    );
-    assert_eq!(columns(font(8, 22), 2), 6);
-    assert_eq!(columns(font(0, 0), 2), 2);
 }
 
 #[test]

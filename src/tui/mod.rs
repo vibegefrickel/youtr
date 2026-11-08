@@ -5,6 +5,12 @@
 mod app;
 mod draw;
 mod format;
+#[expect(
+    dead_code,
+    unused_imports,
+    reason = "the shared frame holds items that youtr does not use yet"
+)]
+mod frame;
 mod help;
 mod keys;
 mod mouse;
@@ -17,9 +23,6 @@ use crossterm::event::{DisableMouseCapture, EnableMouseCapture, Event};
 use ratatui::{DefaultTerminal, Terminal, backend::CrosstermBackend};
 use ratatui_image::picker::Picker;
 use tokio::sync::mpsc;
-// `src/tui/frame/` uses this crate, but the module is not wired in yet. Remove this line when
-// `mod frame;` comes.
-use unicode_segmentation as _;
 
 use crate::{
     config::{Channels, Config},

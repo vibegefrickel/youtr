@@ -53,11 +53,13 @@ fn the_downloads_window_has_the_size_of_the_help_and_shows_bars() {
             "{expected:?} is missing in\n{text}"
         );
     }
+    let rect = help::window(Rect::new(0, 0, 100, 30)).unwrap();
     let buffer = terminal.backend().buffer();
     let title_row = (0..30)
         .find(|&y| row_of(&terminal, y).contains("Alpha video 0"))
         .unwrap();
-    let title_cell = (0..100)
+    // The channel pane beside the window can show "Alpha" in the same row.
+    let title_cell = (rect.x..rect.right())
         .map(|x| &buffer[(x, title_row)])
         .find(|cell| cell.symbol() == "A")
         .unwrap();
@@ -66,7 +68,6 @@ fn the_downloads_window_has_the_size_of_the_help_and_shows_bars() {
         title_cell.modifier.contains(Modifier::BOLD),
         "the title stays bold"
     );
-    let (rect, _) = help::window(Rect::new(0, 0, 100, 30)).unwrap();
     let corner = &terminal.backend().buffer()[(rect.x, rect.y)];
     assert_eq!(
         corner.symbol(),

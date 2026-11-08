@@ -1,6 +1,7 @@
 //! The header above the grid.
 
 use super::*;
+use crate::thumbs::boxed_key;
 
 #[test]
 fn the_header_shows_the_facts_of_the_channel_above_a_rule() {
@@ -105,4 +106,49 @@ fn a_short_grid_gets_the_one_row_header_and_keeps_a_whole_cell() {
         "a grid with room keeps the 4-row header\n{}",
         screen(&terminal)
     );
+}
+
+#[test]
+fn the_header_box_shows_the_stand_in_until_the_picture_is_ready() {
+    let (mut terminal, mut app) = drawn_screen(120, 30);
+    app.channel_cursor = PINNED;
+    redraw(&mut terminal, &mut app);
+    let videos = app.mouse.layout.videos;
+    let picture_box = |terminal: &Terminal<TestBackend>, y| {
+        row_of(terminal, y)
+            .chars()
+            .skip(usize::from(videos.x))
+            .take(11)
+            .collect::<String>()
+    };
+    for y in 0..4 {
+        assert_eq!(
+            picture_box(&terminal, y),
+            " ░░░░░░░░  ",
+            "{}",
+            screen(&terminal)
+        );
+    }
+    // The box of 8 x 4 cells is 64 x 64 pixels. The fake picture is 16:9, so it sits in the
+    // middle of the box. No stand-in shows around it.
+    let key = boxed_key("UC1-0", (64, 64));
+    let mut pictures = FakePictures::with(&key);
+    terminal
+        .draw(|frame| draw(frame, &mut app, &mut pictures))
+        .unwrap();
+    assert!(
+        pictures
+            .placed
+            .contains(&(key, Rect::new(videos.x + 1, 1, 8, 2))),
+        "{:?}",
+        pictures.placed
+    );
+    for y in 0..4 {
+        assert_eq!(
+            picture_box(&terminal, y).trim(),
+            "",
+            "{}",
+            screen(&terminal)
+        );
+    }
 }

@@ -124,18 +124,3 @@ fn a_thumbnail_message_changes_no_state() {
     });
     assert_eq!(session.app.status.error, None);
 }
-
-#[test]
-fn the_clock_redraws_at_the_next_full_minute() {
-    let at = |second, milli| {
-        chrono::NaiveDate::from_ymd_opt(2025, 11, 5)
-            .and_then(|date| date.and_hms_milli_opt(17, 42, second, milli))
-            .unwrap()
-    };
-    let wait = |second, milli| until_next_minute(at(second, milli)).as_millis();
-    assert_eq!(wait(0, 0), 60_000);
-    assert_eq!(wait(30, 0), 30_000);
-    assert_eq!(wait(59, 999), 1);
-    // A leap second waits the shortest time and does not wrap.
-    assert_eq!(wait(59, 1_500), 1);
-}

@@ -120,20 +120,6 @@ fn wrap_title(title: &str, width: usize, lines: usize) -> Vec<String> {
     wrapped
 }
 
-/// The text in at most `width` cells. A cut text ends in `…`, so the reader sees that text is
-/// missing. Unlike `cut`, this keeps the spaces between the parts of the status bar.
-pub(crate) fn truncate(text: &str, width: usize) -> String {
-    if text.width() <= width {
-        return text.to_owned();
-    }
-    if width == 0 {
-        return String::new();
-    }
-    let mut kept = before_ellipsis(text, width);
-    kept.push('…');
-    kept
-}
-
 /// The start of the text that leaves one cell for the `…`.
 fn before_ellipsis(text: &str, width: usize) -> String {
     let mut kept = String::new();

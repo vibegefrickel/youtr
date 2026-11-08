@@ -2,7 +2,12 @@
 
 use chrono::NaiveDate;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::{Terminal, backend::TestBackend, buffer::Cell};
+use ratatui::{
+    Terminal,
+    backend::TestBackend,
+    buffer::{Buffer, Cell},
+    style::Modifier,
+};
 
 use super::*;
 use crate::{
@@ -10,6 +15,7 @@ use crate::{
     store::Store,
     tui::{
         app::{Overlay, PINNED, WindowCursor, tests::feed},
+        frame::split::NARROW_BELOW,
         keys::Action,
     },
 };
@@ -22,10 +28,11 @@ fn now() -> NaiveDateTime {
 }
 
 fn bar(app: &App, width: u16) -> Buffer {
-    let area = Rect::new(0, 0, width, 1);
-    let mut buffer = Buffer::empty(area);
-    render_bar(&mut buffer, app, area, now());
-    buffer
+    let mut terminal = Terminal::new(TestBackend::new(width, 1)).unwrap();
+    terminal
+        .draw(|frame| render_bar(frame, app, frame.area(), now()))
+        .unwrap();
+    terminal.backend().buffer().clone()
 }
 
 fn text(buffer: &Buffer) -> String {

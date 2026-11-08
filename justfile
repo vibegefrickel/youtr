@@ -54,8 +54,26 @@ deny:
 outdated:
     cargo update --dry-run --verbose 2>&1 | grep -E '^\s*(Updating|Unchanged)' || true
 
+# src/tui/frame is a copy: each file must match its sha256 in SOURCE, and SOURCE must name
+# each .rs file.
+frame-check:
+    #!/usr/bin/env zsh
+    set -euo pipefail
+    message="src/tui/frame is a copy. Change the master copy of the frame, then run its sync."
+    cd src/tui/frame
+    if ! shasum -a 256 -c --quiet SOURCE; then
+        print -u2 -- "$message"
+        exit 1
+    fi
+    for file in **/*.rs(N); do
+        if ! awk -v file="$file" '$2 == file { found = 1 } END { exit !found }' SOURCE; then
+            print -u2 -- "$file is missing from SOURCE. $message"
+            exit 1
+        fi
+    done
+
 # The full gate.
-check: fmt-check lint test doc deny
+check: fmt-check frame-check lint test doc deny
 
 # Release build.
 build:

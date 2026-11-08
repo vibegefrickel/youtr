@@ -6,61 +6,48 @@
 use chrono::{Local, NaiveDateTime};
 use ratatui::{
     Frame,
-    buffer::Buffer,
     layout::Rect,
-    style::{Color, Modifier, Style},
+    style::{Color, Style},
     text::{Line, Span},
-    widgets::{Paragraph, Widget as _},
+    widgets::Paragraph,
 };
-use unicode_width::UnicodeWidthStr as _;
 
-use super::{NARROW_BELOW, channels};
+use super::channels;
 use crate::tui::{
     app::{App, Mode},
-    format::truncate,
+    frame::{self, BarText, BarView, ModeView, truncate_width},
 };
-
-/// Separates the parts of the hint and the groups at the right edge: room, no divider.
-const SEPARATOR: &str = "  ";
 
 /// How many cells of the entry name the right edge shows.
 const NAME_CELLS: usize = 40;
 
 /// The status bar in the current local time.
 pub(super) fn draw_bar(frame: &mut Frame<'_>, app: &App, area: Rect) {
-    render_bar(frame.buffer_mut(), app, area, Local::now().naive_local());
+    render_bar(frame, app, area, Local::now().naive_local());
 }
 
 /// The bar, left to right: the mode block, the hint centered in the free room, the right edge.
 /// If the hint does not fit whole, the right edge gives up its groups from the left. The right
 /// edge keeps the time whole as long as the bar has room.
-fn render_bar(buffer: &mut Buffer, app: &App, area: Rect, now: NaiveDateTime) {
+fn render_bar(frame: &mut Frame<'_>, app: &App, area: Rect, now: NaiveDateTime) {
     let mode = app.mode();
-    let block = mode_block(mode, area.width);
-    let width = usize::from(area.width).saturating_sub(block.width());
-    let hint = hint(mode);
-    let middle_full = padded(&hint.join(SEPARATOR)).width();
-    let groups = right_groups(app, now);
-    let time = groups.last().map_or(0, |group| padded(group).width());
-    let right = fit_right(
-        groups,
-        width.saturating_sub(middle_full).max(time).min(width),
-    );
-    let middle = fit_parts(hint, width.saturating_sub(right.width()));
-    // The hint sits in the center of what the sides leave.
-    let free = width
-        .saturating_sub(right.width())
-        .saturating_sub(middle.width());
-    let spans = vec![
-        block,
-        Span::raw(" ".repeat(free / 2)),
-        Span::raw(middle),
-        Span::raw(" ".repeat(free - free / 2)),
-        Span::styled(right, Style::new().fg(Color::White)),
-    ];
-    Paragraph::new(Line::from(spans))
-        .style(ground())
-        .render(area, buffer);
+    let (right, time) = right_groups(app, now);
+    let view = BarView {
+        mode: ModeView {
+            name: mode.name().to_owned(),
+            short_name: mode.letter().to_string(),
+            color: mode_color(mode),
+        },
+        left: Vec::new(),
+        middle: vec![BarText {
+            parts: hint(mode).iter().map(|part| (*part).to_owned()).collect(),
+            style: Style::new(),
+        }],
+        right,
+        time,
+        icons: Vec::new(),
+    };
+    frame::draw_bar(frame, view, area);
 }
 
 /// The message row shows the filter input or the question. Else it shows the download progress
@@ -80,15 +67,9 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let width = usize::from(area.width).saturating_sub(1);
     let line = Line::from(vec![
         Span::raw(" "),
-        Span::styled(truncate(&text, width), style),
+        Span::styled(truncate_width(&text, width), style),
     ]);
     frame.render_widget(Paragraph::new(line), area);
-}
-
-/// The ground of the bar, as the status line of vim: the black of the palette with the secondary
-/// text color on it. A theme sets this black a step above the background.
-fn ground() -> Style {
-    Style::new().fg(Color::Gray).bg(Color::Black)
 }
 
 /// The color of the mode block tells the mode at a glance. NORMAL gets the accent, the
@@ -104,24 +85,6 @@ fn mode_color(mode: Mode) -> Color {
     }
 }
 
-/// The mode block: the background color of the terminal on the mode color (bold reverse
-/// video). The block has one space of padding. On a narrow screen, it shows one letter.
-fn mode_block(mode: Mode, width: u16) -> Span<'static> {
-    let text = if width < NARROW_BELOW {
-        format!(" {} ", mode.letter())
-    } else {
-        format!(" {} ", mode.name())
-    };
-    // The ground of the bar must not show through the reversed block.
-    Span::styled(
-        text,
-        Style::new()
-            .fg(mode_color(mode))
-            .bg(Color::Reset)
-            .add_modifier(Modifier::REVERSED | Modifier::BOLD),
-    )
-}
-
 /// The parts of the hint: the keys of the mode and what they do.
 fn hint(mode: Mode) -> &'static [&'static str] {
     match mode {
@@ -133,54 +96,17 @@ fn hint(mode: Mode) -> &'static [&'static str] {
     }
 }
 
-/// A group of the bar: one space on each side.
-fn padded(text: &str) -> String {
-    if text.is_empty() {
-        String::new()
-    } else {
-        format!(" {text} ")
-    }
-}
-
-/// The parts as they fit `room`: the last parts go first, then the function cuts the rest.
-fn fit_parts(parts: &[&str], room: usize) -> String {
-    let inner = room.saturating_sub(2);
-    let mut kept = parts.len();
-    while kept > 1 && parts[..kept].join(SEPARATOR).width() > inner {
-        kept -= 1;
-    }
-    let text = parts[..kept].join(SEPARATOR);
-    if text.is_empty() || inner == 0 {
-        return String::new();
-    }
-    padded(&truncate(&text, inner))
-}
-
-/// The groups at the right edge as they fit `room`: the first groups go first, and the last
-/// one (the time) stays. If the time does not fit, the function cuts it.
-fn fit_right(mut groups: Vec<String>, room: usize) -> String {
-    while groups.len() > 1 && padded(&groups.join(SEPARATOR)).width() > room {
-        groups.remove(0);
-    }
-    let inner = room.saturating_sub(2);
-    if inner == 0 {
-        return String::new();
-    }
-    padded(&truncate(&groups.join(SEPARATOR), inner))
-}
-
-/// The right edge: the entry that the grid shows, the unwatched total over all channels, the
-/// date and the time.
-fn right_groups(app: &App, now: NaiveDateTime) -> Vec<String> {
-    let mut groups = Vec::with_capacity(3);
+/// The right edge: the entry that the grid shows and the unwatched total over all channels,
+/// then the date and the time.
+fn right_groups(app: &App, now: NaiveDateTime) -> (Vec<String>, String) {
+    let mut groups = Vec::with_capacity(2);
     let entry = channels::entry(app, app.channel_cursor);
-    groups.push(truncate(entry.name, NAME_CELLS));
+    groups.push(truncate_width(entry.name, NAME_CELLS));
     let unwatched: usize = app.store.feeds.iter().map(|feed| app.unwatched(feed)).sum();
     if unwatched > 0 {
         groups.push(format!("{unwatched} unwatched"));
     }
-    groups.push(now.format("%a %-d %b %H:%M").to_string());
-    groups
+    (groups, now.format("%a %-d %b %H:%M").to_string())
 }
 
 #[cfg(test)]

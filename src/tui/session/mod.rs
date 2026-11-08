@@ -8,10 +8,13 @@ mod messages;
 #[cfg(test)]
 mod tests;
 
-use std::{collections::HashMap, path::PathBuf, time::Instant};
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    time::{Instant, SystemTime},
+};
 
 use anyhow::Context;
-use chrono::{Local, NaiveDateTime, Timelike as _};
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind};
 use ratatui::DefaultTerminal;
 use tokio::{sync::mpsc, task::JoinHandle};
@@ -25,7 +28,7 @@ use crate::{
     thumbs::ThumbCache,
     tui::{
         app::{App, Command, MAX_COLUMNS},
-        draw,
+        draw, frame,
         keys::KeyMap,
         terminal_events,
     },
@@ -126,7 +129,7 @@ impl Session {
                     }
                     changed
                 }
-                () = tokio::time::sleep(until_next_minute(Local::now().naive_local())) => true,
+                () = tokio::time::sleep(frame::until_next_minute(SystemTime::now())) => true,
             };
         }
     }
@@ -180,13 +183,6 @@ fn mouse_acts(kind: MouseEventKind) -> bool {
         kind,
         MouseEventKind::Down(_) | MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
     )
-}
-
-/// The wait until the next full minute. A timer that fires early gives a short wait, and the
-/// next draw then shows the new minute.
-fn until_next_minute(now: NaiveDateTime) -> std::time::Duration {
-    let into_minute = u64::from(now.second()) * 1000 + u64::from(now.nanosecond() / 1_000_000);
-    std::time::Duration::from_millis(60_000_u64.saturating_sub(into_minute).max(1))
 }
 
 /// `false` for the events that `on_event` ignores. Mouse capture reports every pointer move,

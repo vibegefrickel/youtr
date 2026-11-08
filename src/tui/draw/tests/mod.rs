@@ -1,7 +1,12 @@
 //! Render tests of the whole screen on a `TestBackend`: the shared helpers. Each topic has its
 //! own file.
 
-use ratatui::{Terminal, backend::TestBackend, buffer::Cell};
+use ratatui::{
+    Terminal,
+    backend::TestBackend,
+    buffer::Cell,
+    style::{Color, Modifier},
+};
 use ratatui_image::FontSize;
 
 use super::{

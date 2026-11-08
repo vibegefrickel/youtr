@@ -1,9 +1,13 @@
-//! The pictures of the draw: the source trait and the centered cells of a picture.
+//! The pictures of the draw: the source trait, the centered cells of a picture, and the
+//! picture of a channel entry or of the header as the shared frame asks for it.
 
-use ratatui::layout::Rect;
+use ratatui::{Frame, layout::Rect, style::Stylize as _, text::Line, widgets::Paragraph};
 use ratatui_image::FontSize;
 
-use crate::thumbs::ThumbCache;
+use crate::{
+    thumbs::{ThumbCache, boxed_key, dimmed_key},
+    tui::frame::{self, Shade},
+};
 
 /// The source of the pictures. The TUI passes the thumbnail cache. A test passes a fake that
 /// starts no download.
@@ -90,4 +94,89 @@ pub(super) fn centered_cells((width, height): (u32, u32), font: FontSize, area: 
         width: columns,
         height: rows,
     }
+}
+
+/// The picture of one channel entry or of the header for the frame: the avatar, or until the
+/// channel page names it, the newest thumbnail. Each box size has its own copy and Kitty id,
+/// cut to the shape of the box, so the picture fills the box without a squish.
+pub(super) struct EntryPicture<'a> {
+    pictures: &'a mut dyn Pictures,
+    /// The cache key and the URL of the picture. `None` before the first video.
+    source: Option<(String, String)>,
+    /// The copy that `size` found ready, with its pixel size, for the next `place`.
+    ready: Option<(String, (u32, u32))>,
+    /// A copy of the picture is ready, so the box needs no stand-in.
+    placed: bool,
+}
+
+impl<'a> EntryPicture<'a> {
+    /// One place gets one adapter, so `placed` tells about that place only.
+    pub(super) fn new(pictures: &'a mut dyn Pictures, source: Option<(String, String)>) -> Self {
+        Self {
+            pictures,
+            source,
+            ready: None,
+            placed: false,
+        }
+    }
+
+    /// The frame cannot draw the stand-in, so the caller draws it when this is `false`.
+    pub(super) fn placed(&self) -> bool {
+        self.placed
+    }
+}
+
+impl frame::Pictures for EntryPicture<'_> {
+    fn size(&mut self, shade: Shade, columns: u16, rows: u16) -> Option<(u16, u16)> {
+        let font = self.pictures.font_size();
+        let columns = frame::square_columns(font, rows).min(columns);
+        let (key, url) = self.source.as_ref()?;
+        if columns == 0 || rows == 0 {
+            return None;
+        }
+        let pixels = (
+            u32::from(columns) * u32::from(font.width.max(1)),
+            u32::from(rows) * u32::from(font.height.max(1)),
+        );
+        let bright = boxed_key(key, pixels);
+        // After a focus change, the other copy shows until the wanted one is ready, so the box
+        // does not go empty. This also loads both copies, so the next change is instant.
+        let keys = match shade {
+            Shade::Header => vec![bright],
+            Shade::Bright => vec![bright, boxed_key(&dimmed_key(key), pixels)],
+            Shade::Dimmed => vec![boxed_key(&dimmed_key(key), pixels), bright],
+        };
+        let pictures = &mut *self.pictures;
+        self.ready = keys
+            .into_iter()
+            .find_map(|key| pictures.picture(&key, url).map(|size| (key, size)));
+        self.ready.is_some().then_some((columns, rows))
+    }
+
+    fn place(&mut self, _shade: Shade, cells: Rect) -> bool {
+        let Some((key, size)) = self.ready.take() else {
+            return false;
+        };
+        let cells = centered_cells(size, self.pictures.font_size(), cells);
+        self.pictures.place(&key, cells);
+        self.placed = true;
+        true
+    }
+
+    fn stand_in_size(&mut self, _shade: Shade, _columns: u16, _rows: u16) -> Option<(u16, u16)> {
+        None
+    }
+
+    fn place_stand_in(&mut self, _shade: Shade, _cells: Rect) {}
+
+    fn font_size(&self) -> FontSize {
+        self.pictures.font_size()
+    }
+}
+
+/// The dark grey `░` fill of a picture box without a picture.
+pub(super) fn draw_stand_in(frame: &mut Frame<'_>, area: Rect) {
+    let fill = Line::from("░".repeat(usize::from(area.width)));
+    let lines = vec![fill; usize::from(area.height)];
+    frame.render_widget(Paragraph::new(lines).dark_gray(), area);
 }

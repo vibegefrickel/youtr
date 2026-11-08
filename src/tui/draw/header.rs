@@ -4,7 +4,7 @@
 
 use ratatui::{
     Frame,
-    layout::{Constraint, Layout, Rect},
+    layout::Rect,
     style::{Modifier, Style, Stylize},
     text::{Line, Span},
     widgets::Paragraph,
@@ -16,70 +16,53 @@ use crate::{
         app::App,
         draw::{
             channels::{self, Entry},
-            pictures::Pictures,
+            pictures::{EntryPicture, Pictures, draw_stand_in},
         },
         format,
+        frame::{self, HEADER_ROWS},
     },
 };
 
-/// The header rows with the picture at the left. A narrow grid gets one row without a picture.
-const HEADER_ROWS: u16 = 4;
-/// The widest a header picture gets. A square of 4 rows takes about 8 columns.
-const PICTURE_MAX_COLUMNS: u16 = 12;
-/// The header shows the picture only with this much room beside it for the name.
-const NAME_MIN_COLUMNS: u16 = 10;
 /// The rows that the grid keeps below the 4-row header: one whole cell with 4 picture rows,
 /// the frame, the title and the age. A shorter area gets the one-row header.
 const GRID_MIN_ROWS: u16 = 8;
+/// The lowest area with the 4-row header: the header, its rule and one whole grid cell.
+const PICTURE_MIN_HEIGHT: u16 = HEADER_ROWS + 1 + GRID_MIN_ROWS;
 
-/// Draws the header of the entry that the grid shows. Returns the row of its rule, which
-/// `draw_lines` draws, and the area below the rule. A tiny area gets no header.
+/// Draws the header of the entry that the grid shows, with its rule. Returns the area below
+/// the rule. A tiny area gets no header.
 pub(super) fn draw_header(
     frame: &mut Frame<'_>,
     app: &App,
     pictures: &mut dyn Pictures,
     area: Rect,
-) -> (Option<Rect>, Rect) {
-    if area.height < 3 || area.width < 8 {
-        return (None, area);
-    }
-    let columns =
-        channels::square_columns(pictures.font_size(), HEADER_ROWS).min(PICTURE_MAX_COLUMNS);
-    // The widest picture sets the bound, so the header does not switch its form with the font.
-    let room = area.width >= PICTURE_MAX_COLUMNS + 2 + NAME_MIN_COLUMNS
-        && area.height >= HEADER_ROWS + 1 + GRID_MIN_ROWS;
-    let height = if room { HEADER_ROWS } else { 1 };
-    let [header, rule, below] = Layout::vertical([
-        Constraint::Length(height),
-        Constraint::Length(1),
-        Constraint::Min(1),
-    ])
-    .areas(area);
+) -> Rect {
     let entry = channels::entry(app, app.channel_cursor);
-    let text = if room {
-        let picture = Rect {
-            x: header.x + 1,
-            width: columns,
-            ..header
-        };
-        channels::draw_entry_picture(frame, pictures, &entry, picture, channels::Shade::Header);
-        let used = columns + 2;
-        Rect {
-            x: header.x + used,
-            width: header.width.saturating_sub(used),
-            ..header
-        }
-    } else {
-        header
+    let mut picture = EntryPicture::new(pictures, entry.picture_source());
+    let Some(areas) = frame::draw_header(frame, Some(&mut picture), area, PICTURE_MIN_HEIGHT)
+    else {
+        return area;
     };
-    let width = usize::from(text.width);
-    let lines = if room {
-        header_lines(app, &entry, width)
-    } else {
+    if !areas.single_row && !picture.placed() {
+        // The picture box ends one column before the text.
+        let width = areas.text.x.saturating_sub(area.x + 2);
+        draw_stand_in(
+            frame,
+            Rect {
+                x: area.x + 1,
+                width,
+                ..areas.text
+            },
+        );
+    }
+    let width = usize::from(areas.text.width);
+    let lines = if areas.single_row {
         vec![one_line(&entry, width)]
+    } else {
+        header_lines(app, &entry, width)
     };
-    frame.render_widget(Paragraph::new(lines), text);
-    (Some(rule), below)
+    frame.render_widget(Paragraph::new(lines), areas.text);
+    areas.below
 }
 
 /// The rows beside the picture, each cut to the width.

@@ -2,16 +2,12 @@
 
 use ratatui::{
     Frame,
-    layout::{Constraint, Layout, Rect},
-    style::{Color, Modifier, Style},
-    text::{Line, Span},
-    widgets::{Block, Borders, Clear, Padding, Paragraph},
+    layout::{Constraint, Rect},
 };
 
-/// A heading and its keys with what they do.
-type Section = (&'static str, &'static [(&'static str, &'static str)]);
+use crate::tui::frame::{self, COLUMN_GAP, HelpView, Section};
 
-/// Two columns of sections. The whole help fits an 80x24 terminal.
+/// Two columns of sections. The whole help fits the box that an 80x24 terminal gives it.
 const COLUMNS: [&[Section]; 2] = [
     &[
         (
@@ -34,15 +30,10 @@ const COLUMNS: [&[Section]; 2] = [
             ],
         ),
         (
-            "Grid",
+            "youtr",
             &[
                 ("+ -", "larger / smaller pictures"),
                 ("0", "the size of the config"),
-            ],
-        ),
-        (
-            "youtr",
-            &[
                 ("?", "this help"),
                 ("s", "downloads, c cancels"),
                 ("q ctrl+c", "quit"),
@@ -59,8 +50,7 @@ const COLUMNS: [&[Section]; 2] = [
                 ("w", "watched on / off"),
                 ("d", "download, no play"),
                 ("W", "mark all as watched"),
-                ("o", "open in the browser"),
-                ("y", "copy the URL"),
+                ("o y", "open in browser / copy URL"),
             ],
         ),
         (
@@ -85,96 +75,49 @@ const COLUMNS: [&[Section]; 2] = [
     ],
 ];
 /// The column of the keys, then of the descriptions.
-const KEY_WIDTH: u16 = 10;
+const KEY_WIDTH: u16 = 9;
 const TEXT_WIDTH: u16 = 26;
-const GAP: u16 = 2;
-// On a terminal of 80 columns, both columns, the gap, the padding and the border leave a margin
-// on each side.
-const _: () = assert!(2 * (KEY_WIDTH + TEXT_WIDTH) + GAP + 4 <= 80 - 2);
+/// The help box keeps a margin of 4 columns and 2 rows, so on 80x24 it has 76x22 cells.
+const BOX_ON_80X24: (u16, u16) = (80 - 4, 24 - 2);
+// Both columns, the gap, the padding and the border fit the box on 80 columns.
+const _: () = assert!(2 * (KEY_WIDTH + TEXT_WIDTH) + COLUMN_GAP + 4 <= BOX_ON_80X24.0);
 
 /// The help box in the middle of the screen, over the panes.
 pub(crate) fn draw(frame: &mut Frame<'_>) {
-    let Some((rect, wide)) = window(frame.area()) else {
-        return;
+    let view = HelpView {
+        title: "youtr keys",
+        columns: COLUMNS,
+        key_width: KEY_WIDTH,
+        text_width: TEXT_WIDTH,
     };
-    let column = KEY_WIDTH + TEXT_WIDTH;
-    let inner = draw_window(frame, rect, " youtr keys ");
-    if !wide {
-        frame.render_widget(Paragraph::new(lines(&COLUMNS.concat())), inner);
-        return;
-    }
-    let [left, _, right] = Layout::horizontal([
-        Constraint::Length(column),
-        Constraint::Length(GAP),
-        Constraint::Length(column),
-    ])
-    .areas(inner);
-    for (sections, area) in COLUMNS.iter().zip([left, right]) {
-        frame.render_widget(Paragraph::new(lines(sections)), area);
-    }
+    frame::draw_help(frame, frame.area(), &view);
 }
 
-/// Clears `rect` and draws the yellow frame with the title, so the help and the downloads
-/// window look the same. Returns the area inside the frame.
-pub(crate) fn draw_window(frame: &mut Frame<'_>, rect: Rect, title: &str) -> Rect {
-    frame.render_widget(Clear, rect);
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::new().fg(Color::Yellow))
-        .padding(Padding::horizontal(1))
-        .title(title);
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
-    inner
-}
-
-/// The rect of the help in the middle of `area`, and whether it has two columns. The downloads
-/// window takes the same rect, so both windows have one size. Returns `None` on a tiny screen.
-pub(crate) fn window(area: Rect) -> Option<(Rect, bool)> {
+/// The box of the help in `area`, in the size that `frame::draw_help` gives it. The downloads
+/// window takes the same box, so both windows have one size. Returns `None` on a tiny screen.
+pub(crate) fn window(area: Rect) -> Option<Rect> {
     if area.width < 10 || area.height < 4 {
         return None;
     }
     let column = KEY_WIDTH + TEXT_WIDTH;
-    let two_columns = 2 * column + GAP + 4;
-    // A narrow screen gets one column with every section, so no description gets cut.
-    let wide = area.width >= two_columns;
-    let (width, height) = if wide {
-        let rows = COLUMNS.iter().map(|sections| rows(sections)).max();
-        (two_columns, rows.unwrap_or_default() + 2)
-    } else {
-        (column + 4, rows(&COLUMNS.concat()) + 2)
-    };
-    let rect = area.centered(
-        Constraint::Length(width.min(area.width)),
-        Constraint::Length(height.min(area.height)),
-    );
-    Some((rect, wide))
+    let two_columns = 2 * column + COLUMN_GAP + 4;
+    let one_column_height = rows(&COLUMNS.concat()) + 2;
+    // One column only when two do not fit the width and one fits the height.
+    let (width, height) =
+        if area.width < two_columns + 4 && one_column_height <= area.height.saturating_sub(2) {
+            (column + 4, one_column_height)
+        } else {
+            let rows = COLUMNS.iter().map(|sections| rows(sections)).max();
+            (two_columns, rows.unwrap_or_default() + 2)
+        };
+    // The same margins as the help box: 4 columns and 2 rows.
+    Some(area.centered(
+        Constraint::Length(width.min(area.width.saturating_sub(4))),
+        Constraint::Length(height.min(area.height.saturating_sub(2))),
+    ))
 }
 
-/// One column: a heading per section, a key per row, an empty row between sections.
-fn lines(sections: &[Section]) -> Vec<Line<'static>> {
-    let heading = Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD);
-    let key = Style::new().add_modifier(Modifier::BOLD);
-    let mut out = Vec::new();
-    for (index, (title, keys)) in sections.iter().enumerate() {
-        if index > 0 {
-            out.push(Line::default());
-        }
-        out.push(Line::styled(*title, heading));
-        out.extend(keys.iter().map(|(name, text)| {
-            Line::from(vec![
-                Span::styled(
-                    format!("{name:<width$}", width = usize::from(KEY_WIDTH)),
-                    key,
-                ),
-                Span::raw(*text),
-            ])
-        }));
-    }
-    out
-}
-
-/// The rows of one column as `lines` draws it.
+/// The rows of one column as the help draws it.
 fn rows(sections: &[Section]) -> u16 {
     let keys: usize = sections.iter().map(|(_, keys)| keys.len() + 2).sum();
     u16::try_from(keys.saturating_sub(1)).unwrap_or(u16::MAX)
@@ -200,7 +143,29 @@ mod tests {
             }
         }
         let height = COLUMNS.iter().map(|sections| rows(sections)).max().unwrap() + 2;
-        assert!(height <= 24, "{height} rows");
+        assert!(height <= BOX_ON_80X24.1, "{height} rows");
+    }
+
+    /// The box on 80x24 shows every key and every description whole.
+    #[test]
+    fn an_80x24_screen_shows_every_key() {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+        terminal.draw(draw).unwrap();
+        let buffer = terminal.backend().buffer();
+        let rows: Vec<String> = (0..24)
+            .map(|y| (0..80).map(|x| buffer[(x, y)].symbol()).collect())
+            .collect();
+        for (_, keys) in COLUMNS.iter().flat_map(|column| column.iter()) {
+            for (name, text) in *keys {
+                let entry = format!("{name:<width$}{text}", width = usize::from(KEY_WIDTH));
+                assert!(
+                    rows.iter().any(|row| row.contains(&entry)),
+                    "{entry:?} is missing or cut in\n{}",
+                    rows.join("\n")
+                );
+            }
+        }
     }
 
     #[test]
@@ -221,6 +186,24 @@ mod tests {
             "stream, no download",
         ] {
             assert!(text.contains(line), "{line} is cut");
+        }
+    }
+
+    /// The downloads window takes `window`, so `window` must find the box that the frame draws.
+    #[test]
+    fn the_window_is_the_box_of_the_help() {
+        for (width, height) in [(100, 30), (80, 24), (60, 50), (60, 20), (40, 12)] {
+            let mut terminal =
+                ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+            terminal.draw(draw).unwrap();
+            let rect = window(Rect::new(0, 0, width, height)).unwrap();
+            let buffer = terminal.backend().buffer();
+            assert_eq!(buffer[(rect.x, rect.y)].symbol(), "┌", "{width}x{height}");
+            assert_eq!(
+                buffer[(rect.right() - 1, rect.bottom() - 1)].symbol(),
+                "┘",
+                "{width}x{height}"
+            );
         }
     }
 }
