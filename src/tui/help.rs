@@ -1,9 +1,6 @@
 //! The help screen (`?`): every key in two columns of sections. Any key or click closes it.
 
-use ratatui::{
-    Frame,
-    layout::{Constraint, Rect},
-};
+use ratatui::{Frame, layout::Rect};
 
 use crate::tui::frame::{self, COLUMN_GAP, HelpView, Section};
 
@@ -82,45 +79,23 @@ const BOX_ON_80X24: (u16, u16) = (80 - 4, 24 - 2);
 // Both columns, the gap, the padding and the border fit the box on 80 columns.
 const _: () = assert!(2 * (KEY_WIDTH + TEXT_WIDTH) + COLUMN_GAP + 4 <= BOX_ON_80X24.0);
 
+/// The keys of the help for the frame.
+const VIEW: HelpView<'static> = HelpView {
+    title: "youtr keys",
+    columns: COLUMNS,
+    key_width: KEY_WIDTH,
+    text_width: TEXT_WIDTH,
+};
+
 /// The help box in the middle of the screen, over the panes.
 pub(crate) fn draw(frame: &mut Frame<'_>) {
-    let view = HelpView {
-        title: "youtr keys",
-        columns: COLUMNS,
-        key_width: KEY_WIDTH,
-        text_width: TEXT_WIDTH,
-    };
-    frame::draw_help(frame, frame.area(), &view);
+    frame::draw_help(frame, frame.area(), &VIEW);
 }
 
-/// The box of the help in `area`, in the size that `frame::draw_help` gives it. The downloads
-/// window takes the same box, so both windows have one size. Returns `None` on a tiny screen.
-pub(crate) fn window(area: Rect) -> Option<Rect> {
-    if area.width < 10 || area.height < 4 {
-        return None;
-    }
-    let column = KEY_WIDTH + TEXT_WIDTH;
-    let two_columns = 2 * column + COLUMN_GAP + 4;
-    let one_column_height = rows(&COLUMNS.concat()) + 2;
-    // One column only when two do not fit the width and one fits the height.
-    let (width, height) =
-        if area.width < two_columns + 4 && one_column_height <= area.height.saturating_sub(2) {
-            (column + 4, one_column_height)
-        } else {
-            let rows = COLUMNS.iter().map(|sections| rows(sections)).max();
-            (two_columns, rows.unwrap_or_default() + 2)
-        };
-    // The same margins as the help box: 4 columns and 2 rows.
-    Some(area.centered(
-        Constraint::Length(width.min(area.width.saturating_sub(4))),
-        Constraint::Length(height.min(area.height.saturating_sub(2))),
-    ))
-}
-
-/// The rows of one column as the help draws it.
-fn rows(sections: &[Section]) -> u16 {
-    let keys: usize = sections.iter().map(|(_, keys)| keys.len() + 2).sum();
-    u16::try_from(keys.saturating_sub(1)).unwrap_or(u16::MAX)
+/// The size of the help box in `area`. The downloads window takes the same size, so both
+/// windows have one box.
+pub(crate) fn size(area: Rect) -> (u16, u16) {
+    frame::help::help_size(area, &VIEW)
 }
 
 #[cfg(test)]
@@ -142,7 +117,8 @@ mod tests {
                 assert!(text.width() <= usize::from(TEXT_WIDTH), "{text}");
             }
         }
-        let height = COLUMNS.iter().map(|sections| rows(sections)).max().unwrap() + 2;
+        let (width, height) = size(Rect::new(0, 0, 80, 24));
+        assert!(width <= BOX_ON_80X24.0, "{width} columns");
         assert!(height <= BOX_ON_80X24.1, "{height} rows");
     }
 
@@ -186,24 +162,6 @@ mod tests {
             "stream, no download",
         ] {
             assert!(text.contains(line), "{line} is cut");
-        }
-    }
-
-    /// The downloads window takes `window`, so `window` must find the box that the frame draws.
-    #[test]
-    fn the_window_is_the_box_of_the_help() {
-        for (width, height) in [(100, 30), (80, 24), (60, 50), (60, 20), (40, 12)] {
-            let mut terminal =
-                ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
-            terminal.draw(draw).unwrap();
-            let rect = window(Rect::new(0, 0, width, height)).unwrap();
-            let buffer = terminal.backend().buffer();
-            assert_eq!(buffer[(rect.x, rect.y)].symbol(), "┌", "{width}x{height}");
-            assert_eq!(
-                buffer[(rect.right() - 1, rect.bottom() - 1)].symbol(),
-                "┘",
-                "{width}x{height}"
-            );
         }
     }
 }

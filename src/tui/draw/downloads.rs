@@ -6,13 +6,13 @@ use ratatui::{
     layout::Rect,
     style::{Color, Modifier, Style, Stylize},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, Padding, Paragraph},
+    widgets::Paragraph,
 };
 
 use crate::tui::{
     app::{App, Running},
     format,
-    frame::selection,
+    frame::{self, selection},
     help,
 };
 
@@ -22,18 +22,17 @@ const ENTRY_ROWS: u16 = 3;
 /// Draws the window over the screen. The draw keeps the cursor inside the entries, because a
 /// download can end while the window is open.
 pub(super) fn draw_downloads(frame: &mut Frame<'_>, app: &mut App) {
-    let Some(rect) = help::window(frame.area()) else {
-        return;
-    };
+    let area = frame.area();
     let count = app.downloads.entries().len();
     let cursor = app.window_cursor();
     app.select_window_entry(cursor);
     let title = format!(
-        " downloads: {} running, {} queued ",
+        "downloads: {} running, {} queued",
         app.downloads.running.len(),
         app.downloads.queue.len()
     );
-    let inner = window_box(frame, rect, &title);
+    // Any key closes the help, but not this window, so the box has no hint.
+    let inner = frame::help_box(frame, area, &title, help::size(area), None);
     if count == 0 {
         frame.render_widget(Paragraph::new("No downloads.".dark_gray()), inner);
         return;
@@ -62,19 +61,6 @@ pub(super) fn draw_downloads(frame: &mut Frame<'_>, app: &mut App) {
         }
         frame.render_widget(Paragraph::new(lines), area);
     }
-}
-
-/// Clears `rect` and draws the border of the help box with the title, but without the hint of
-/// the help box: any key closes the help, but not this window. Returns the area inside.
-fn window_box(frame: &mut Frame<'_>, rect: Rect, title: &str) -> Rect {
-    frame.render_widget(Clear, rect);
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .padding(Padding::horizontal(1))
-        .title(title);
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
-    inner
 }
 
 /// The title in bold, then the bar and the percent of a running download, or `queued`.

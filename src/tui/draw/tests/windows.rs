@@ -53,7 +53,12 @@ fn the_downloads_window_has_the_size_of_the_help_and_shows_bars() {
             "{expected:?} is missing in\n{text}"
         );
     }
-    let rect = help::window(Rect::new(0, 0, 100, 30)).unwrap();
+    // The frame centers the box of `help::size` with a margin of 4 columns and 2 rows.
+    let (width, height) = help::size(Rect::new(0, 0, 100, 30));
+    let rect = Rect::new(0, 0, 100, 30).centered(
+        Constraint::Length(width.min(96)),
+        Constraint::Length(height.min(28)),
+    );
     let buffer = terminal.backend().buffer();
     let title_row = (0..30)
         .find(|&y| row_of(&terminal, y).contains("Alpha video 0"))

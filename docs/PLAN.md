@@ -403,9 +403,6 @@ the help and the downloads window too.
 - youtr moves to the picture engine of the frame (`src/tui/frame/kitty.rs`) and deletes
   `src/thumbs/kitty.rs`. `Placements::hide()` then replaces `Hidden`. The maintainer keeps the
   master copy of the frame in another project, and a sync copies it into youtr.
-- Two frame changes in the master copy remove the last youtr copies of frame code: a hint
-  parameter for `help_box`, so the downloads window drops its own `window_box`, and an exported
-  `help_size`, so `help::window` drops its copy of the size rule.
 - The first release: `just release`, the Homebrew tap and the installer. The maintainer runs
   it. The maintainer postponed the release to Q1 2027 at the earliest. Until then, the
   maintainer tests youtr and only pushes the source to Codeberg for the dotfiles install.
