@@ -109,19 +109,24 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   pass runs at a time. The store keeps the URL, the handle and the description (`about` in
   `feeds-long-form.json`). The cache key of the picture holds a hash of the URL, so a new avatar
   gets a new file. A channel without an avatar shows its newest thumbnail.
-- **Pictures** go out as Kitty direct placements (`src/thumbs/kitty.rs`).
-  ratatui-image only answers the terminal query for the cell size. The thumbnail cache keeps
-  256 decoded pictures with their Kitty ids. The draw computes the centered cells of each
-  picture. After `terminal.draw`, the cache sends the frame:
-  - a new picture one time (`a=t`), as RGB, or as RGBA for a box copy or a dimmed copy
+- **Pictures** go out as Kitty direct placements through the picture engine of the shared
+  frame (`src/tui/frame/kitty.rs`). ratatui-image only answers the terminal query for the cell
+  size. The thumbnail cache keeps 256 decoded pictures with their Kitty ids. The draw computes
+  the centered cells of each picture. After `terminal.draw`, the cache sends the frame as one
+  synchronized update:
+  - a new picture one time (`a=t`), as RGB, or as RGBA for a picture with transparent pixels,
+    for example a box copy or a dimmed copy
   - every placement of the frame (`a=p,c=,r=,C=1`), also an unchanged one. A placement is a
     few bytes, and a terminal or herdr that dropped one gets it back in the next frame. A
     picture in several places, for example the newest video in `All` and in `Unwatched`, gets
     one placement id per place.
   - a removed placement (`d=i`)
   - a picture that left the cache (`d=I`)
+  - above 160 MB of stored pixels, the oldest pictures that are not on screen (`d=I`)
 
-  The terminal scales a picture to its cells. A resize places every picture again. At the end, youtr
+  The terminal scales a picture to its cells. A resize places every picture again. When youtr
+  gets the focus back, the next frame deletes every sent picture and then sends the pictures of
+  the frame again. So no picture stays in the terminal without a record. At the end, youtr
   deletes all of them. The key `<id>:watched` is the grey, dimmed variant. A key
   `<id>:box-<width>x<height>` is a copy for a box of cells, with the box size in pixels. The
   copy is cut from the middle of the picture to the exact shape of the box, so the scale to
@@ -212,14 +217,15 @@ src/feed/          the yt-dlp list (listing.rs), the refresh round (refresh.rs),
                    pages (avatar.rs), the Takeout import (import.rs)
 src/store/         the store and the channel order (mod.rs), the merge (merge.rs), view.json
                    (view.rs), the JSON files (files.rs)
-src/thumbs/        the cache and its LRU (mod.rs), the background load (load.rs), the Kitty commands (kitty.rs)
+src/thumbs/        the cache and its LRU (mod.rs), the background load (load.rs), the corners (corners.rs)
 src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the video files (files.rs), mpv (mpv.rs)
 src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
                    desktop), app/ (state, lists, navigation, marks, filter, queue, downloads
                    window), mouse/ (handler, layout), draw/ (layout, channels, header, grid,
                    pictures and the frame adapter, downloads window, status bar), keys, format,
                    help
-src/tui/frame/     the shared screen frame, a copy (SOURCE holds the sha256 of each file)
+src/tui/frame/     the shared screen frame and the picture engine (kitty.rs), a copy (SOURCE
+                   holds the sha256 of each file)
 ```
 
 ## The screen
@@ -397,12 +403,15 @@ the help and the downloads window too.
   of a master module. `just frame-check` compares the copy with `SOURCE`. The help box and the
   downloads window lost the yellow border, and the help fits the 76x22 box on 80x24. Channel
   names are cut inside a word. youtr has 291 tests.
+- **M10, the picture engine of the frame** (2026-11-09): youtr places its pictures with
+  `src/tui/frame/kitty.rs` and lost `src/thumbs/kitty.rs`. Each write of the pictures is one
+  synchronized update. Above 160 MB of stored pixels, the engine deletes the oldest pictures
+  that are not on screen. The help and the downloads window hide the pictures with
+  `Placements::hide()`. After a focus change, the first frame deletes every sent picture, so no
+  picture stays in the terminal after the quit. youtr has 288 tests.
 
 ## Open work
 
-- youtr moves to the picture engine of the frame (`src/tui/frame/kitty.rs`) and deletes
-  `src/thumbs/kitty.rs`. `Placements::hide()` then replaces `Hidden`. The maintainer keeps the
-  master copy of the frame in another project, and a sync copies it into youtr.
 - The first release: `just release`, the Homebrew tap and the installer. The maintainer runs
   it. The maintainer postponed the release to Q1 2027 at the earliest. Until then, the
   maintainer tests youtr and only pushes the source to Codeberg for the dotfiles install.
