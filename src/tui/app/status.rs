@@ -60,7 +60,8 @@ impl Mode {
         }
     }
 
-    /// The letter in the short block. A question gets `?`, because the sign reads as a question in one cell.
+    /// The letter in the short block. A question gets `?`, because the sign reads as a question
+    /// in one cell.
     pub(crate) fn letter(self) -> char {
         match self {
             Self::Confirm => '?',

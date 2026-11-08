@@ -6,25 +6,25 @@ first. Then read `docs/PLAN.md` for the design and the open work.
 ## What this is
 
 youtr is a terminal browser for the YouTube channels that you follow, written in Rust. It lists
-the full-length videos of each channel with yt-dlp, with the public Atom feed as the fallback. It
-shows the videos as a thumbnail grid, downloads a selected video with yt-dlp and plays the file
-in mpv.
+the full-length videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads a
+selected video with yt-dlp and plays the file in mpv. yt-dlp is required: youtr has no other
+source for the videos.
 
 - youtr is a viewer. It adds, edits and deletes nothing in the TUI. `youtr import` writes the
   channel list from a Google Takeout CSV. The user edits `channels.toml` by hand for the rest.
-- youtr hides shorts. The feed marks a short with a `/shorts/` link.
+- youtr shows no shorts and no live streams. The `/videos` tab of a channel holds neither.
 - youtr calls no YouTube API and needs no login. yt-dlp lists the `/videos` tab of each
-  channel and gets the date of each new video. youtr itself fetches the feeds, the thumbnails
-  and, for the avatar, the channel page. It fetches nothing else.
+  channel and gets the date of each new video. youtr itself fetches the thumbnails and, for
+  the avatar, the channel page. It fetches nothing else.
 - The target is macOS on Apple Silicon, in Ghostty. Pictures go through the Kitty graphics
-  protocol, as in schnattr and viewr.
+  protocol.
 - The maintainer is the only user today. Write user-facing texts for other people anyway.
 - youtr has no public release. The maintainer tests youtr until the end of 2026. The first release
   comes in Q1 2027 at the earliest. Until then, the Codeberg repository holds only the source.
   The dotfiles install clones it and runs `just install`.
 
-The stack is ratatui 0.30, crossterm 0.29, ratatui-image 11, tokio, reqwest with rustls, feed-rs,
-clap, serde, toml and tracing. youtr links no native library. It starts `yt-dlp` and `mpv` from
+The stack is ratatui 0.30, crossterm 0.29, ratatui-image 11, tokio, reqwest with rustls, clap,
+serde, toml and tracing. youtr links no native library. It starts `yt-dlp` and `mpv` from
 PATH.
 
 ## Build, test, run
@@ -105,10 +105,9 @@ src/paths.rs       the XDG directories and the file names
 src/config.rs      config.toml (Config) and channels.toml (Channels)
 src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed
 src/msg.rs         Msg: what the background tasks send to the TUI loop
-src/http.rs        the HTTP client of feeds, avatars and thumbnails, and its test server (http/server.rs)
-src/feed/          the yt-dlp list (listing.rs), the feed parse (parse.rs), the feed fetch
-                   (fetch.rs), the refresh round (refresh.rs), the channel pages (avatar.rs),
-                   the Takeout import (import.rs)
+src/http.rs        the HTTP client of avatars and thumbnails, and its test server (http/server.rs)
+src/feed/          the yt-dlp list (listing.rs), the refresh round (refresh.rs), the channel
+                   pages (avatar.rs), the Takeout import (import.rs)
 src/store/         the store and the channel order (mod.rs), the merge (merge.rs), view.json
                    (view.rs), the JSON files (files.rs)
 src/thumbs/        the cache and its LRU (mod.rs), the background load (load.rs), the Kitty commands (kitty.rs)
@@ -123,12 +122,11 @@ packaging/         the Homebrew formula and the installer templates
 
 ## Gotchas
 
-- The feed names `hqdefault.jpg` (480x360 with black bars). youtr builds the
-  `mqdefault.jpg` URL (320x180, no bars) from the video id instead.
-- The feeds of YouTube fail for most channels since 2026-11-07. youtr lists the `/videos` tab
-  with yt-dlp first. That list holds no shorts and no live streams. It holds 15 entries, and
-  the store keeps older videos after a merge. If yt-dlp fails, youtr fetches the `UULF`
-  playlist feed, then the channel feed.
+- `hqdefault.jpg` is 480x360 with black bars. youtr builds the `mqdefault.jpg` URL (320x180,
+  no bars) from the video id instead.
+- The Atom feeds of YouTube fail for most channels since 2026-11-07, so youtr does not use
+  them. yt-dlp lists the `/videos` tab. That list holds 15 entries, and the store keeps older
+  videos after a merge. The module `feed/` and the type `ChannelFeed` keep their old names.
 - `unused_crate_dependencies` is a warning, and `just check` makes it an error. The module
   stubs hold `use crate_name as _;` lines for crates that no code uses yet. When your code uses
   the crate, remove the line.

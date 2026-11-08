@@ -1,6 +1,7 @@
 //! The help screen and the downloads window.
 
 use super::*;
+use crate::thumbs::boxed_key;
 
 #[test]
 fn the_help_screen_covers_the_panes_and_hides_the_pictures() {
@@ -31,7 +32,7 @@ fn the_downloads_window_has_the_size_of_the_help_and_shows_bars() {
     while app.downloads.next(2).is_some() {}
     app.downloads.progress(&VideoId::new("UC1-0"), 50.0);
     app.apply(Action::Downloads);
-    let mut pictures = FakePictures::with("UC1-0:small");
+    let mut pictures = FakePictures::with(&boxed_key("UC1-0", (32, 32)));
     terminal
         .draw(|frame| draw(frame, &mut app, &mut pictures))
         .unwrap();

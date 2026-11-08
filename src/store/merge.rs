@@ -7,7 +7,7 @@ use crate::{
     store::Store,
 };
 
-/// The feed lists 15 videos. The store keeps older ones up to this limit per channel.
+/// The yt-dlp list holds 15 videos. The store keeps older ones up to this limit per channel.
 pub(super) const MAX_VIDEOS: usize = 100;
 
 impl Store {
@@ -42,7 +42,7 @@ impl Store {
             about,
             ..feed
         };
-        // The feed carries no avatar, so a fetch keeps the one that the store found.
+        // The list carries no avatar, so a refresh keeps the one that the store found.
         if known.channel.avatar_url.is_none() {
             known.channel.avatar_url = avatar;
         }

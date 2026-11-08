@@ -52,18 +52,25 @@ async fn watched_key_shares_the_file_and_has_its_own_decode() {
 }
 
 #[tokio::test]
-async fn small_and_header_keys_share_the_file_and_are_square() {
+async fn box_keys_share_the_file_and_take_the_shape_of_their_box() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("abc.jpg"), FIXTURE).unwrap();
     let (mut cache, mut rx) = cache(dir.path(), 4);
     assert!(cache.get("abc", NEVER).is_none());
     assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc"));
     let (width, height) = cache.get("abc", NEVER).unwrap();
-    for key in ["abc:small", "abc:header"] {
-        assert!(cache.get(key, NEVER).is_none());
+    // A square box of 4 x 2 cells of 8 x 16 pixels, and the same box with a cell of 9 x 20.
+    for cell_box in [(32, 32), (36, 40)] {
+        let key = boxed_key("abc", cell_box);
+        assert!(cache.get(&key, NEVER).is_none());
         assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key: ready } if ready == key));
-        let side = width.min(height);
-        assert_eq!(cache.get(key, NEVER), Some((side, side)), "{key}");
+        let (box_width, box_height) = cell_box;
+        let expected = if width * box_height > height * box_width {
+            (height * box_width / box_height, height)
+        } else {
+            (width, width * box_height / box_width)
+        };
+        assert_eq!(cache.get(&key, NEVER), Some(expected), "{key}");
         assert!(!dir.path().join(format!("{key}.jpg")).exists());
     }
 }

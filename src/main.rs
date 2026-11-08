@@ -49,8 +49,8 @@ pub(crate) fn install_tls_provider() {
     }
 }
 
-/// The tokio runtime wraps everything, so the feed fetches, the thumbnail downloads and the
-/// yt-dlp process share one executor with the TUI loop.
+/// The tokio runtime wraps everything, so the channel lists, the thumbnail downloads and the
+/// yt-dlp processes share one executor with the TUI loop.
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     let paths = Paths::from_env()?;

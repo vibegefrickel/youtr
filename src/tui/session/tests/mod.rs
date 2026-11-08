@@ -21,8 +21,6 @@ mod events;
 mod marks;
 mod refresh;
 
-const FEED: &[u8] = include_bytes!("../../../feed/fixtures/feed.xml");
-
 /// Writes empty files into the download directory of the session.
 fn files(session: &Session, names: &[&str]) -> PathBuf {
     let dir = session.download_dir();

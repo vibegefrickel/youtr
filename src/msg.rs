@@ -7,9 +7,9 @@ use crate::model::{ChannelFeed, ChannelId, ChannelPage, VideoId};
 
 #[derive(Debug)]
 pub(crate) enum Msg {
-    /// One channel feed arrived. The store merges it and the channel list re-sorts.
+    /// The video list of one channel arrived. The store merges it and the channel list re-sorts.
     FeedFetched(ChannelFeed),
-    /// One channel feed failed. The old entries stay, and the message row shows the error.
+    /// The video list of one channel failed. The old entries stay, and the message row shows the error.
     FeedFailed {
         channel: ChannelId,
         error: String,

@@ -13,8 +13,8 @@ end of 2026. The first release comes in Q1 2027 at the earliest. `docs/PLAN.md` 
 
 ## Install
 
-You need macOS on Apple Silicon, Rust (through rustup) and just. youtr starts `yt-dlp` and `mpv`
-from your `PATH`:
+You need macOS on Apple Silicon, Rust (through rustup), just, yt-dlp and mpv. youtr lists and
+downloads the videos with `yt-dlp` and plays them in `mpv`. It starts both from your `PATH`:
 
 ```sh
 brew install rustup just yt-dlp mpv
@@ -33,8 +33,11 @@ install into another prefix. `just uninstall` removes the binary again.
 2. Import the file: `youtr import ~/Downloads/subscriptions.csv`.
 3. Start youtr: `youtr`.
 
-`youtr refresh` fetches the feeds without the TUI. `youtr paths` shows where youtr keeps its
-files.
+`youtr refresh` lists the videos of all channels without the TUI. `youtr paths` shows where
+youtr keeps its files.
+
+YouTube changes often, and an old yt-dlp then lists nothing. If a refresh fails for every
+channel, update yt-dlp with `brew upgrade yt-dlp`.
 
 If the terminal is narrower than 60 columns, the channel list sits above the grid. If the
 terminal has 60 columns or more, the channel list sits left of the grid.
@@ -48,7 +51,7 @@ terminal has 60 columns or more, the channel list sits left of the grid.
 | `g` `g` / `G` | First / last |
 | `Enter` | Play the video. If the video has no downloaded file, youtr downloads it first. |
 | `p` | Stream the video in mpv, without a download |
-| `r` | Refresh all feeds and channel avatars |
+| `r` | Refresh all channels and channel avatars |
 | `w` | Mark the video as watched, or unmark it. A new mark deletes the downloaded file. |
 | `d` | Download the video without playback |
 | `s` | Show the downloads. `j` / `k` select a download, and `c` cancels it. |

@@ -13,9 +13,10 @@ const MAX_WIDTH: u32 = 640;
 const MAX_HEIGHT: u32 = 360;
 /// The grey, dimmed variant for a watched video.
 const WATCHED_SUFFIX: &str = ":watched";
-/// The square copies of the channel pane and of the header. Each shares the file of the plain
-/// key. Each has its own Kitty id, so the grid, the channel pane and the header place it apart.
-const SQUARE_SUFFIXES: [&str; 2] = [":small", ":header"];
+/// A copy for a box of cells: `<key>:box-<width>x<height>` with the box size in pixels. It
+/// shares the file of the plain key and has its own Kitty id, so the grid, the channel pane and
+/// the header place the picture apart.
+const BOX_SUFFIX: &str = ":box-";
 const WATCHED_BRIGHTNESS: i32 = -60;
 
 /// The task shares no state with the TUI except `results`.
@@ -56,11 +57,7 @@ impl Task {
     /// The cache file wins over the network. youtr erases a file that does not decode, so the
     /// next start downloads it again.
     async fn load(&self) -> Result<RgbImage> {
-        let square_plain = SQUARE_SUFFIXES
-            .iter()
-            .find_map(|suffix| self.key.strip_suffix(suffix));
-        let square = square_plain.is_some();
-        let plain = square_plain.unwrap_or(&self.key);
+        let (plain, cell_box) = split_box(&self.key);
         let (file_key, watched) = match plain.strip_suffix(WATCHED_SUFFIX) {
             Some(plain) => (plain, true),
             None => (plain, false),
@@ -70,7 +67,7 @@ impl Task {
             Ok(bytes) => bytes,
             Err(_) => self.download(&path).await?,
         };
-        let decoded = tokio::task::spawn_blocking(move || decode(&bytes, watched, square))
+        let decoded = tokio::task::spawn_blocking(move || decode(&bytes, watched, cell_box))
             .await
             .context("join the decode task")?;
         if decoded.is_err()
@@ -110,11 +107,31 @@ impl Task {
     }
 }
 
+/// The key of the copy of `key` that fills a box of `width` x `height` pixels exactly.
+pub(crate) fn boxed_key(key: &str, (width, height): (u32, u32)) -> String {
+    format!("{key}{BOX_SUFFIX}{width}x{height}")
+}
+
+/// The plain key and the box size of a boxed key.
+fn split_box(key: &str) -> (&str, Option<(u32, u32)>) {
+    let Some((plain, size)) = key.rsplit_once(BOX_SUFFIX) else {
+        return (key, None);
+    };
+    let parsed = size
+        .split_once('x')
+        .and_then(|(width, height)| Some((width.parse().ok()?, height.parse().ok()?)))
+        .filter(|&(width, height): &(u32, u32)| width > 0 && height > 0);
+    match parsed {
+        Some(size) => (plain, Some(size)),
+        None => (key, None),
+    }
+}
+
 /// Runs on a blocking thread. The Kitty transmit takes 24-bit RGB.
-fn decode(bytes: &[u8], watched: bool, square: bool) -> Result<RgbImage> {
+fn decode(bytes: &[u8], watched: bool, cell_box: Option<(u32, u32)>) -> Result<RgbImage> {
     let mut image = image::load_from_memory(bytes).context("decode the picture")?;
-    if square {
-        image = square_middle(&image);
+    if let Some(cell_box) = cell_box {
+        image = cover(&image, cell_box);
     }
     if image.width() > MAX_WIDTH {
         image = image.thumbnail(MAX_WIDTH, MAX_HEIGHT);
@@ -125,11 +142,20 @@ fn decode(bytes: &[u8], watched: bool, square: bool) -> Result<RgbImage> {
     Ok(image.to_rgb8())
 }
 
-/// The square in the middle of the picture, so a 16:9 thumbnail fills a square box as an
-/// avatar does.
-fn square_middle(image: &DynamicImage) -> DynamicImage {
-    let side = image.width().min(image.height());
-    let x = (image.width() - side) / 2;
-    let y = (image.height() - side) / 2;
-    image.crop_imm(x, y, side, side)
+/// The middle part of the picture with the shape of the box. The terminal scales a picture to
+/// its cells, and a cell is not exactly 1:2, so a square avatar in a square box of whole cells
+/// gets squished. Cut to the shape of the box, it scales evenly.
+fn cover(image: &DynamicImage, (box_width, box_height): (u32, u32)) -> DynamicImage {
+    let (width, height) = (u64::from(image.width()), u64::from(image.height()));
+    let (box_width, box_height) = (u64::from(box_width), u64::from(box_height));
+    let (cut_width, cut_height) = if width * box_height > height * box_width {
+        (height * box_width / box_height, height)
+    } else {
+        (width, width * box_height / box_width)
+    };
+    let narrow = |value: u64| u32::try_from(value).unwrap_or(u32::MAX).max(1);
+    let (cut_width, cut_height) = (narrow(cut_width), narrow(cut_height));
+    let x = image.width().saturating_sub(cut_width) / 2;
+    let y = image.height().saturating_sub(cut_height) / 2;
+    image.crop_imm(x, y, cut_width, cut_height)
 }

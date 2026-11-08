@@ -1,7 +1,7 @@
 //! The Kitty graphics commands of youtr. Each picture goes to the terminal one time (`a=t`) and
-//! then gets a direct placement on its cells (`a=p`, `c=` and `r=`), as in viewr. youtr does not
-//! use Unicode placeholders, because herdr turns them into placements of its own and loses them
-//! after some scrolling.
+//! then gets a direct placement on its cells (`a=p`, `c=` and `r=`). youtr does not use Unicode
+//! placeholders, because herdr turns them into placements of its own and loses them after some
+//! scrolling.
 //!
 //! A clear of the screen (`ESC [ 2 J`) deletes the visible placements and then every picture
 //! without a placement. kitty, Ghostty and the libghostty in herdr all do this. When the size

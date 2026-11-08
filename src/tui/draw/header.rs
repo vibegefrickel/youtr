@@ -24,11 +24,10 @@ use crate::{
 
 /// The header rows with the picture at the left. A narrow grid gets one row without a picture.
 const HEADER_ROWS: u16 = 4;
-/// The box of the square picture: four rows high with a terminal cell of 1:2.
-const PICTURE_COLUMNS: u16 = 8;
-/// The grid width from which the header shows the picture: the picture box with its padding
-/// and room for a name.
-const PICTURE_MIN_GRID_WIDTH: u16 = 24;
+/// The widest a header picture gets. A square of 4 rows takes about 8 columns.
+const PICTURE_MAX_COLUMNS: u16 = 12;
+/// The header shows the picture only with this much room beside it for the name.
+const NAME_MIN_COLUMNS: u16 = 10;
 /// The rows that the grid keeps below the 4-row header: one whole cell with 4 picture rows,
 /// the frame, the title and the age. A shorter area gets the one-row header.
 const GRID_MIN_ROWS: u16 = 8;
@@ -44,8 +43,11 @@ pub(super) fn draw_header(
     if area.height < 3 || area.width < 8 {
         return (None, area);
     }
-    let room =
-        area.width >= PICTURE_MIN_GRID_WIDTH && area.height >= HEADER_ROWS + 1 + GRID_MIN_ROWS;
+    let columns =
+        channels::square_columns(pictures.font_size(), HEADER_ROWS).min(PICTURE_MAX_COLUMNS);
+    // The widest picture sets the bound, so the header does not switch its form with the font.
+    let room = area.width >= PICTURE_MAX_COLUMNS + 2 + NAME_MIN_COLUMNS
+        && area.height >= HEADER_ROWS + 1 + GRID_MIN_ROWS;
     let height = if room { HEADER_ROWS } else { 1 };
     let [header, rule, below] = Layout::vertical([
         Constraint::Length(height),
@@ -57,11 +59,11 @@ pub(super) fn draw_header(
     let text = if room {
         let picture = Rect {
             x: header.x + 1,
-            width: PICTURE_COLUMNS,
+            width: columns,
             ..header
         };
-        channels::draw_entry_picture(frame, pictures, &entry, picture, "header");
-        let used = PICTURE_COLUMNS + 2;
+        channels::draw_entry_picture(frame, pictures, &entry, picture);
+        let used = columns + 2;
         Rect {
             x: header.x + used,
             width: header.width.saturating_sub(used),
@@ -89,7 +91,7 @@ fn header_lines(app: &App, entry: &Entry<'_>, width: usize) -> Vec<Line<'static>
     }
 }
 
-/// The name and the handle, the age and the upload rhythm, the counts and the last feed check,
+/// The name and the handle, the age and the upload rhythm, the counts and the last refresh,
 /// then the first line of the description.
 fn channel_lines(
     app: &App,
@@ -145,7 +147,7 @@ fn activity(entry: &Entry<'_>, shown: &[&Video]) -> String {
     joined([Some(entry.age(chrono::Utc::now())), rhythm])
 }
 
-/// What waits for the user, what is on disk, and how fresh the feed is.
+/// What waits for the user, what is on disk, and how fresh the list is.
 fn counts(app: &App, entry: &Entry<'_>, feed: &ChannelFeed, shown: &[&Video]) -> String {
     let downloaded = shown
         .iter()

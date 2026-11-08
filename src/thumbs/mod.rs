@@ -23,6 +23,8 @@ use ratatui_image::{
 };
 use tokio::sync::mpsc;
 
+pub(crate) use load::boxed_key;
+
 use crate::msg::Msg;
 
 /// The pictures that stay decoded and stored in the terminal. A thumbnail is 320x180, about

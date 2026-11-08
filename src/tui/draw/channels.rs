@@ -9,10 +9,12 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
+use ratatui_image::FontSize;
 use unicode_width::UnicodeWidthStr;
 
 use crate::{
     model::{ChannelFeed, Video},
+    thumbs::boxed_key,
     tui::{
         app::{App, ChannelList, PINNED, Pane, UNWATCHED},
         draw::{
@@ -24,8 +26,8 @@ use crate::{
     },
 };
 
-/// The channel picture: 2 rows high, so 4 columns make a square with a terminal cell of 1:2.
-const CHANNEL_PICTURE_WIDTH: u16 = 4;
+/// The rows of the channel picture. Its columns follow from the font, so the box is about square.
+const CHANNEL_PICTURE_ROWS: u16 = 2;
 
 /// What one entry of the channel pane shows. The header shows the same for the grid.
 pub(super) struct Entry<'a> {
@@ -177,8 +179,9 @@ fn draw_channel_entry(
     now: DateTime<Utc>,
 ) {
     let entry = entry(app, index);
+    let columns = square_columns(pictures.font_size(), CHANNEL_PICTURE_ROWS);
     let [picture, _, text] = Layout::horizontal([
-        Constraint::Length(CHANNEL_PICTURE_WIDTH),
+        Constraint::Length(columns),
         Constraint::Length(1),
         Constraint::Min(0),
     ])
@@ -196,8 +199,14 @@ fn draw_channel_entry(
     let [name_row, age_row] =
         Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(text);
     frame.render_widget(Paragraph::new("").style(style), text);
+    // The selected name stays bold, also without unwatched videos, so the eye finds it.
+    let name_style = if selected {
+        style.add_modifier(Modifier::BOLD)
+    } else {
+        style
+    };
     frame.render_widget(
-        Paragraph::new(name_line(&entry, usize::from(name_row.width))).style(style),
+        Paragraph::new(name_line(&entry, usize::from(name_row.width))).style(name_style),
         name_row,
     );
     let age = format::cut(&entry.age(now), usize::from(age_row.width));
@@ -259,22 +268,35 @@ fn pill_style() -> Style {
 /// The avatar of the channel. Until the channel page names it, and for the pinned entries, the
 /// newest thumbnail shows in its place.
 fn draw_picture(frame: &mut Frame<'_>, pictures: &mut dyn Pictures, entry: &Entry<'_>, area: Rect) {
-    draw_entry_picture(frame, pictures, entry, area, "small");
+    draw_entry_picture(frame, pictures, entry, area);
 }
 
-/// The avatar or the newest thumbnail under the key with `suffix`. Each suffix has its own Kitty
-/// id and a square copy, so the channel pane and the header place the same picture separately.
+/// The columns of a box `rows` high that comes closest to a square. A terminal cell is about
+/// 1:2, but rarely exactly.
+pub(super) fn square_columns(font: FontSize, rows: u16) -> u16 {
+    let (width, height) = (u32::from(font.width.max(1)), u32::from(font.height.max(1)));
+    let columns = (u32::from(rows) * height + width / 2) / width;
+    u16::try_from(columns).unwrap_or(u16::MAX).max(1)
+}
+
+/// The avatar or the newest thumbnail, cut to the shape of `area`, so it fills the box without a
+/// squish. Each box size has its own copy and Kitty id, so the channel pane and the header place
+/// the same picture apart.
 pub(super) fn draw_entry_picture(
     frame: &mut Frame<'_>,
     pictures: &mut dyn Pictures,
     entry: &Entry<'_>,
     area: Rect,
-    suffix: &str,
 ) {
+    let font = pictures.font_size();
+    let pixels = (
+        u32::from(area.width) * u32::from(font.width.max(1)),
+        u32::from(area.height) * u32::from(font.height.max(1)),
+    );
     let placed = match &entry.avatar {
-        Some((key, url)) => place_centered(pictures, &format!("{key}:{suffix}"), url, area),
+        Some((key, url)) => place_centered(pictures, &boxed_key(key, pixels), url, area),
         None => entry.latest.is_some_and(|video| {
-            let key = format!("{}:{suffix}", video.id);
+            let key = boxed_key(video.id.as_str(), pixels);
             place_centered(pictures, &key, &video.id.thumbnail_url(), area)
         }),
     };

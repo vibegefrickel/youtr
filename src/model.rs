@@ -1,4 +1,4 @@
-//! The data that every module shares: channels, videos and the feed of a channel. The types
+//! The data that every module shares: channels, videos and the video list of a channel. The types
 //! hold facts only. Fetching, storing and drawing live in their own modules.
 
 use std::{collections::HashSet, fmt};
@@ -23,13 +23,6 @@ impl ChannelId {
         &self.0
     }
 
-    /// The public Atom feed of the full-length uploads: the `UULF` playlist of the channel. It
-    /// holds no shorts and no live streams. The feed needs no API key and no login.
-    pub(crate) fn feed_url(&self, base: &str) -> String {
-        let rest = self.0.strip_prefix("UC").unwrap_or(&self.0);
-        format!("{base}/feeds/videos.xml?playlist_id=UULF{rest}")
-    }
-
     /// The thumbnail cache key of an avatar. A short hash of the URL is part of it, so a new
     /// avatar gets a new cache file. The key stays in `[A-Za-z0-9_-]`.
     pub(crate) fn avatar_key(&self, url: &str) -> String {
@@ -48,12 +41,6 @@ impl ChannelId {
     /// The channel page below `base`, which a test points at a local server.
     pub(crate) fn page_url(&self, base: &str) -> String {
         format!("{base}/channel/{}", self.0)
-    }
-
-    /// The feed of all uploads, for a channel without a `UULF` playlist. It holds shorts and
-    /// live streams too.
-    pub(crate) fn channel_feed_url(&self, base: &str) -> String {
-        format!("{base}/feeds/videos.xml?channel_id={}", self.0)
     }
 }
 
@@ -83,8 +70,8 @@ impl VideoId {
         format!("https://www.youtube-nocookie.com/embed/{}", self.0)
     }
 
-    /// The 320x180 thumbnail without letterbox bars. The feed names `hqdefault.jpg`
-    /// (480x360 with bars), so youtr builds this URL itself.
+    /// The 320x180 thumbnail without letterbox bars. `hqdefault.jpg` is 480x360 with black bars,
+    /// so youtr builds this URL itself.
     pub(crate) fn thumbnail_url(&self) -> String {
         format!("https://i.ytimg.com/vi/{}/mqdefault.jpg", self.0)
     }
@@ -101,28 +88,29 @@ impl fmt::Display for VideoId {
 pub(crate) struct Channel {
     pub(crate) id: ChannelId,
     pub(crate) name: String,
-    /// The avatar picture that a fetch found, or `None`. The feed does not carry it.
+    /// The avatar picture that a channel page named, or `None`. The yt-dlp list does not name it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) avatar_url: Option<String>,
 }
 
-/// One entry of a channel feed.
+/// One video of a channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Video {
     pub(crate) id: VideoId,
     pub(crate) channel: ChannelId,
     pub(crate) title: String,
     pub(crate) published: DateTime<Utc>,
-    /// The feed links a short as `https://www.youtube.com/shorts/<id>`. youtr hides it.
+    /// The yt-dlp list holds no shorts. A store from the time of the Atom feeds can still hold
+    /// shorts, and youtr hides them.
     pub(crate) is_short: bool,
-    /// The length in seconds. The yt-dlp list names it. The feeds do not, so a video from the
-    /// feeds has none.
+    /// The length in seconds. The yt-dlp list names it. A video from the time of the Atom feeds
+    /// has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) duration: Option<u32>,
 }
 
-/// The feed of one channel as youtr keeps it: the newest entries first, shorts included, so
-/// a filter change needs no new fetch.
+/// The videos of one channel as youtr keeps them, the newest first. The type keeps the name
+/// from the time of the Atom feeds, and so does the store file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ChannelFeed {
     pub(crate) channel: Channel,
@@ -135,7 +123,7 @@ pub(crate) struct ChannelFeed {
     pub(crate) about: Option<ChannelAbout>,
 }
 
-/// The facts of the channel page that the feed does not carry, for the header of the grid.
+/// The facts of the channel page that the yt-dlp list does not name, for the header of the grid.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ChannelAbout {
     /// The handle with its `@`, as in `@veritasium`.
@@ -235,15 +223,9 @@ mod tests {
             VideoId::new("abc").thumbnail_url(),
             "https://i.ytimg.com/vi/abc/mqdefault.jpg"
         );
-        assert!(
-            ChannelId::new("UCab")
-                .feed_url(YOUTUBE_URL)
-                .ends_with("playlist_id=UULFab")
-        );
-        assert!(
-            ChannelId::new("UC1")
-                .channel_feed_url(YOUTUBE_URL)
-                .ends_with("channel_id=UC1")
+        assert_eq!(
+            ChannelId::new("UC1").url(),
+            "https://www.youtube.com/channel/UC1"
         );
     }
 }

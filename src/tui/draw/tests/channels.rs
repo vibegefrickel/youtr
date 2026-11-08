@@ -1,6 +1,7 @@
 //! The channel pane: the entries, the pill, the picture and the scroll.
 
 use super::*;
+use crate::thumbs::boxed_key;
 
 #[test]
 fn a_long_name_never_cuts_the_unwatched_pill() {
@@ -86,7 +87,7 @@ fn the_pinned_entries_skip_a_video_that_is_not_out_yet() {
     let mut store = Store::default();
     store.merge(feed("UC1", "Alpha", 2, 1));
     let mut app = App::new(store, 2);
-    let mut pictures = FakePictures::with("UC1-0:small");
+    let mut pictures = FakePictures::with(&boxed_key("UC1-0", (32, 32)));
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
     terminal
         .draw(|frame| draw(frame, &mut app, &mut pictures))
@@ -130,4 +131,39 @@ fn a_short_channel_pane_scrolls_the_pinned_entries_with_the_channels() {
             assert!(layout.channels.bottom() <= layout.videos.y, "{height}");
         }
     }
+}
+
+#[test]
+fn the_picture_box_comes_closest_to_a_square_for_the_font() {
+    let font = |width, height| FontSize { width, height };
+    let columns = crate::tui::draw::channels::square_columns;
+    assert_eq!(columns(font(8, 16), 2), 4);
+    assert_eq!(columns(font(9, 20), 2), 4);
+    assert_eq!(
+        columns(font(9, 20), 4),
+        9,
+        "a taller cell needs one column more"
+    );
+    assert_eq!(columns(font(8, 22), 2), 6);
+    assert_eq!(columns(font(0, 0), 2), 2);
+}
+
+#[test]
+fn the_selected_name_stays_bold_without_unwatched_videos() {
+    let (mut terminal, mut app) = drawn_screen(120, 30);
+    app.store
+        .watched
+        .extend((0..2).map(|index| VideoId::new(format!("UC2-{index}"))));
+    app.channel_cursor = PINNED + 1;
+    app.pane = Pane::Channels;
+    redraw(&mut terminal, &mut app);
+    let text = screen(&terminal);
+    let buffer = terminal.backend().buffer();
+    let pane = app.mouse.layout.channels;
+    let cell = (pane.top()..pane.bottom())
+        .flat_map(|y| (pane.left()..pane.right() - 1).map(move |x| (x, y)))
+        .find(|&(x, y)| buffer[(x, y)].symbol() == "B" && buffer[(x + 1, y)].symbol() == "e")
+        .map(|position| &buffer[position])
+        .unwrap();
+    assert!(cell.modifier.contains(Modifier::BOLD), "{text}");
 }

@@ -63,17 +63,15 @@ async fn a_running_avatar_pass_starts_no_second_one() {
 }
 
 #[tokio::test]
-async fn a_refresh_round_fetches_the_feeds_and_the_avatars_of_the_site() {
+async fn a_refresh_round_lists_the_videos_and_loads_the_channel_pages() {
     crate::install_tls_provider();
     let page = "<meta property=\"og:image\" content=\"https://yt3.example/a=s900-c\">";
-    let server = Server::start(vec![
-        ("playlist_id=UULF1", Reply::ok(FEED)),
-        ("/channel/UC1", Reply::ok(page)),
-    ])
-    .await;
+    let server = Server::start(vec![("/channel/UC1", Reply::ok(page))]).await;
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages) = wired(dir.path(), true);
     session.site = server.base().to_owned();
+    let list = "printf 'aaaaaaaaaaa\\t60\\tNA\\tNA\\t1600000000\\tOld video\\n'";
+    session.config.yt_dlp = script(dir.path(), "yt-dlp", list);
     session.app.store.sync_channels(&session.channels);
     assert!(!session.run(Some(Command::Refresh)));
     assert!(session.app.refreshing);
@@ -83,29 +81,27 @@ async fn a_refresh_round_fetches_the_feeds_and_the_avatars_of_the_site() {
         session.on_message(message);
     }
     assert_eq!(session.app.store.feeds.len(), 1);
+    assert_eq!(session.app.store.feeds[0].videos.len(), 1);
     assert_eq!(Store::load(&session.paths).unwrap().feeds.len(), 1);
     let saved = Store::load(&session.paths).unwrap();
     assert_eq!(
         saved.feeds[0].channel.avatar_url.as_deref(),
-        Some("https://yt3.example/a=s88-c")
+        Some("https://yt3.example/a=s176-c")
     );
 }
 
 #[tokio::test]
-async fn a_failed_feed_shows_the_name_and_the_error() {
-    crate::install_tls_provider();
-    let server = Server::start(vec![("playlist_id=", Reply::status(500))]).await;
+async fn a_missing_yt_dlp_shows_the_name_and_the_install_hint() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages) = wired(dir.path(), true);
-    session.site = server.base().to_owned();
     assert!(session.start_round());
     let Msg::FeedFailed { channel, error } = next(&mut messages).await else {
-        panic!("expected a failed feed");
+        panic!("expected a failed list");
     };
     session.on_message(Msg::FeedFailed { channel, error });
     let error = session.app.status.error.clone().unwrap();
     assert!(
-        error.starts_with("UC1: ") && error.contains("500"),
+        error.starts_with("UC1: ") && error.contains("brew install yt-dlp"),
         "{error}"
     );
     assert!(matches!(next(&mut messages).await, Msg::RefreshDone));
