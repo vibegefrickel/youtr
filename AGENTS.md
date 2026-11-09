@@ -19,9 +19,8 @@ source for the videos.
 - The target is macOS on Apple Silicon, in Ghostty. Pictures go through the Kitty graphics
   protocol.
 - The maintainer is the only user today. Write user-facing texts for other people anyway.
-- youtr has no public release. The maintainer tests youtr until the end of 2026. The first release
-  comes in Q1 2027 at the earliest. Until then, the Codeberg repository holds only the source.
-  The dotfiles install clones it and runs `just install`.
+- youtr has no release, and none comes before Q1 2027. A user clones the repository and runs
+  `just install`. The dotfiles install does the same.
 
 The stack is ratatui 0.30, crossterm 0.29, ratatui-image 11, tokio, reqwest with rustls, clap,
 serde, toml and tracing. youtr links no native library. It starts `yt-dlp` and `mpv` from
@@ -38,15 +37,7 @@ just coverage        # line coverage summary (cargo-llvm-cov)
 just build | run | install | uninstall
 just hooks           # install the pre-commit hook (fmt + clippy). `git commit -n` skips it once
 just fmt | lint | doc | deny | outdated   # the single steps
-just dist            # arm64 binary in dist/ (dist profile, ad-hoc codesign, sha256)
-just render          # dist + the filled formula and install.sh in dist/, publishes nothing
-just release         # check + tag + Codeberg release + tap (maintainer only)
 ```
-
-CAUTION: Do not run `just release`, `just publish` or `just tap` without a request from the
-maintainer. These recipes publish to Codeberg and push the Homebrew tap. The maintainer postponed
-the release to Q1 2027 at the earliest. Do not prepare or change release steps before that date.
-Keep the recipes and the templates in `packaging/` as they are.
 
 Plain cargo works too. Homebrew's rustup is keg-only. Before you run cargo, run
 `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`. The justfile does this itself.
@@ -120,7 +111,6 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
 src/tui/frame/     the shared screen frame and the picture engine (kitty.rs), a copy (SOURCE
                    holds the sha256 of each file)
 docs/PLAN.md       the design, the milestones and the open questions
-packaging/         the Homebrew formula and the installer templates
 ```
 
 ## Gotchas

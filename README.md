@@ -8,8 +8,9 @@ youtr needs no API key and no login. It shows no shorts and no recommendations.
 youtr draws pictures through the Kitty graphics protocol. The maintainer tests it in
 [Ghostty](https://ghostty.org/).
 
-**Status:** youtr is in development and has no release yet. The maintainer tests it until the
-end of 2026. The first release comes in Q1 2027 at the earliest. `docs/PLAN.md` holds the plan.
+**Status:** youtr is in development and has no release. No release comes before Q1 2027. To
+get youtr, clone the repository and build it, as the next section shows. `docs/PLAN.md` holds
+the plan.
 
 ## Install
 

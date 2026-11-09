@@ -73,7 +73,9 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
 
 - **Rust binary crate**: ratatui 0.30, crossterm 0.29, ratatui-image 11, tokio, reqwest with rustls
   (ring), clap, serde, toml, tracing. The repository sets the lint table, the formatter,
-  `just check`, cargo-deny, the pre-commit hook and the release recipes.
+  `just check`, cargo-deny and the pre-commit hook.
+- **No release**: youtr has no release, and none comes before Q1 2027. youtr has no Homebrew
+  formula and no installer. A user clones the repository and runs `just install`.
 - **Videos** come from the `/videos` tab of each channel. `yt-dlp --flat-playlist` lists the 15
   newest full-length uploads with the id, the title and the duration, so no live stream and no
   short reaches the store. The list leaves out a video for the members first
@@ -415,6 +417,4 @@ the help and the downloads window too.
 
 ## Open work
 
-- The first release: `just release`, the Homebrew tap and the installer. The maintainer runs
-  it. The maintainer postponed the release to Q1 2027 at the earliest. Until then, the
-  maintainer tests youtr and only pushes the source to Codeberg for the dotfiles install.
+- None. The maintainer tests youtr until the end of 2026.

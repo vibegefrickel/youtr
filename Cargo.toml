@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
 
-# Not on crates.io: releases are Apple Silicon macOS binaries on Codeberg (`just release`).
+# Not on crates.io. youtr has no release: clone the repository and run `just install`.
 publish = false
 description = "Terminal browser for the YouTube channels you follow: yt-dlp lists and downloads, thumbnails, mpv playback"
 license = "MIT"
@@ -157,12 +157,3 @@ opt-level = 2
 
 [profile.release]
 debug = 1
-
-# Published binaries (`just dist`): release without debug info, stripped, full LTO. Day-to-day
-# release builds keep line tables for readable backtraces.
-[profile.dist]
-inherits = "release"
-debug = false
-strip = "symbols"
-lto = "fat"
-codegen-units = 1
