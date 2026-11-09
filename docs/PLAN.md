@@ -122,17 +122,17 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
     one placement id per place.
   - a removed placement (`d=i`)
   - a picture that left the cache (`d=I`)
-  - above 160 MB of stored pixels, the oldest pictures that are not on screen (`d=I`)
+  - above 128 MB of stored pixels, the oldest pictures that are not on screen (`d=I`)
 
-  The terminal scales a picture to its cells. A resize places every picture again. When youtr
-  gets the focus back, the next frame sends the pictures of the frame again, because the
-  terminal or herdr can drop stored pictures while another app has the focus. The engine keeps
-  the ids of the pictures from before, so a picture that the terminal kept still gets its
-  delete when it leaves the cache. At the end, youtr deletes all of them. The key `<id>:watched` is the grey, dimmed variant. A key
-  `<id>:box-<width>x<height>` is a copy for a box of cells, with the box size in pixels. The
-  copy is cut from the middle of the picture to the exact shape of the box, so the scale to
-  the cells does not squish it. All of them share the file of `<id>`. A failed picture loads
-  again after one minute, so a start without a network recovers.
+  The terminal scales a picture to its cells. A resize places every picture again. When youtr gets
+  the focus back, the next frame sends the pictures of the frame again, because the terminal or
+  herdr can drop stored pictures while another app has the focus. The engine keeps the ids of the
+  pictures from before, so a picture that the terminal kept still gets its delete when it leaves the
+  cache. At the end, youtr deletes all of them. The key `<id>:watched` is the grey, dimmed variant.
+  A key `<id>:box-<width>x<height>` is a copy for a box of cells, with the box size in pixels. The
+  copy is cut from the middle of the picture to the exact shape of the box, so the scale to the
+  cells does not squish it. All of them share the file of `<id>`. A failed picture loads again after
+  one minute, so a start without a network recovers.
 
   Only the channel pane and the header use box keys, so a box copy is always a channel picture.
   It is cut to the shape of the box less one pixel on each side, and it gets exactly that size
@@ -247,12 +247,12 @@ src/tui/frame/     the shared screen frame and the picture engine (kitty.rs), a 
   and ends at the status bar. Every line is plain dark grey and has no joints.
 - The pane without the focus is dim: youtr sets the DIM modifier on its cells. The DIM modifier
   cannot reach a Kitty picture, so the channel pane places dimmed copies with half alpha. The
-  pictures of the grid stay bright. In the focused pane, the selected channel entry and the selected title of the downloads
-  window get the accent ground of the active herdr tab. This ground is `Color::Gray` (palette slot
-  7) with `Color::Black` (slot 0) as text. youtr uses the palette slots, not an RGB value, so every
-  terminal theme keeps its own colors. In the other pane, the entry keeps a dark grey ground, so the
-  entry of the grid stays visible. The yellow frame of the selected video shows only in the focused
-  grid.
+  pictures of the grid stay bright. In the focused pane, the selected channel entry and the selected
+  title of the downloads window get the accent ground of the active herdr tab. This ground is
+  `Color::Gray` (palette slot 7) with `Color::Black` (slot 0) as text. youtr uses the palette slots,
+  not an RGB value, so every terminal theme keeps its own colors. In the other pane, the entry keeps
+  a dark grey ground, so the entry of the grid stays visible. The yellow frame of the selected video
+  shows only in the focused grid.
 - `All` and `Unwatched` stay at the top of the channel pane, with a line under them. Only the
   channels under that line scroll. If the pane has fewer than 7 rows, the pinned entries
   scroll with the channels and the line goes away. `All` shows the newest 200 full-length
@@ -408,7 +408,7 @@ the help and the downloads window too.
   names are cut inside a word. youtr has 291 tests.
 - **M10, the picture engine of the frame** (2026-11-09): youtr places its pictures with
   `src/tui/frame/kitty.rs` and lost `src/thumbs/kitty.rs`. Each write of the pictures is one
-  synchronized update. Above 160 MB of stored pixels, the engine deletes the oldest pictures
+  synchronized update. Above 128 MB of stored pixels, the engine deletes the oldest pictures
   that are not on screen. The help and the downloads window hide the pictures with
   `Placements::hide()`. After a focus change, a picture that the terminal kept still gets its
   delete when it leaves the cache or when youtr quits. youtr has 289 tests.
