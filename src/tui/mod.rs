@@ -15,7 +15,7 @@ mod keys;
 mod mouse;
 mod session;
 
-use std::io;
+use std::{ffi::OsString, io};
 
 use anyhow::Context;
 use crossterm::event::{
@@ -33,6 +33,14 @@ use crate::{
     tui::session::Session,
 };
 
+/// The environment variable that turns the self check of the picture placements off with `0`.
+const SELF_CHECK_VARIABLE: &str = "YOUTR_KITTY_SELF_CHECK";
+
+/// The self check is on unless the variable is `0`, so a test of the terminal can turn it off.
+fn self_check(value: Option<OsString>) -> bool {
+    value.is_none_or(|value| value != "0")
+}
+
 /// Loads the store, starts the first refresh and runs the event loop until `q`.
 pub(crate) async fn run(config: Config, paths: Paths) -> anyhow::Result<()> {
     let channels = Channels::load(&paths)?.channels;
@@ -47,7 +55,9 @@ pub(crate) async fn run(config: Config, paths: Paths) -> anyhow::Result<()> {
         Picker::halfblocks()
     });
     let (tx, messages) = mpsc::unbounded_channel();
-    let mut thumbs = ThumbCache::new(picker, paths.thumbs_dir(), tx.clone());
+    let self_check = self_check(std::env::var_os(SELF_CHECK_VARIABLE));
+    tracing::info!(self_check, "the self check of the picture placements");
+    let mut thumbs = ThumbCache::new(picker, paths.thumbs_dir(), tx.clone(), self_check);
     let mut session = Session::new(config, paths, channels, store, tx);
     let mut terminal = init_terminal().inspect_err(|_| restore_terminal())?;
     let result = session
@@ -120,4 +130,48 @@ pub(crate) fn terminal_events() -> anyhow::Result<mpsc::UnboundedReceiver<io::Re
         })
         .context("start the terminal reader")?;
     Ok(rx)
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui_image::picker::ProtocolType;
+
+    use super::*;
+
+    #[test]
+    fn only_a_zero_turns_the_self_check_off() {
+        assert!(self_check(None));
+        assert!(self_check(Some("1".into())));
+        assert!(!self_check(Some("0".into())));
+    }
+
+    #[tokio::test]
+    #[expect(deprecated, reason = "the only constructor that needs no terminal")]
+    async fn the_variable_reaches_the_screen_of_the_cache() {
+        crate::install_tls_provider();
+        let dir = tempfile::tempdir().unwrap();
+        let mut picker = Picker::from_fontsize((8, 16).into());
+        picker.set_protocol_type(ProtocolType::Kitty);
+        for (value, on) in [(None, true), (Some("0"), false)] {
+            let (tx, _messages) = mpsc::unbounded_channel();
+            let thumbs = ThumbCache::new(
+                picker.clone(),
+                dir.path().to_path_buf(),
+                tx,
+                self_check(value.map(OsString::from)),
+            );
+            assert_eq!(thumbs.self_checks(), on, "{value:?}");
+        }
+    }
+
+    #[tokio::test]
+    #[expect(deprecated, reason = "the only constructor that needs no terminal")]
+    async fn a_terminal_without_the_kitty_protocol_has_no_self_check() {
+        crate::install_tls_provider();
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _messages) = mpsc::unbounded_channel();
+        let picker = Picker::from_fontsize((8, 16).into());
+        let thumbs = ThumbCache::new(picker, dir.path().to_path_buf(), tx, true);
+        assert!(!thumbs.self_checks());
+    }
 }

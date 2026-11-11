@@ -15,6 +15,7 @@ use crate::{
     },
 };
 
+mod answers;
 mod commands;
 mod downloads;
 mod events;
@@ -69,7 +70,7 @@ fn script(dir: &Path, name: &str, body: &str) -> String {
 }
 
 async fn next(messages: &mut mpsc::UnboundedReceiver<Msg>) -> Msg {
-    tokio::time::timeout(std::time::Duration::from_secs(20), messages.recv())
+    tokio::time::timeout(Duration::from_secs(20), messages.recv())
         .await
         .unwrap()
         .unwrap()

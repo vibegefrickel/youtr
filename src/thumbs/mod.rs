@@ -29,6 +29,7 @@ use crate::{
     pictures::{
         kitty::{
             KittyBackend, Pixels, Transfer,
+            answers::Answer,
             screen::{Placements, Placing, Screen},
         },
         shape::copies::{self, Bitmap},
@@ -77,19 +78,29 @@ pub(crate) struct ThumbCache {
     /// The cells of each picture in the frame that the TUI draws now.
     frame: Placements,
     /// What the terminal holds already. It places every picture on each frame, so a terminal or
-    /// a multiplexer that dropped a placement gets it back with the next draw.
+    /// a multiplexer that dropped a placement gets it back with the next draw. With the self
+    /// check, the terminal reports a picture that it lost, and the next flush sends it again.
     screen: Screen,
     /// The keys with a task whose result is not drained yet.
     in_flight: HashSet<String>,
     /// The keys that failed, with the time of the failure.
     failed: HashMap<String, Instant>,
+    /// The last error of the terminal for each Kitty id other than `ENOENT`. Each frame places
+    /// every picture again, so the same error comes back with each draw.
+    refused: HashMap<u32, String>,
     results: Results,
 }
 
 impl ThumbCache {
-    /// `dir` is `Paths::thumbs_dir()`.
-    pub(crate) fn new(picker: Picker, dir: PathBuf, tx: mpsc::UnboundedSender<Msg>) -> Self {
-        Self::with_capacity(picker, dir, tx, DEFAULT_CAPACITY)
+    /// `dir` is `Paths::thumbs_dir()`. With `self_check`, each placement asks the terminal for
+    /// its errors. A terminal without the Kitty protocol gets no pictures and no self check.
+    pub(crate) fn new(
+        picker: Picker,
+        dir: PathBuf,
+        tx: mpsc::UnboundedSender<Msg>,
+        self_check: bool,
+    ) -> Self {
+        Self::with_capacity(picker, dir, tx, DEFAULT_CAPACITY, self_check)
     }
 
     /// A test uses a small LRU to see the eviction.
@@ -98,7 +109,9 @@ impl ThumbCache {
         dir: PathBuf,
         tx: mpsc::UnboundedSender<Msg>,
         capacity: NonZeroUsize,
+        self_check: bool,
     ) -> Self {
+        let self_check = self_check && picker.protocol_type() == ProtocolType::Kitty;
         let client = crate::http::http_client(REQUEST_TIMEOUT)
             .inspect_err(|error| {
                 tracing::error!(error = format!("{error:#}"), "no thumbnail downloads");
@@ -114,9 +127,12 @@ impl ThumbCache {
             next_kitty_id: 1,
             evicted: Vec::new(),
             frame: Placements::default(),
-            screen: Screen::default().with_placing(Placing::EveryFrame),
+            screen: Screen::default()
+                .with_placing(Placing::EveryFrame)
+                .with_self_check(self_check),
             in_flight: HashSet::new(),
             failed: HashMap::new(),
+            refused: HashMap::new(),
             results: Results::default(),
         }
     }
@@ -165,6 +181,7 @@ impl ThumbCache {
         let id = self.next_kitty_id;
         self.next_kitty_id = self.next_kitty_id.wrapping_add(1).max(1);
         if let Some((_, old)) = self.ready.push(key, Ready { id, bitmap }) {
+            self.refused.remove(&old.id);
             self.evicted.push(old.id);
         }
     }
@@ -229,6 +246,48 @@ impl ThumbCache {
     /// draw again soon.
     pub(crate) fn has_waiting(&self) -> bool {
         !self.screen.waiting().is_empty()
+    }
+
+    /// True when the placements ask the terminal for its errors. A test reads the mode.
+    #[cfg(test)]
+    pub(crate) const fn self_checks(&self) -> bool {
+        self.screen.self_checks()
+    }
+
+    /// The terminal answers a placement of the self check only with an error. An `ENOENT` marks
+    /// the picture lost, and the next flush that places it sends its pixels again.
+    pub(crate) fn answer(&mut self, answer: &Answer) {
+        if answer.is_missing() {
+            if self.screen.answer(answer) {
+                tracing::debug!(id = answer.id, "the terminal lost a picture");
+            }
+        } else if self.is_new_refusal(answer) {
+            tracing::warn!(
+                id = answer.id,
+                error = answer.error,
+                "the terminal refused a picture"
+            );
+        } else {
+            tracing::debug!(
+                id = answer.id,
+                error = answer.error,
+                "the same refusal again"
+            );
+        }
+    }
+
+    /// True for the first error of a picture and for a changed one, so the log gets one warning
+    /// per error and not one per draw.
+    fn is_new_refusal(&mut self, answer: &Answer) -> bool {
+        self.refused
+            .insert(answer.id, answer.error.clone())
+            .as_ref()
+            != Some(&answer.error)
+    }
+
+    /// The terminal lost a picture since the last flush, so the TUI must draw again soon.
+    pub(crate) const fn has_lost(&self) -> bool {
+        self.screen.has_lost()
     }
 
     /// The terminal keeps a picture until a delete. When youtr quits, it deletes all pictures.

@@ -10,8 +10,9 @@ mod tests;
 
 use std::{
     collections::HashMap,
+    ops::ControlFlow,
     path::PathBuf,
-    time::{Instant, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 use anyhow::Context;
@@ -24,6 +25,7 @@ use crate::{
     model::{Channel, VideoId, YOUTUBE_URL},
     msg::Msg,
     paths::Paths,
+    pictures::kitty::answers::{AnswerKeys, KeyRead},
     store::{Store, View},
     thumbs::ThumbCache,
     tui::{
@@ -84,7 +86,9 @@ impl Session {
     }
 
     /// Runs until the user quits. The loop draws after each event that can change the screen,
-    /// at each full minute for the clock of the status bar, and while pictures wait for a flush.
+    /// at each full minute for the clock of the status bar, while pictures wait for a flush, and
+    /// after the terminal lost a picture. The answers of the terminal come in as keys, so each
+    /// event goes through `AnswerKeys` first, and a held key comes back after its wait.
     pub(crate) async fn event_loop(
         &mut self,
         terminal: &mut DefaultTerminal,
@@ -95,6 +99,7 @@ impl Session {
         self.scan_downloads();
         self.start_round();
         self.fetch_channel_pages(self.app.store.channels_without_page());
+        let mut answer_keys = AnswerKeys::default();
         let mut changed = true;
         loop {
             changed |= self.start_next_download();
@@ -110,34 +115,58 @@ impl Session {
             // A frame with more new pixels than one flush carries sends the rest with the next
             // draws. The events still get their turn between two draws.
             let waiting = thumbs.has_waiting();
-            changed = tokio::select! {
+            let hold = answer_keys.wait(Instant::now());
+            let flow = tokio::select! {
                 event = events.recv() => match event {
                     Some(Ok(event)) => {
-                        match event {
-                            Event::Resize(columns, rows) => thumbs.resized(columns, rows),
-                            Event::FocusGained => thumbs.focus_gained(),
-                            _ => {}
-                        }
-                        if self.on_event(&event) {
-                            return Ok(());
-                        }
-                        changes_screen(&event)
+                        self.on_input(thumbs, read_event(&mut answer_keys, event, Instant::now()))
                     }
                     Some(Err(error)) => return Err(error).context("read the terminal"),
                     None => return Ok(()),
                 },
+                () = hold_end(hold) => {
+                    let events = answer_keys.release_stale(Instant::now());
+                    self.on_input(thumbs, KeyRead { events, ..KeyRead::default() })
+                }
                 Some(message) = messages.recv() => {
                     let mut changed = self.on_message(message);
                     // A burst of thumbnails or progress lines costs one draw, not one each.
                     while let Ok(message) = messages.try_recv() {
                         changed |= self.on_message(message);
                     }
-                    changed
+                    ControlFlow::Continue(changed)
                 }
-                () = tokio::time::sleep(frame::until_next_minute(SystemTime::now())) => true,
-                () = std::future::ready(()), if waiting => true,
+                () = tokio::time::sleep(frame::until_next_minute(SystemTime::now())) => {
+                    ControlFlow::Continue(true)
+                }
+                () = std::future::ready(()), if waiting => ControlFlow::Continue(true),
             };
+            let ControlFlow::Continue(draw) = flow else {
+                return Ok(());
+            };
+            changed = draw;
         }
+    }
+
+    /// Hands the answers of the terminal to the pictures and the other events to the app, in
+    /// their order. A lost picture needs a draw, so the next flush sends it again. `Break` quits.
+    fn on_input(&mut self, thumbs: &mut ThumbCache, read: KeyRead) -> ControlFlow<(), bool> {
+        for answer in &read.answers {
+            thumbs.answer(answer);
+        }
+        let mut changed = thumbs.has_lost();
+        for event in read.events {
+            match event {
+                Event::Resize(columns, rows) => thumbs.resized(columns, rows),
+                Event::FocusGained => thumbs.focus_gained(),
+                _ => {}
+            }
+            if self.on_event(&event) {
+                return ControlFlow::Break(());
+            }
+            changed |= changes_screen(&event);
+        }
+        ControlFlow::Continue(changed)
     }
 
     /// When the user quits, the result is `true`.
@@ -189,6 +218,30 @@ fn mouse_acts(kind: MouseEventKind) -> bool {
         kind,
         MouseEventKind::Down(_) | MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
     )
+}
+
+/// A resize or a focus change comes from the terminal itself and can land between the keys of an
+/// answer. It skips the reader, else it ends the answer and the rest of the answer reaches the
+/// app as keys.
+fn read_event(answer_keys: &mut AnswerKeys, event: Event, now: Instant) -> KeyRead {
+    if matches!(
+        event,
+        Event::Resize(..) | Event::FocusGained | Event::FocusLost
+    ) {
+        return KeyRead {
+            events: vec![event],
+            ..KeyRead::default()
+        };
+    }
+    answer_keys.read(event, now)
+}
+
+/// Ends after `hold`, the time until held keys come back. Without a hold, it never ends.
+async fn hold_end(hold: Option<Duration>) {
+    match hold {
+        Some(wait) => tokio::time::sleep(wait).await,
+        None => std::future::pending().await,
+    }
 }
 
 /// `false` for the events that `on_event` ignores. Mouse capture reports every pointer move,
