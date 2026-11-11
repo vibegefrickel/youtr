@@ -443,7 +443,9 @@ the help and the downloads window too.
   picture, a test of the hold branch, the skip of the reader for a resize, and a test name.
   The maintainer then scrolled ten times in a herdr pane, and no picture went missing. So
   youtr sends only a new or a moved placement now, as the module does by default, and the
-  feature `kitty-placing` is off. youtr has 513 tests.
+  feature `kitty-placing` is off. A cleanup then gave the thumbnail keys one parser, kept the
+  id of a dimmed copy whose own load ends late, and let a box copy fill its box without a
+  centered cut. youtr has 514 tests.
 
 ## Open work
 
