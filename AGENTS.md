@@ -102,15 +102,16 @@ src/feed/          the yt-dlp list (listing.rs), the refresh round (refresh.rs),
                    pages (avatar.rs), the Takeout import (import.rs)
 src/store/         the store and the channel order (mod.rs), the merge (merge.rs), view.json
                    (view.rs), the JSON files (files.rs)
-src/thumbs/        the cache and its LRU (mod.rs), the background load (load.rs), the corners (corners.rs)
+src/thumbs/        the cache and its LRU (mod.rs), the download and the decode (load.rs)
 src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the video files (files.rs), mpv (mpv.rs)
 src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
                    desktop), app/ (state, lists, navigation, marks, filter, queue, downloads
                    window), mouse/ (handler, layout), draw/ (layout, channels, header, grid,
                    pictures and the frame adapter, downloads window, status bar), keys, format,
                    help
-src/tui/frame/     the shared screen frame and the picture engine (kitty.rs), a copy (SOURCE
-                   holds the sha256 of each file)
+src/tui/frame/     the shared screen frame, a copy (SOURCE holds the sha256 of each file). Its
+                   kitty.rs is the old picture engine, and no youtr code calls it. The next
+                   sync removes it.
 src/pictures/      the shared picture module (decode, resize, shape, jobs, the Kitty layer), a
                    copy of a master module (SOURCE holds the sha256 of each file)
 tests/fixtures/    the picture files of the tests of the picture module, a copy (SOURCE)

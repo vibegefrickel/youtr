@@ -111,13 +111,14 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   pass runs at a time. The store keeps the URL, the handle and the description (`about` in
   `feeds-long-form.json`). The cache key of the picture holds a hash of the URL, so a new avatar
   gets a new file. A channel without an avatar shows its newest thumbnail.
-- **Pictures** go out as Kitty direct placements through the picture engine of the shared
-  frame (`src/tui/frame/kitty.rs`). ratatui-image only answers the terminal query for the cell
+- **Pictures** go out as Kitty direct placements through the Kitty layer of the picture module
+  (`src/pictures/kitty/`). ratatui-image only answers the terminal query for the cell
   size. The thumbnail cache keeps 256 decoded pictures with their Kitty ids. The draw computes
   the centered cells of each picture. After `terminal.draw`, the cache sends the frame as one
   synchronized update:
   - a new picture one time (`a=t`), as RGB, or as RGBA for a picture with transparent pixels,
-    for example a box copy or a dimmed copy
+    for example a box copy or a dimmed copy. One update sends at most 4 MB of new pixels. The
+    rest waits, and the loop draws again at once until no picture waits.
   - every placement of the frame (`a=p,c=,r=,C=1`), also an unchanged one. A placement is a
     few bytes, and a terminal or herdr that dropped one gets it back in the next frame. A
     picture in several places, for example the newest video in `All` and in `Unwatched`, gets
@@ -127,18 +128,21 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   - above 128 MB of stored pixels, the oldest pictures that are not on screen (`d=I`)
 
   The terminal scales a picture to its cells. A resize places every picture again. When youtr gets
-  the focus back, the next frame sends the pictures of the frame again, because the terminal or
-  herdr can drop stored pictures while another app has the focus. The engine keeps the ids of the
-  pictures from before, so a picture that the terminal kept still gets its delete when it leaves the
-  cache. At the end, youtr deletes all of them. The key `<id>:watched` is the grey, dimmed variant.
+  the focus back, each picture goes out again at its next placement. The terminal or herdr can
+  drop stored pictures while another app has the focus. Nothing clears the screen: the
+  pictures still count for the budget, and a placement that the next frame does not use still
+  gets its delete. At the end, youtr deletes all of them. The decode of the module applies the
+  EXIF orientation of a file, and the pictures of YouTube have none. The key `<id>:watched` is
+  the grey, dimmed variant.
   A key `<id>:box-<width>x<height>` is a copy for a box of cells, with the box size in pixels. The
   copy is cut from the middle of the picture to the exact shape of the box, so the scale to the
   cells does not squish it. All of them share the file of `<id>`. A failed picture loads again after
   one minute, so a start without a network recovers.
 
   Only the channel pane and the header use box keys, so a box copy is always a channel picture.
-  It is cut to the shape of the box less one pixel on each side, and it gets exactly that size
-  with `FilterType::Triangle`, so a small source grows too. Then it gets rounded corners: an
+  The shapes of the picture module make it (`shape::copies::boxed` with `Kind::Chat`). It is
+  cut to the shape of the box less one pixel on each side, and it gets exactly that size, so a
+  small source grows too. Then it gets rounded corners: an
   alpha mask with a radius of 10 % of the shorter side and a soft edge of one pixel. It sits in
   the middle of a transparent box of the full size, so two pictures in the channel pane have 2
   pixels between them. A box of 4 pixels or less gets no inset. The terminal shows the copy
@@ -220,15 +224,16 @@ src/feed/          the yt-dlp list (listing.rs), the refresh round (refresh.rs),
                    pages (avatar.rs), the Takeout import (import.rs)
 src/store/         the store and the channel order (mod.rs), the merge (merge.rs), view.json
                    (view.rs), the JSON files (files.rs)
-src/thumbs/        the cache and its LRU (mod.rs), the background load (load.rs), the corners (corners.rs)
+src/thumbs/        the cache and its LRU (mod.rs), the download and the decode (load.rs)
 src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the video files (files.rs), mpv (mpv.rs)
 src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
                    desktop), app/ (state, lists, navigation, marks, filter, queue, downloads
                    window), mouse/ (handler, layout), draw/ (layout, channels, header, grid,
                    pictures and the frame adapter, downloads window, status bar), keys, format,
                    help
-src/tui/frame/     the shared screen frame and the picture engine (kitty.rs), a copy (SOURCE
-                   holds the sha256 of each file)
+src/tui/frame/     the shared screen frame, a copy (SOURCE holds the sha256 of each file). Its
+                   kitty.rs is the old picture engine, and no youtr code calls it. The next
+                   sync removes it.
 src/pictures/      the shared picture module (decode, resize, shape, jobs, the Kitty layer), a
                    copy of a master module (SOURCE holds the sha256 of each file)
 tests/fixtures/    the picture files of the tests of the picture module, a copy (SOURCE)
@@ -417,26 +422,31 @@ the help and the downloads window too.
   that are not on screen. The help and the downloads window hide the pictures with
   `Placements::hide()`. After a focus change, a picture that the terminal kept still gets its
   delete when it leaves the cache or when youtr quits. youtr has 289 tests.
-- **M11, the picture module** (2026-11-11, open): youtr took `src/pictures/`, a copy of a
-  master module, with its test fixtures in `tests/fixtures/`. The module holds the decode, the
-  resize, the shapes (the box copy, the corners, the dim), the jobs and the Kitty layer. youtr
-  builds it with the native decoders off (`heic`, `jxl`, `turbo`, `sips`), so it links no
-  native library. The decoders and the Kitty layer of the module have 224 tests. youtr still
-  places its pictures with `src/tui/frame/kitty.rs` and shapes them in `src/thumbs/`. youtr has
-  513 tests, and the line coverage is 94 %.
+- **M11, the picture module** (2026-11-11): youtr took `src/pictures/`, a copy of a master
+  module, with its test fixtures in `tests/fixtures/`. The module holds the decode, the resize,
+  the shapes (the box copy, the corners, the dim), the jobs and the Kitty layer. youtr builds it
+  with the native decoders off (`heic`, `jxl`, `turbo`, `sips`), so it links no native library.
+  The decoders and the Kitty layer of the module have 224 tests. Then youtr moved its own
+  shapes and its placement to the module. The thumbnail cache decodes the cache file with the
+  module and builds the box copy and the dimmed copy with its shapes. The Kitty layer of the
+  module places every picture on each frame. A focus gain sends the pictures again without a clear. One
+  update sends at most 4 MB of new pixels, and the loop draws again while pictures wait.
+  `src/thumbs/corners.rs` and the own copies in `load.rs` are gone. The self check of the
+  placements stays off. youtr has 511 tests.
 
 ## Open work
 
-The maintainer tests youtr until the end of 2026. M11 is open:
+The maintainer tests youtr until the end of 2026. Open:
 
-1. Move `src/thumbs/` to the shapes of the picture module: `shape::boxed`, `shape::dimmed` and
-   `shape::round_corners` replace `thumbs/corners.rs` and the copies in `thumbs/load.rs`. The
-   download of the thumbnails stays in youtr.
-2. Move the placement from `src/tui/frame/kitty.rs` to the Kitty layer of the picture module
-   (`pictures::kitty`). youtr keeps placing every picture on each frame (`kitty-placing`). The
-   self check of the placements comes with the module.
-3. Then the frame sync runs again. The master copy of the frame lost its `kitty.rs`, so the
-   copy in youtr differs in `mod.rs`, `pictures.rs` and `tests/mod.rs` until then.
-4. The test matrix of the picture plan. The terminals are Ghostty, Ghostty inside herdr, Kitty
+1. The frame sync. The master copy of the frame lost its `kitty.rs`, so the copy in youtr
+   differs in `mod.rs`, `pictures.rs` and `tests/mod.rs` until the sync. No youtr code calls
+   `src/tui/frame/kitty.rs` now.
+2. The self check of the placements (`Screen::with_self_check`): youtr reads the answers of
+   the terminal from the key events and sends a lost picture again. Then the policy "every
+   picture on each frame" can go.
+3. The test matrix of the picture plan. The terminals are Ghostty, Ghostty inside herdr, Kitty
    and WezTerm. The scenarios are a first start, ten scrolls, a resize, a focus change, the
    help box and the quit. The maintainer runs the matrix in a real terminal.
+4. A decision of the maintainer: keep the 4 MB cap per update, or send a full grid in one
+   update as before. The second choice needs `kitty-pass-bytes` in `Cargo.toml` and
+   `with_pass_bytes(usize::MAX)` in the thumbnail cache.
