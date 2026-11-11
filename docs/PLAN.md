@@ -432,16 +432,28 @@ the help and the downloads window too.
   wait. `src/thumbs/corners.rs` and the own copies in `load.rs` are gone. The self check of
   the placements stays off. Then the frame sync removed the old engine `src/tui/frame/kitty.rs`
   from the copy. youtr has 498 tests, and the line coverage is 94 %.
+- **M12, the self check** (2026-11-11): the placements of youtr ask the terminal for its
+  errors (`q=1`). The loop reads the answers from the key events with the answer reader of
+  the module and hands them to the thumbnail cache. An `ENOENT` marks a picture lost, and the
+  next draw sends it again. A key that can start an answer waits at most 50 ms. A resize or a
+  focus change skips the reader, so it cannot end an answer. The log warns once per picture
+  and error for an error other than `ENOENT`. `YOUTR_KITTY_SELF_CHECK=0` turns the self check
+  off. A review found two suggestions and three notes. The fixes: the warning once per
+  picture, a test of the hold branch, the skip of the reader for a resize, and a test name.
+  youtr has 513 tests.
 
 ## Open work
 
 The maintainer tests youtr until the end of 2026. Open:
 
-1. The self check of the placements (`Screen::with_self_check`): youtr reads the answers of
-   the terminal from the key events and sends a lost picture again. Then the policy "every
-   picture on each frame" can go.
+1. The test of the self check under herdr: ten fast scrolls in a herdr pane, then a count of
+   the missing cells. `YOUTR_LOG=debug` shows each lost picture. If no picture stays lost, the
+   policy switches from `Placing::EveryFrame` to `Placing::Changed` in the thumbnail cache.
 2. The test matrix of the picture plan. The terminals are Ghostty, Ghostty inside herdr, Kitty
    and WezTerm. The scenarios are a first start, ten scrolls, a resize, a focus change, the
    help box and the quit. The maintainer runs the matrix in a real terminal.
 
-The maintainer keeps the cap of 4 MB of new pixels per update (decision of 2026-11-11).
+The maintainer keeps the cap of 4 MB of new pixels per update (decision of 2026-11-11). A
+transfer stays silent (`q=2`), so a picture that the terminal drops during its first transfer
+gets no answer. Under `Placing::EveryFrame`, the next placement finds it. When the policy
+changes, the master copy of the module must find such a loss.

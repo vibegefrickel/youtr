@@ -53,6 +53,7 @@ The repository sets the toolchain channel, the formatter and the lints:
 youtr writes its log to `~/.local/state/youtr/youtr.log`. `YOUTR_LOG=debug youtr` raises the
 level.
 `YOUTR_HOME=/tmp/x youtr` moves the config, cache and state directories below one root.
+`YOUTR_KITTY_SELF_CHECK=0 youtr` turns the self check of the picture placements off.
 
 ## Rules
 
@@ -139,6 +140,9 @@ docs/PLAN.md       the design, the milestones and the open questions
   `sips`. youtr turns none of them on. `Cargo.toml` names them in `unexpected_cfgs` and in
   `[features]`, so rustc knows the names. The `kitty-*` features pick the parts of the Kitty
   layer that youtr calls.
+- crossterm reads an answer of the terminal as key presses. The event loop sends each key and
+  mouse event through the answer reader of the module first. A key that can start an answer
+  (Alt+`_`) reaches the app up to 50 ms later. A resize and a focus change skip the reader.
 
 ## Workflow for agents
 
