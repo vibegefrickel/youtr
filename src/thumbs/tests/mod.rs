@@ -26,6 +26,12 @@ fn cache(dir: &Path, capacity: usize) -> (ThumbCache, mpsc::UnboundedReceiver<Ms
     )
 }
 
+/// The alpha of one pixel of the ready picture of `key`.
+fn alpha(cache: &ThumbCache, key: &str, (x, y): (u32, u32)) -> u8 {
+    let bitmap = &cache.ready.peek(key).unwrap().bitmap;
+    bitmap.to_rgba8().get_pixel(x, y).0[3]
+}
+
 async fn next(rx: &mut mpsc::UnboundedReceiver<Msg>) -> Msg {
     tokio::time::timeout(Duration::from_secs(20), rx.recv())
         .await

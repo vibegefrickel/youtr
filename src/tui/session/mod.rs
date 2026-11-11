@@ -84,7 +84,7 @@ impl Session {
     }
 
     /// Runs until the user quits. The loop draws after each event that can change the screen,
-    /// and at each full minute for the clock of the status bar.
+    /// at each full minute for the clock of the status bar, and while pictures wait for a flush.
     pub(crate) async fn event_loop(
         &mut self,
         terminal: &mut DefaultTerminal,
@@ -107,12 +107,15 @@ impl Session {
                     .flush(terminal.backend_mut())
                     .context("send the pictures")?;
             }
+            // A frame with more new pixels than one flush carries sends the rest with the next
+            // draws. The events still get their turn between two draws.
+            let waiting = thumbs.has_waiting();
             changed = tokio::select! {
                 event = events.recv() => match event {
                     Some(Ok(event)) => {
                         match event {
                             Event::Resize(columns, rows) => thumbs.resized(columns, rows),
-                            Event::FocusGained => thumbs.cleared(),
+                            Event::FocusGained => thumbs.focus_gained(),
                             _ => {}
                         }
                         if self.on_event(&event) {
@@ -132,6 +135,7 @@ impl Session {
                     changed
                 }
                 () = tokio::time::sleep(frame::until_next_minute(SystemTime::now())) => true,
+                () = std::future::ready(()), if waiting => true,
             };
         }
     }

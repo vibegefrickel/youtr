@@ -2,17 +2,47 @@
 
 use super::*;
 
+/// The transmit with the first placement of the picture `id` on 8 x 3 cells.
+fn sent(id: u32) -> String {
+    format!("a=T,q=2,C=1,f=24,s=320,v=180,i={id},p=1,c=8,r=3,")
+}
+
+/// A placement of the stored picture `id` on 8 x 3 cells.
+fn placed(id: u32) -> String {
+    format!("a=p,q=2,C=1,i={id},p=1,c=8,r=3\x1b\\")
+}
+
+/// The delete of the picture `id` in the terminal.
+fn deleted(id: u32) -> String {
+    format!("\x1b_Ga=d,d=I,i={id},q=2\x1b\\")
+}
+
+/// Loads `keys` from cache files with the fixture picture.
+async fn loaded(dir: &Path, capacity: usize, keys: &[&str]) -> ThumbCache {
+    let (mut cache, mut rx) = cache(dir, capacity);
+    for key in keys {
+        std::fs::write(dir.join(format!("{key}.jpg")), FIXTURE).unwrap();
+        assert!(cache.get(key, NEVER).is_none());
+        assert!(matches!(next(&mut rx).await, Msg::ThumbReady { .. }));
+        assert!(cache.get(key, NEVER).is_some());
+    }
+    cache
+}
+
+/// Places `keys` on the same cells and flushes the frame.
+fn flush(cache: &mut ThumbCache, keys: &[&str]) -> String {
+    for key in keys {
+        cache.place_picture(key, Rect::new(0, 0, 8, 3));
+    }
+    let mut out = Vec::new();
+    cache.flush(&mut out).unwrap();
+    String::from_utf8(out).unwrap()
+}
+
 #[tokio::test]
 async fn the_oldest_key_leaves_a_full_lru() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut cache, mut rx) = cache(dir.path(), 2);
-    for key in ["a", "b", "c"] {
-        std::fs::write(dir.path().join(format!("{key}.jpg")), FIXTURE).unwrap();
-        assert!(cache.get(key, NEVER).is_none());
-        assert!(matches!(next(&mut rx).await, Msg::ThumbReady { .. }));
-        // Drain the result into the LRU before the next key.
-        assert!(cache.get(key, NEVER).is_some());
-    }
+    let mut cache = loaded(dir.path(), 2, &["a", "b", "c"]).await;
     assert!(cache.get("a", NEVER).is_none());
     assert!(cache.in_flight.contains("a"));
     assert!(cache.get("c", NEVER).is_some());
@@ -22,27 +52,15 @@ async fn the_oldest_key_leaves_a_full_lru() {
 async fn placed_pictures_go_out_and_an_evicted_one_gets_deleted() {
     let dir = tempfile::tempdir().unwrap();
     let (mut cache, mut rx) = cache(dir.path(), 2);
-    let flush = |cache: &mut ThumbCache| {
-        let mut out = Vec::new();
-        cache.flush(&mut out).unwrap();
-        String::from_utf8(out).unwrap()
-    };
-    for (index, key) in ["a", "b", "c"].into_iter().enumerate() {
+    for (id, key) in (1..).zip(["a", "b", "c"]) {
         std::fs::write(dir.path().join(format!("{key}.jpg")), FIXTURE).unwrap();
         assert!(cache.get(key, NEVER).is_none());
         assert!(matches!(next(&mut rx).await, Msg::ThumbReady { .. }));
         assert_eq!(cache.get(key, NEVER), Some((320, 180)));
-        cache.place_picture(key, Rect::new(0, 0, 8, 3));
-        let out = flush(&mut cache);
-        let id = index + 1;
-        assert!(
-            out.contains(&format!("a=t,f=24,t=d,s=320,v=180,i={id},")),
-            "{key}"
-        );
-        assert!(out.contains(&format!("a=p,i={id},p=1,c=8,r=3")), "{key}");
+        let out = flush(&mut cache, &[key]);
+        assert!(out.contains(&sent(id)), "{key}");
         // `c` pushes `a` out of the LRU of 2, so its flush deletes `a` in the terminal.
-        let deleted = out.contains("\x1b_Ga=d,d=I,i=1,q=2\x1b\\");
-        assert_eq!(deleted, key == "c", "{key}: {out:?}");
+        assert_eq!(out.contains(&deleted(1)), key == "c", "{key}: {out:?}");
     }
     let mut out = Vec::new();
     cache.delete_all(&mut out).unwrap();
@@ -50,61 +68,87 @@ async fn placed_pictures_go_out_and_an_evicted_one_gets_deleted() {
 }
 
 #[tokio::test]
-async fn a_hidden_frame_places_no_picture_and_the_next_frame_does() {
+async fn each_frame_places_its_pictures_again() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut cache, mut rx) = cache(dir.path(), 2);
-    std::fs::write(dir.path().join("a.jpg"), FIXTURE).unwrap();
-    assert!(cache.get("a", NEVER).is_none());
-    assert!(matches!(next(&mut rx).await, Msg::ThumbReady { .. }));
-    assert!(cache.get("a", NEVER).is_some());
-    let flush = |cache: &mut ThumbCache, hidden: bool| {
-        if hidden {
-            cache.hide_pictures();
-        }
-        cache.place_picture("a", Rect::new(0, 0, 8, 3));
-        let mut out = Vec::new();
-        cache.flush(&mut out).unwrap();
-        String::from_utf8(out).unwrap()
-    };
-    assert_eq!(flush(&mut cache, true), "", "the overlay hides the picture");
-    assert!(flush(&mut cache, false).contains("a=p,i=1,p=1,c=8,r=3"));
+    let mut cache = loaded(dir.path(), 2, &["a"]).await;
+    assert!(flush(&mut cache, &["a"]).contains(&sent(1)));
+    let out = flush(&mut cache, &["a"]);
+    assert!(out.contains(&placed(1)), "{out:?}");
+    assert!(
+        !out.contains("a=T"),
+        "the terminal stores the pixels: {out:?}"
+    );
 }
 
 #[tokio::test]
-async fn after_a_focus_change_the_frame_comes_back_and_a_kept_picture_still_goes() {
+async fn a_hidden_frame_places_no_picture_and_the_next_frame_does() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut cache, mut rx) = cache(dir.path(), 2);
-    for key in ["a", "b"] {
-        std::fs::write(dir.path().join(format!("{key}.jpg")), FIXTURE).unwrap();
-        assert!(cache.get(key, NEVER).is_none());
-        assert!(matches!(next(&mut rx).await, Msg::ThumbReady { .. }));
-        assert!(cache.get(key, NEVER).is_some());
-    }
-    let flush = |cache: &mut ThumbCache, keys: &[&str]| {
-        for key in keys {
-            cache.place_picture(key, Rect::new(0, 0, 8, 3));
-        }
-        let mut out = Vec::new();
-        cache.flush(&mut out).unwrap();
-        String::from_utf8(out).unwrap()
-    };
-    flush(&mut cache, &["a", "b"]);
-    cache.cleared();
-    // The frame after the focus change sends `a` again and deletes nothing yet.
+    let mut cache = loaded(dir.path(), 2, &["a"]).await;
+    cache.hide_pictures();
+    assert_eq!(
+        flush(&mut cache, &["a"]),
+        "",
+        "the overlay hides the picture"
+    );
+    assert!(flush(&mut cache, &["a"]).contains(&sent(1)));
+    cache.hide_pictures();
     let out = flush(&mut cache, &["a"]);
-    assert!(out.contains("a=t,f=24,t=d,s=320,v=180,i=1,"), "{out:?}");
-    assert!(out.contains("a=p,i=1,p=1,c=8,r=3"), "{out:?}");
+    assert!(
+        out.contains("a=d,d=i,i=1,p=1"),
+        "the placement goes: {out:?}"
+    );
+    assert!(!out.contains("d=I"), "the pixels stay: {out:?}");
+    assert!(flush(&mut cache, &["a"]).contains(&placed(1)));
+}
+
+#[tokio::test]
+async fn after_a_focus_change_the_frame_sends_its_pictures_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cache = loaded(dir.path(), 2, &["a", "b"]).await;
+    flush(&mut cache, &["a", "b"]);
+    cache.focus_gained();
+    // The frame after the focus change sends `a` again and removes the placement of `b`.
+    let out = flush(&mut cache, &["a"]);
+    assert!(out.contains(&sent(1)), "{out:?}");
+    assert!(out.contains("a=d,d=i,i=2,p=1"), "{out:?}");
     assert!(!out.contains("d=I"), "{out:?}");
     // The terminal can still keep `b`, so the quit deletes it too.
     let mut out = Vec::new();
     cache.delete_all(&mut out).unwrap();
     let out = String::from_utf8(out).unwrap();
     for id in [1, 2] {
-        assert!(
-            out.contains(&format!("\x1b_Ga=d,d=I,i={id},q=2\x1b\\")),
-            "{out:?}"
-        );
+        assert!(out.contains(&deleted(id)), "{out:?}");
     }
+}
+
+#[tokio::test]
+async fn a_resize_sends_every_picture_again_and_the_same_size_does_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cache = loaded(dir.path(), 2, &["a"]).await;
+    cache.resized(80, 24);
+    assert!(flush(&mut cache, &["a"]).contains(&sent(1)));
+    cache.resized(80, 24);
+    assert!(!flush(&mut cache, &["a"]).contains("a=T"), "the same size");
+    cache.resized(100, 30);
+    assert!(flush(&mut cache, &["a"]).contains(&sent(1)), "a new size");
+}
+
+#[tokio::test]
+async fn a_frame_above_the_byte_cap_of_a_flush_waits_for_the_next_flush() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys: Vec<String> = (0..40).map(|index| format!("k{index}")).collect();
+    let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+    let mut cache = loaded(dir.path(), 64, &keys).await;
+    let mut transmits = flush(&mut cache, &keys).matches("a=T").count();
+    assert!(cache.has_waiting(), "40 pictures of 170 KB pass the cap");
+    for _ in 0..10 {
+        if !cache.has_waiting() {
+            break;
+        }
+        transmits += flush(&mut cache, &keys).matches("a=T").count();
+    }
+    assert!(!cache.has_waiting());
+    assert_eq!(transmits, 40, "each picture goes out once");
 }
 
 #[tokio::test]

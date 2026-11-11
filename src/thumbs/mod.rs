@@ -1,8 +1,7 @@
 //! Pictures in the terminal. This module downloads a thumbnail into the cache directory and
-//! decodes it off the render thread. The picture engine of the shared frame places it through
-//! the Kitty graphics protocol.
+//! decodes and shapes it off the render thread with the picture module. The Kitty layer of the
+//! picture module places it.
 
-mod corners;
 mod load;
 #[cfg(test)]
 mod tests;
@@ -15,7 +14,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use image::{DynamicImage, GenericImageView as _};
 use lru::LruCache;
 use ratatui::layout::Rect;
 use ratatui_image::{
@@ -28,7 +26,13 @@ pub(crate) use load::{boxed_key, dimmed_key};
 
 use crate::{
     msg::Msg,
-    tui::frame::kitty::{Pixels, Placements, Screen},
+    pictures::{
+        kitty::{
+            KittyBackend, Pixels, Transfer,
+            screen::{Placements, Placing, Screen},
+        },
+        shape::copies::{self, Bitmap},
+    },
 };
 
 /// The pictures that stay decoded and stored in the terminal. A thumbnail is 320x180, about
@@ -40,15 +44,17 @@ const DEFAULT_CAPACITY: NonZeroUsize = NonZeroUsize::new(256).unwrap();
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 /// A failed picture loads again after this time, so a start without a network recovers.
 const RETRY_AFTER: Duration = Duration::from_secs(60);
+/// The pixels go out as base64 in the command, which every Kitty terminal and multiplexer reads.
+const BACKEND: KittyBackend = KittyBackend::new(Transfer::Direct);
 
 /// The finished loads by key, `None` for a failure. The tasks fill it, and `get` drains it.
-type Results = Arc<Mutex<HashMap<String, Option<DynamicImage>>>>;
+type Results = Arc<Mutex<HashMap<String, Option<Bitmap>>>>;
 
 /// A decoded picture and the Kitty id that the terminal stores it under.
 struct Ready {
     id: u32,
-    /// RGB, or RGBA for a dimmed picture.
-    image: DynamicImage,
+    /// RGB, or RGBA for a box copy and a dimmed picture.
+    bitmap: Bitmap,
 }
 
 /// The pictures that the TUI can draw now, plus the downloads and decodes in flight.
@@ -70,7 +76,8 @@ pub(crate) struct ThumbCache {
     evicted: Vec<u32>,
     /// The cells of each picture in the frame that the TUI draws now.
     frame: Placements,
-    /// What the terminal holds already.
+    /// What the terminal holds already. It places every picture on each frame, so a terminal or
+    /// a multiplexer that dropped a placement gets it back with the next draw.
     screen: Screen,
     /// The keys with a task whose result is not drained yet.
     in_flight: HashSet<String>,
@@ -107,7 +114,7 @@ impl ThumbCache {
             next_kitty_id: 1,
             evicted: Vec::new(),
             frame: Placements::default(),
-            screen: Screen::default(),
+            screen: Screen::default().with_placing(Placing::EveryFrame),
             in_flight: HashSet::new(),
             failed: HashMap::new(),
             results: Results::default(),
@@ -128,7 +135,7 @@ impl ThumbCache {
         }
         self.drain_results();
         if let Some(ready) = self.ready.get(key) {
-            return Some(ready.image.dimensions());
+            return Some(ready.bitmap.dimensions());
         }
         if let Some(size) = self.dim_from_bright(key) {
             return Some(size);
@@ -147,17 +154,17 @@ impl ThumbCache {
     /// So a focus change shows the dimmed copy without a second decode of the file.
     fn dim_from_bright(&mut self, key: &str) -> Option<(u32, u32)> {
         let bright = load::undimmed_key(key)?;
-        let image = load::dimmed(&self.ready.peek(&bright)?.image);
-        let size = image.dimensions();
-        self.insert(key.to_owned(), image);
+        let bitmap = copies::dimmed(&self.ready.peek(&bright)?.bitmap);
+        let size = bitmap.dimensions();
+        self.insert(key.to_owned(), bitmap);
         Some(size)
     }
 
     /// Stores a decoded picture under a new Kitty id. The least recently drawn picture leaves.
-    fn insert(&mut self, key: String, image: DynamicImage) {
+    fn insert(&mut self, key: String, bitmap: Bitmap) {
         let id = self.next_kitty_id;
         self.next_kitty_id = self.next_kitty_id.wrapping_add(1).max(1);
-        if let Some((_, old)) = self.ready.push(key, Ready { id, image }) {
+        if let Some((_, old)) = self.ready.push(key, Ready { id, bitmap }) {
             self.evicted.push(old.id);
         }
     }
@@ -188,15 +195,19 @@ impl ThumbCache {
             ready
                 .iter()
                 .find(|(_, ready)| ready.id == id)
-                .map(|(_, ready)| Pixels {
-                    width: ready.image.width(),
-                    height: ready.image.height(),
-                    data: ready.image.as_bytes(),
-                    alpha: ready.image.color().has_alpha(),
+                .map(|(_, ready)| {
+                    let (width, height) = ready.bitmap.dimensions();
+                    Pixels {
+                        width,
+                        height,
+                        alpha: ready.bitmap.has_alpha(),
+                        data: ready.bitmap.bytes(),
+                        keep_alpha: false,
+                    }
                 })
         };
-        // The update empties `frame`.
-        let result = screen.update(out, frame, evicted, pixels);
+        // The flush empties `frame`.
+        let result = screen.flush(out, BACKEND, frame, evicted, pixels);
         evicted.clear();
         result
     }
@@ -207,11 +218,17 @@ impl ThumbCache {
         self.screen.resized(columns, rows);
     }
 
-    /// The terminal or a multiplexer can drop stored pictures while another app has the focus,
-    /// or keep them. The next flush sends every picture of the frame again. The engine still
-    /// deletes a kept picture later, when it leaves the cache or when youtr quits.
-    pub(crate) fn cleared(&mut self) {
-        self.screen.cleared();
+    /// The terminal or a multiplexer can drop stored pictures while another app has the focus.
+    /// Each picture sends its pixels again at its next placement. The pictures still count for
+    /// the budget, and a picture that leaves the cache still gets its delete.
+    pub(crate) fn focus_gained(&mut self) {
+        self.screen.focus_gained();
+    }
+
+    /// The byte cap of one flush left pictures of the frame for a later flush, so the TUI must
+    /// draw again soon.
+    pub(crate) fn has_waiting(&self) -> bool {
+        !self.screen.waiting().is_empty()
     }
 
     /// The terminal keeps a picture until a delete. When youtr quits, it deletes all pictures.
@@ -233,12 +250,12 @@ impl ThumbCache {
         )]
         for (key, result) in finished {
             self.in_flight.remove(&key);
-            let Some(image) = result else {
+            let Some(bitmap) = result else {
                 self.failed.insert(key, Instant::now());
                 continue;
             };
             self.failed.remove(&key);
-            self.insert(key, image);
+            self.insert(key, bitmap);
         }
     }
 
