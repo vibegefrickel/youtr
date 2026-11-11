@@ -311,6 +311,11 @@ impl ThumbCache {
                 continue;
             };
             self.failed.remove(&key);
+            // A dimmed copy that came from the bright bitmap while its load ran keeps its id, so
+            // the terminal does not get the same pixels twice.
+            if self.ready.contains(&key) {
+                continue;
+            }
             self.insert(key, bitmap);
         }
     }

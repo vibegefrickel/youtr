@@ -70,6 +70,28 @@ async fn a_dimmed_box_comes_from_the_bright_box_without_a_load() {
 }
 
 #[tokio::test]
+async fn a_late_dimmed_load_keeps_the_copy_from_the_bright_box() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("abc.jpg"), FIXTURE).unwrap();
+    let (mut cache, mut rx) = cache(dir.path(), 4);
+    let bright = boxed_key("abc", (32, 32));
+    let dark = boxed_key(&dimmed_key("abc"), (32, 32));
+    load(&mut cache, &mut rx, &bright).await;
+    assert!(cache.get(&dark, NEVER).is_some(), "from the bright bitmap");
+    let id = cache.ready.peek(&dark).unwrap().id;
+    // The dimmed load that started before the bright copy was ready ends now.
+    let late = cache.ready.peek(&bright).unwrap().bitmap.clone();
+    cache
+        .results
+        .lock()
+        .unwrap()
+        .insert(dark.clone(), Some(late));
+    assert!(cache.get(&dark, NEVER).is_some());
+    assert_eq!(cache.ready.peek(&dark).unwrap().id, id, "the same id");
+    assert!(cache.evicted.is_empty(), "no second transfer");
+}
+
+#[tokio::test]
 async fn a_dimmed_grid_picture_loads_with_half_the_alpha() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("abc.jpg"), FIXTURE).unwrap();
