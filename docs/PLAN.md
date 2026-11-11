@@ -229,6 +229,9 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
                    help
 src/tui/frame/     the shared screen frame and the picture engine (kitty.rs), a copy (SOURCE
                    holds the sha256 of each file)
+src/pictures/      the shared picture module (decode, resize, shape, jobs, the Kitty layer), a
+                   copy of a master module (SOURCE holds the sha256 of each file)
+tests/fixtures/    the picture files of the tests of the picture module, a copy (SOURCE)
 ```
 
 ## The screen
@@ -414,7 +417,26 @@ the help and the downloads window too.
   that are not on screen. The help and the downloads window hide the pictures with
   `Placements::hide()`. After a focus change, a picture that the terminal kept still gets its
   delete when it leaves the cache or when youtr quits. youtr has 289 tests.
+- **M11, the picture module** (2026-11-11, open): youtr took `src/pictures/`, a copy of a
+  master module, with its test fixtures in `tests/fixtures/`. The module holds the decode, the
+  resize, the shapes (the box copy, the corners, the dim), the jobs and the Kitty layer. youtr
+  builds it with the native decoders off (`heic`, `jxl`, `turbo`, `sips`), so it links no
+  native library. The decoders and the Kitty layer of the module have 224 tests. youtr still
+  places its pictures with `src/tui/frame/kitty.rs` and shapes them in `src/thumbs/`. youtr has
+  513 tests, and the line coverage is 94 %.
 
 ## Open work
 
-- None. The maintainer tests youtr until the end of 2026.
+The maintainer tests youtr until the end of 2026. M11 is open:
+
+1. Move `src/thumbs/` to the shapes of the picture module: `shape::boxed`, `shape::dimmed` and
+   `shape::round_corners` replace `thumbs/corners.rs` and the copies in `thumbs/load.rs`. The
+   download of the thumbnails stays in youtr.
+2. Move the placement from `src/tui/frame/kitty.rs` to the Kitty layer of the picture module
+   (`pictures::kitty`). youtr keeps placing every picture on each frame (`kitty-placing`). The
+   self check of the placements comes with the module.
+3. Then the frame sync runs again. The master copy of the frame lost its `kitty.rs`, so the
+   copy in youtr differs in `mod.rs`, `pictures.rs` and `tests/mod.rs` until then.
+4. The test matrix of the picture plan. The terminals are Ghostty, Ghostty inside herdr, Kitty
+   and WezTerm. The scenarios are a first start, ten scrolls, a resize, a focus change, the
+   help box and the quit. The maintainer runs the matrix in a real terminal.
