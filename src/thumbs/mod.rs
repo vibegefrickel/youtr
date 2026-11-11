@@ -17,7 +17,6 @@ use std::{
 
 use lru::LruCache;
 use ratatui::layout::Rect;
-use ratatui_image::FontSize;
 use tokio::sync::mpsc;
 
 pub(crate) use load::{boxed_key, dimmed_key};
@@ -33,6 +32,7 @@ use crate::{
         },
         shape::copies::{self, Bitmap},
     },
+    tui::frame::CellSize,
 };
 
 /// The pictures that stay decoded and stored in the terminal. A thumbnail is 320x180, about
@@ -134,7 +134,7 @@ impl ThumbCache {
     }
 
     /// The pixel size of one terminal cell, so the TUI can size a 16:9 box.
-    pub(crate) fn cell_pixels(&self) -> FontSize {
+    pub(crate) fn cell_pixels(&self) -> CellSize {
         self.terminal.cell
     }
 

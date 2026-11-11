@@ -2,11 +2,10 @@
 //! picture of a channel entry or of the header as the shared frame asks for it.
 
 use ratatui::{Frame, layout::Rect, style::Stylize as _, text::Line, widgets::Paragraph};
-use ratatui_image::FontSize;
 
 use crate::{
     thumbs::{ThumbCache, boxed_key, dimmed_key},
-    tui::frame::{self, Shade},
+    tui::frame::{self, CellSize, Shade},
 };
 
 /// The source of the pictures. The TUI passes the thumbnail cache. A test passes a fake that
@@ -20,7 +19,7 @@ pub(crate) trait Pictures {
     /// later `place` in this frame does nothing. The pictures still load.
     fn hide(&mut self);
     /// The pixel size of one terminal cell.
-    fn font_size(&self) -> FontSize;
+    fn cell_size(&self) -> CellSize;
 }
 
 impl Pictures for ThumbCache {
@@ -36,7 +35,7 @@ impl Pictures for ThumbCache {
         self.hide_pictures();
     }
 
-    fn font_size(&self) -> FontSize {
+    fn cell_size(&self) -> CellSize {
         self.cell_pixels()
     }
 }
@@ -55,13 +54,13 @@ pub(super) fn place_centered(
     let Some(size) = pictures.picture(key, url) else {
         return false;
     };
-    pictures.place(key, centered_cells(size, pictures.font_size(), area));
+    pictures.place(key, centered_cells(size, pictures.cell_size(), area));
     true
 }
 
 /// The cells of a picture of `size` pixels that fills `area` without a change of its aspect.
-pub(super) fn centered_cells((width, height): (u32, u32), font: FontSize, area: Rect) -> Rect {
-    let (cell_width, cell_height) = (f64::from(font.width.max(1)), f64::from(font.height.max(1)));
+pub(super) fn centered_cells((width, height): (u32, u32), cell: CellSize, area: Rect) -> Rect {
+    let (cell_width, cell_height) = (f64::from(cell.width.max(1)), f64::from(cell.height.max(1)));
     let (area_width, area_height) = (
         f64::from(area.width) * cell_width,
         f64::from(area.height) * cell_height,
@@ -119,15 +118,15 @@ impl<'a> EntryPicture<'a> {
 
 impl frame::Pictures for EntryPicture<'_> {
     fn size(&mut self, shade: Shade, columns: u16, rows: u16) -> Option<(u16, u16)> {
-        let font = self.pictures.font_size();
-        let columns = frame::square_columns(font, rows).min(columns);
+        let cell = self.pictures.cell_size();
+        let columns = frame::square_columns(cell, rows).min(columns);
         let (key, url) = self.source.as_ref()?;
         if columns == 0 || rows == 0 {
             return None;
         }
         let pixels = (
-            u32::from(columns) * u32::from(font.width.max(1)),
-            u32::from(rows) * u32::from(font.height.max(1)),
+            u32::from(columns) * u32::from(cell.width.max(1)),
+            u32::from(rows) * u32::from(cell.height.max(1)),
         );
         let bright = boxed_key(key, pixels);
         // After a focus change, the other copy shows until the wanted one is ready, so the box
@@ -160,8 +159,8 @@ impl frame::Pictures for EntryPicture<'_> {
 
     fn place_stand_in(&mut self, _shade: Shade, _cells: Rect) {}
 
-    fn font_size(&self) -> FontSize {
-        self.pictures.font_size()
+    fn cell_size(&self) -> CellSize {
+        self.pictures.cell_size()
     }
 }
 

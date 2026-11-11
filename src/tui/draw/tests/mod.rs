@@ -7,7 +7,6 @@ use ratatui::{
     buffer::Cell,
     style::{Color, Modifier},
 };
-use ratatui_image::FontSize;
 
 use super::{
     pictures::{centered_cells, place_centered},
@@ -18,6 +17,7 @@ use crate::{
     store::Store,
     tui::{
         app::{Overlay, tests::feed},
+        frame::CellSize,
         keys::Action,
     },
 };
@@ -74,8 +74,8 @@ impl Pictures for FakePictures {
         self.hidden = true;
     }
 
-    fn font_size(&self) -> FontSize {
-        FontSize {
+    fn cell_size(&self) -> CellSize {
+        CellSize {
             width: 8,
             height: 16,
         }

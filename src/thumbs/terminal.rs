@@ -2,9 +2,10 @@
 //! Kitty graphics protocol. The query of the picture module sends both questions in one write
 //! and reads the tty itself, so it runs in raw mode before the reader of the keys starts.
 
-use ratatui_image::FontSize;
-
-use crate::pictures::kitty::query::{query_cell_size_and_probe, window_cell_pixel_size};
+use crate::{
+    pictures::kitty::query::{query_cell_size_and_probe, window_cell_pixel_size},
+    tui::frame::CellSize,
+};
 
 /// The id of the probe. The terminal repeats it in its answer.
 const PROBE_ID: &str = "i=31";
@@ -14,10 +15,10 @@ const PROBE_ID: &str = "i=31";
 const KITTY_PROBE: &[u8] = b"\x1b_Ga=q,i=31,s=1,v=1,f=32;AAAAAA==\x1b\\";
 
 /// The answers of the terminal at the start.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TerminalAnswers {
     /// The pixel size of one cell, so the TUI can size a 16:9 box.
-    pub(crate) cell: FontSize,
+    pub(crate) cell: CellSize,
     /// The terminal answered the Kitty probe, so it shows the pictures.
     pub(crate) kitty: bool,
 }
@@ -35,7 +36,7 @@ impl TerminalAnswers {
             );
         }
         let kitty = start.probe.as_deref().is_some_and(kitty_answered);
-        let cell = font_size(start.cell_px.unwrap_or_else(window_cell_pixel_size));
+        let cell = cell_size(start.cell_px.unwrap_or_else(window_cell_pixel_size));
         tracing::info!(kitty, ?cell, "the answers of the terminal");
         Self { cell, kitty }
     }
@@ -44,7 +45,7 @@ impl TerminalAnswers {
     #[cfg(test)]
     pub(crate) fn kitty((width, height): (u16, u16)) -> Self {
         Self {
-            cell: FontSize { width, height },
+            cell: CellSize { width, height },
             kitty: true,
         }
     }
@@ -64,9 +65,9 @@ fn kitty_answered(answer: &[u8]) -> bool {
 }
 
 /// The cell size as the frame takes it. A cell has far fewer than 65535 pixels per side.
-fn font_size((width, height): (u32, u32)) -> FontSize {
+fn cell_size((width, height): (u32, u32)) -> CellSize {
     let clamp = |pixels: u32| u16::try_from(pixels).unwrap_or(u16::MAX).max(1);
-    FontSize {
+    CellSize {
         width: clamp(width),
         height: clamp(height),
     }
@@ -90,8 +91,19 @@ mod tests {
 
     #[test]
     fn the_cell_size_stays_a_positive_u16() {
-        let sides = |font: FontSize| (font.width, font.height);
-        assert_eq!(sides(font_size((9, 20))), (9, 20));
-        assert_eq!(sides(font_size((0, 70_000))), (1, u16::MAX));
+        assert_eq!(
+            cell_size((9, 20)),
+            CellSize {
+                width: 9,
+                height: 20
+            }
+        );
+        assert_eq!(
+            cell_size((0, 70_000)),
+            CellSize {
+                width: 1,
+                height: u16::MAX
+            }
+        );
     }
 }

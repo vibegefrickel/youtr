@@ -193,7 +193,7 @@ fn draw_channel_entry(
         selected,
         focused,
     };
-    let columns = frame::square_columns(pictures.font_size(), frame::ENTRY_ROWS).min(area.width);
+    let columns = frame::square_columns(pictures.cell_size(), frame::ENTRY_ROWS).min(area.width);
     let mut picture = EntryPicture::new(pictures, entry.picture_source());
     frame::draw_entry(frame, &mut picture, view, area);
     if !picture.placed() {

@@ -7,7 +7,6 @@ use ratatui::{
     style::{Color, Modifier, Style, Stylize},
     widgets::{Block, Paragraph},
 };
-use ratatui_image::FontSize;
 use unicode_width::UnicodeWidthStr as _;
 
 use crate::{
@@ -16,6 +15,7 @@ use crate::{
         app::{App, Pane},
         draw::pictures::{Pictures, place_centered},
         format,
+        frame::CellSize,
     },
 };
 
@@ -41,11 +41,11 @@ struct CellState {
 impl Grid {
     /// The picture is 16:9 in pixels. Its rows follow from the inner width and the pixel size
     /// of a terminal cell, at least 4.
-    fn new(area: Rect, columns: usize, font: FontSize) -> Self {
+    fn new(area: Rect, columns: usize, cell: CellSize) -> Self {
         let column_width = area.width / u16::try_from(columns).unwrap_or(u16::MAX).max(1);
         let inner_width = u32::from(column_width.saturating_sub(3));
         let (cell_width, cell_height) =
-            (u32::from(font.width.max(1)), u32::from(font.height.max(1)));
+            (u32::from(cell.width.max(1)), u32::from(cell.height.max(1)));
         let pixel_height = inner_width * cell_width * 9 / 16;
         let rows = (pixel_height + cell_height / 2) / cell_height;
         let picture_rows = u16::try_from(rows).unwrap_or(u16::MAX).max(4);
@@ -80,7 +80,7 @@ pub(super) fn draw_videos(
     area: Rect,
 ) {
     let inner = area.inner(Margin::new(1, 0));
-    let grid = Grid::new(inner, app.columns, pictures.font_size());
+    let grid = Grid::new(inner, app.columns, pictures.cell_size());
     app.grid_rows = grid.rows;
     app.keep_video_visible();
     app.mouse.layout.cells = draw_cells(frame, app, pictures, &grid, inner);

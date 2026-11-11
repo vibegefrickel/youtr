@@ -22,9 +22,8 @@ source for the videos.
 - youtr has no release, and none comes before Q1 2027. A user clones the repository and runs
   `just install`. The dotfiles install does the same.
 
-The stack is ratatui 0.30, crossterm 0.29, ratatui-image 11, tokio, reqwest with rustls, clap,
-serde, toml and tracing. youtr links no native library. It starts `yt-dlp` and `mpv` from
-PATH.
+The stack is ratatui 0.30, crossterm 0.29, tokio, reqwest with rustls, clap, serde, toml and
+tracing. youtr links no native library. It starts `yt-dlp` and `mpv` from PATH.
 
 ## Build, test, run
 
