@@ -124,8 +124,8 @@ assert_is_empty = "allow"
 
 [features]
 # The parts of the Kitty frame engine of the picture module that youtr calls: the flush, the
-# events, the overlay without pictures, and the placement policy (every picture on each frame).
-default = ["kitty-flush", "kitty-events", "kitty-overlay", "kitty-placing"]
+# events and the overlay without pictures.
+default = ["kitty-flush", "kitty-events", "kitty-overlay"]
 kitty-flush = []
 kitty-events = []
 kitty-layers = []

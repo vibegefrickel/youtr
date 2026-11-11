@@ -94,10 +94,8 @@ async fn an_answer_marks_a_picture_lost_and_the_next_flush_sends_it_again() {
     assert!(matches!(next(&mut messages).await, Msg::ThumbReady { .. }));
     assert!(thumbs.get("a", NEVER).is_some());
     assert!(flush(&mut thumbs).contains("a=T,"));
-    assert!(
-        flush(&mut thumbs).contains("a=p,q=1,"),
-        "the placement asks"
-    );
+    // The terminal keeps the placement, so the same frame sends nothing.
+    assert_eq!(flush(&mut thumbs), "");
 
     let mut answer_keys = AnswerKeys::default();
     let draw = input(&mut session, &mut thumbs, &mut answer_keys, keys(LOST_ONE));

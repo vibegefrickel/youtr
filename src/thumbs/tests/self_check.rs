@@ -15,7 +15,13 @@ async fn checked(dir: &Path, self_check: bool, key: &str) -> ThumbCache {
 
 /// Places `key` and flushes the frame.
 fn flush(cache: &mut ThumbCache, key: &str) -> String {
-    cache.place_picture(key, Rect::new(0, 0, 8, 3));
+    flush_at(cache, key, 0)
+}
+
+/// Places `key` on the row `row` and flushes the frame. A new row moves the placement, so the
+/// placement goes out again. Only a placement asks for the errors, a transfer stays silent.
+fn flush_at(cache: &mut ThumbCache, key: &str, row: u16) -> String {
+    cache.place_picture(key, Rect::new(0, row, 8, 3));
     let mut out = Vec::new();
     cache.flush(&mut out).unwrap();
     String::from_utf8(out).unwrap()
@@ -37,7 +43,7 @@ async fn a_placement_asks_for_the_errors_with_the_self_check() {
     // The transfer stays silent, else the terminal answers each one with an `OK`.
     let out = flush(&mut cache, "a");
     assert!(out.contains("a=T,q=2,"), "{out:?}");
-    let out = flush(&mut cache, "a");
+    let out = flush_at(&mut cache, "a", 4);
     assert!(out.contains("a=p,q=1,"), "{out:?}");
 }
 
@@ -47,7 +53,7 @@ async fn a_placement_stays_silent_without_the_self_check() {
     let mut cache = checked(dir.path(), false, "a").await;
     assert!(!cache.self_checks());
     flush(&mut cache, "a");
-    let out = flush(&mut cache, "a");
+    let out = flush_at(&mut cache, "a", 4);
     assert!(out.contains("a=p,q=2,"), "{out:?}");
     assert!(!out.contains("q=1"), "{out:?}");
 }
@@ -57,7 +63,6 @@ async fn a_lost_picture_sends_its_pixels_with_the_next_flush() {
     let dir = tempfile::tempdir().unwrap();
     let mut cache = checked(dir.path(), true, "a").await;
     flush(&mut cache, "a");
-    assert!(flush(&mut cache, "a").contains("a=p,q=1,"));
     assert!(!cache.has_lost());
     cache.answer(&missing(1));
     assert!(cache.has_lost());

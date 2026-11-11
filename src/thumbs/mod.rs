@@ -30,7 +30,7 @@ use crate::{
         kitty::{
             KittyBackend, Pixels, Transfer,
             answers::Answer,
-            screen::{Placements, Placing, Screen},
+            screen::{Placements, Screen},
         },
         shape::copies::{self, Bitmap},
     },
@@ -77,16 +77,15 @@ pub(crate) struct ThumbCache {
     evicted: Vec<u32>,
     /// The cells of each picture in the frame that the TUI draws now.
     frame: Placements,
-    /// What the terminal holds already. It places every picture on each frame, so a terminal or
-    /// a multiplexer that dropped a placement gets it back with the next draw. With the self
+    /// What the terminal holds already. Only a new or a moved placement goes out. With the self
     /// check, the terminal reports a picture that it lost, and the next flush sends it again.
     screen: Screen,
     /// The keys with a task whose result is not drained yet.
     in_flight: HashSet<String>,
     /// The keys that failed, with the time of the failure.
     failed: HashMap<String, Instant>,
-    /// The last error of the terminal for each Kitty id other than `ENOENT`. Each frame places
-    /// every picture again, so the same error comes back with each draw.
+    /// The last error of the terminal for each Kitty id other than `ENOENT`. A picture that
+    /// moves on each scroll brings the same error back with each draw.
     refused: HashMap<u32, String>,
     results: Results,
 }
@@ -127,9 +126,7 @@ impl ThumbCache {
             next_kitty_id: 1,
             evicted: Vec::new(),
             frame: Placements::default(),
-            screen: Screen::default()
-                .with_placing(Placing::EveryFrame)
-                .with_self_check(self_check),
+            screen: Screen::default().with_self_check(self_check),
             in_flight: HashSet::new(),
             failed: HashMap::new(),
             refused: HashMap::new(),

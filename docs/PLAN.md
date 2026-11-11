@@ -119,10 +119,11 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   - a new picture one time (`a=t`), as RGB, or as RGBA for a picture with transparent pixels,
     for example a box copy or a dimmed copy. One update sends at most 4 MB of new pixels. The
     rest waits, and the loop draws again at once until no picture waits.
-  - every placement of the frame (`a=p,c=,r=,C=1`), also an unchanged one. A placement is a
-    few bytes, and a terminal or herdr that dropped one gets it back in the next frame. A
-    picture in several places, for example the newest video in `All` and in `Unwatched`, gets
-    one placement id per place.
+  - a new or a moved placement (`a=p,c=,r=,C=1,q=1`). The terminal keeps a placement until a
+    delete. With `q=1`, the terminal answers an error for a picture that it no longer holds.
+    The next frame then sends that picture again (the self check). A picture in several
+    places, for example the newest video in `All` and in `Unwatched`, gets one placement id
+    per place.
   - a removed placement (`d=i`)
   - a picture that left the cache (`d=I`)
   - above 128 MB of stored pixels, the oldest pictures that are not on screen (`d=I`)
@@ -440,20 +441,18 @@ the help and the downloads window too.
   and error for an error other than `ENOENT`. `YOUTR_KITTY_SELF_CHECK=0` turns the self check
   off. A review found two suggestions and three notes. The fixes: the warning once per
   picture, a test of the hold branch, the skip of the reader for a resize, and a test name.
-  youtr has 513 tests.
+  The maintainer then scrolled ten times in a herdr pane, and no picture went missing. So
+  youtr sends only a new or a moved placement now, as the module does by default, and the
+  feature `kitty-placing` is off. youtr has 513 tests.
 
 ## Open work
 
 The maintainer tests youtr until the end of 2026. Open:
 
-1. The test of the self check under herdr: ten fast scrolls in a herdr pane, then a count of
-   the missing cells. `YOUTR_LOG=debug` shows each lost picture. If no picture stays lost, the
-   policy switches from `Placing::EveryFrame` to `Placing::Changed` in the thumbnail cache.
-2. The test matrix of the picture plan. The terminals are Ghostty, Ghostty inside herdr, Kitty
+1. The test matrix of the picture plan. The terminals are Ghostty, Ghostty inside herdr, Kitty
    and WezTerm. The scenarios are a first start, ten scrolls, a resize, a focus change, the
    help box and the quit. The maintainer runs the matrix in a real terminal.
 
 The maintainer keeps the cap of 4 MB of new pixels per update (decision of 2026-11-11). A
-transfer stays silent (`q=2`), so a picture that the terminal drops during its first transfer
-gets no answer. Under `Placing::EveryFrame`, the next placement finds it. When the policy
-changes, the master copy of the module must find such a loss.
+transfer stays silent (`q=2`), and a placement that the terminal drops without an answer
+stays gone until the picture moves. The master copy of the module owns that case.

@@ -68,16 +68,20 @@ async fn placed_pictures_go_out_and_an_evicted_one_gets_deleted() {
 }
 
 #[tokio::test]
-async fn each_frame_places_its_pictures_again() {
+async fn an_unchanged_placement_goes_out_once() {
     let dir = tempfile::tempdir().unwrap();
     let mut cache = loaded(dir.path(), 2, &["a"]).await;
+    // The transmit carries the first placement.
     assert!(flush(&mut cache, &["a"]).contains(&sent(1)));
-    let out = flush(&mut cache, &["a"]);
-    assert!(out.contains(&placed(1)), "{out:?}");
-    assert!(
-        !out.contains("a=T"),
-        "the terminal stores the pixels: {out:?}"
-    );
+    // The terminal keeps a placement until a delete, so the same frame sends nothing.
+    assert_eq!(flush(&mut cache, &["a"]), "");
+    // A move places the stored picture again, without its pixels.
+    cache.place_picture("a", Rect::new(0, 4, 8, 3));
+    let mut out = Vec::new();
+    cache.flush(&mut out).unwrap();
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.contains("a=p,") && out.contains("i=1,"), "{out:?}");
+    assert!(!out.contains("a=T"), "{out:?}");
 }
 
 #[tokio::test]
