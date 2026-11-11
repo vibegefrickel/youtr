@@ -20,7 +20,6 @@ fn cache(dir: &Path, capacity: usize) -> (ThumbCache, mpsc::UnboundedReceiver<Ms
 }
 
 /// A cache on a Kitty terminal with the self check on or off.
-#[expect(deprecated, reason = "the only constructor that needs no terminal")]
 fn checked_cache(
     dir: &Path,
     capacity: usize,
@@ -28,11 +27,10 @@ fn checked_cache(
 ) -> (ThumbCache, mpsc::UnboundedReceiver<Msg>) {
     crate::install_tls_provider();
     let (tx, rx) = mpsc::unbounded_channel();
-    let mut picker = Picker::from_fontsize((8, 16).into());
-    picker.set_protocol_type(ProtocolType::Kitty);
+    let terminal = TerminalAnswers::kitty((8, 16));
     let capacity = NonZeroUsize::new(capacity).unwrap();
     (
-        ThumbCache::with_capacity(picker, dir.to_path_buf(), tx, capacity, self_check),
+        ThumbCache::with_capacity(terminal, dir.to_path_buf(), tx, capacity, self_check),
         rx,
     )
 }

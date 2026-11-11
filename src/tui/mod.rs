@@ -22,14 +22,13 @@ use crossterm::event::{
     DisableFocusChange, DisableMouseCapture, EnableFocusChange, EnableMouseCapture, Event,
 };
 use ratatui::{DefaultTerminal, Terminal, backend::CrosstermBackend};
-use ratatui_image::picker::Picker;
 use tokio::sync::mpsc;
 
 use crate::{
     config::{Channels, Config},
     paths::Paths,
     store::Store,
-    thumbs::ThumbCache,
+    thumbs::{TerminalAnswers, ThumbCache},
     tui::session::Session,
 };
 
@@ -46,20 +45,18 @@ pub(crate) async fn run(config: Config, paths: Paths) -> anyhow::Result<()> {
     let channels = Channels::load(&paths)?.channels;
     let mut store = Store::load(&paths)?;
     store.sync_channels(&channels);
-    // The query needs the terminal in its normal mode, so it runs before raw mode.
-    let picker = Picker::from_query_stdio().unwrap_or_else(|error| {
-        tracing::warn!(
-            ?error,
-            "the terminal answers no picture query, youtr shows no pictures"
-        );
-        Picker::halfblocks()
-    });
+    let mut terminal = init_terminal().inspect_err(|_| restore_terminal())?;
+    // The queries read the tty themselves, so they run in raw mode and before the reader of
+    // the keys starts.
+    let answers = TerminalAnswers::query();
+    if !answers.kitty {
+        tracing::warn!("the terminal answers no Kitty probe, youtr shows no pictures");
+    }
     let (tx, messages) = mpsc::unbounded_channel();
     let self_check = self_check(std::env::var_os(SELF_CHECK_VARIABLE));
     tracing::info!(self_check, "the self check of the picture placements");
-    let mut thumbs = ThumbCache::new(picker, paths.thumbs_dir(), tx.clone(), self_check);
+    let mut thumbs = ThumbCache::new(answers, paths.thumbs_dir(), tx.clone(), self_check);
     let mut session = Session::new(config, paths, channels, store, tx);
-    let mut terminal = init_terminal().inspect_err(|_| restore_terminal())?;
     let result = session
         .event_loop(&mut terminal, &mut thumbs, messages)
         .await;
@@ -134,8 +131,6 @@ pub(crate) fn terminal_events() -> anyhow::Result<mpsc::UnboundedReceiver<io::Re
 
 #[cfg(test)]
 mod tests {
-    use ratatui_image::picker::ProtocolType;
-
     use super::*;
 
     #[test]
@@ -146,16 +141,13 @@ mod tests {
     }
 
     #[tokio::test]
-    #[expect(deprecated, reason = "the only constructor that needs no terminal")]
     async fn the_variable_reaches_the_screen_of_the_cache() {
         crate::install_tls_provider();
         let dir = tempfile::tempdir().unwrap();
-        let mut picker = Picker::from_fontsize((8, 16).into());
-        picker.set_protocol_type(ProtocolType::Kitty);
         for (value, on) in [(None, true), (Some("0"), false)] {
             let (tx, _messages) = mpsc::unbounded_channel();
             let thumbs = ThumbCache::new(
-                picker.clone(),
+                TerminalAnswers::kitty((8, 16)),
                 dir.path().to_path_buf(),
                 tx,
                 self_check(value.map(OsString::from)),
@@ -165,13 +157,15 @@ mod tests {
     }
 
     #[tokio::test]
-    #[expect(deprecated, reason = "the only constructor that needs no terminal")]
     async fn a_terminal_without_the_kitty_protocol_has_no_self_check() {
         crate::install_tls_provider();
         let dir = tempfile::tempdir().unwrap();
         let (tx, _messages) = mpsc::unbounded_channel();
-        let picker = Picker::from_fontsize((8, 16).into());
-        let thumbs = ThumbCache::new(picker, dir.path().to_path_buf(), tx, true);
+        let answers = TerminalAnswers {
+            kitty: false,
+            ..TerminalAnswers::kitty((8, 16))
+        };
+        let thumbs = ThumbCache::new(answers, dir.path().to_path_buf(), tx, true);
         assert!(!thumbs.self_checks());
     }
 }

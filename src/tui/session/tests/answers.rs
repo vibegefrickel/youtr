@@ -2,10 +2,9 @@
 //! pictures, and the other keys reach the app in their order.
 
 use ratatui::layout::Rect;
-use ratatui_image::picker::{Picker, ProtocolType};
 
 use super::*;
-use crate::pictures::kitty::answers::ANSWER_WAIT;
+use crate::{pictures::kitty::answers::ANSWER_WAIT, thumbs::TerminalAnswers};
 
 const FIXTURE: &[u8] = include_bytes!("../../../thumbs/fixtures/thumbnail.jpg");
 const NEVER: &str = "http://127.0.0.1:1/never";
@@ -16,14 +15,11 @@ const LOST_ONE: &str = "\x1b_Gi=1,p=1;ENOENT: image not found\x1b\\";
 const LOST_NINE: &str = "\x1b_Gi=9,p=1;ENOENT: image not found\x1b\\";
 
 /// A cache with the self check on a Kitty terminal. Its files go into `dir`.
-#[expect(deprecated, reason = "the only constructor that needs no terminal")]
 fn thumbs(dir: &Path) -> (ThumbCache, mpsc::UnboundedReceiver<Msg>) {
     crate::install_tls_provider();
     let (tx, messages) = mpsc::unbounded_channel();
-    let mut picker = Picker::from_fontsize((8, 16).into());
-    picker.set_protocol_type(ProtocolType::Kitty);
     (
-        ThumbCache::new(picker, dir.to_path_buf(), tx, true),
+        ThumbCache::new(TerminalAnswers::kitty((8, 16)), dir.to_path_buf(), tx, true),
         messages,
     )
 }

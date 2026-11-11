@@ -112,8 +112,9 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   `feeds-long-form.json`). The cache key of the picture holds a hash of the URL, so a new avatar
   gets a new file. A channel without an avatar shows its newest thumbnail.
 - **Pictures** go out as Kitty direct placements through the Kitty layer of the picture module
-  (`src/pictures/kitty/`). ratatui-image only answers the terminal query for the cell
-  size. The thumbnail cache keeps 256 decoded pictures with their Kitty ids. The draw computes
+  (`src/pictures/kitty/`). The query of the module asks the terminal for the cell size and
+  for the Kitty protocol in one write, in raw mode and before the reader of the keys starts.
+  ratatui-image gives only the `FontSize` type of the shared frame. The thumbnail cache keeps 256 decoded pictures with their Kitty ids. The draw computes
   the centered cells of each picture. After `terminal.draw`, the cache sends the frame as one
   synchronized update:
   - a new picture one time (`a=t`), as RGB, or as RGBA for a picture with transparent pixels,
@@ -446,6 +447,10 @@ the help and the downloads window too.
   feature `kitty-placing` is off. A cleanup then gave the thumbnail keys one parser, kept the
   id of a dimmed copy whose own load ends late, and let a box copy fill its box without a
   centered cut. youtr has 514 tests.
+- **M13, the terminal answers** (2026-11-11): youtr asks the terminal for the cell size and
+  the Kitty protocol with the query of the picture module, in one write at the start. The
+  picker of ratatui-image is gone, and the crate stays only for the `FontSize` type of the
+  shared frame. `cargo update` took 12 patch versions. youtr has 516 tests.
 
 ## Open work
 
@@ -454,6 +459,10 @@ The maintainer tests youtr until the end of 2026. Open:
 1. The test matrix of the picture plan. The terminals are Ghostty, Ghostty inside herdr, Kitty
    and WezTerm. The scenarios are a first start, ten scrolls, a resize, a focus change, the
    help box and the quit. The maintainer runs the matrix in a real terminal.
+2. The drop of ratatui-image. The shared frame imports `ratatui_image::FontSize` in
+   `entry.rs`, `pictures.rs` and its tests. When the frame master replaces the type with its
+   own cell size, a sync brings it here. Then youtr changes its six `FontSize` imports and
+   removes the crate, and the duplicate `thiserror` that `cargo deny` reports goes with it.
 
 The maintainer keeps the cap of 4 MB of new pixels per update (decision of 2026-11-11). A
 transfer stays silent (`q=2`), and a placement that the terminal drops without an answer

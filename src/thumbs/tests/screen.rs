@@ -159,7 +159,7 @@ async fn a_frame_above_the_byte_cap_of_a_flush_waits_for_the_next_flush() {
 async fn a_terminal_without_kitty_gets_no_pictures() {
     let dir = tempfile::tempdir().unwrap();
     let (mut cache, _rx) = cache(dir.path(), 2);
-    cache.picker.set_protocol_type(ProtocolType::Halfblocks);
+    cache.terminal.kitty = false;
     std::fs::write(dir.path().join("a.jpg"), FIXTURE).unwrap();
     assert_eq!(cache.get("a", NEVER), None);
     assert!(cache.in_flight.is_empty(), "no load starts");

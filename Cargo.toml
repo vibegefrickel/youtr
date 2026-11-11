@@ -146,7 +146,8 @@ crossterm = "0.29"
 # The Google Takeout `subscriptions.csv`.
 csv = "1.3"
 ratatui = "0.30"
-# Inline pictures through the Kitty graphics protocol.
+# Only the `FontSize` type of the shared frame (`src/tui/frame/`). The picture module asks the
+# terminal and places the pictures. When the frame master drops the type, this crate goes.
 ratatui-image = { version = "11.1", default-features = false, features = ["crossterm"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "charset"] }
 # The TLS provider of reqwest. ring builds without cmake, aws-lc does not.

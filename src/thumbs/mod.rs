@@ -3,6 +3,7 @@
 //! picture module places it.
 
 mod load;
+mod terminal;
 #[cfg(test)]
 mod tests;
 
@@ -16,13 +17,11 @@ use std::{
 
 use lru::LruCache;
 use ratatui::layout::Rect;
-use ratatui_image::{
-    FontSize,
-    picker::{Picker, ProtocolType},
-};
+use ratatui_image::FontSize;
 use tokio::sync::mpsc;
 
 pub(crate) use load::{boxed_key, dimmed_key};
+pub(crate) use terminal::TerminalAnswers;
 
 use crate::{
     msg::Msg,
@@ -60,8 +59,8 @@ struct Ready {
 
 /// The pictures that the TUI can draw now, plus the downloads and decodes in flight.
 pub(crate) struct ThumbCache {
-    /// The answer of the terminal query: the cell size in pixels and the graphics protocol.
-    picker: Picker,
+    /// The answers of the terminal at the start: the cell size and the Kitty protocol.
+    terminal: TerminalAnswers,
     /// One file per key.
     dir: PathBuf,
     tx: mpsc::UnboundedSender<Msg>,
@@ -94,30 +93,30 @@ impl ThumbCache {
     /// `dir` is `Paths::thumbs_dir()`. With `self_check`, each placement asks the terminal for
     /// its errors. A terminal without the Kitty protocol gets no pictures and no self check.
     pub(crate) fn new(
-        picker: Picker,
+        terminal: TerminalAnswers,
         dir: PathBuf,
         tx: mpsc::UnboundedSender<Msg>,
         self_check: bool,
     ) -> Self {
-        Self::with_capacity(picker, dir, tx, DEFAULT_CAPACITY, self_check)
+        Self::with_capacity(terminal, dir, tx, DEFAULT_CAPACITY, self_check)
     }
 
     /// A test uses a small LRU to see the eviction.
     fn with_capacity(
-        picker: Picker,
+        terminal: TerminalAnswers,
         dir: PathBuf,
         tx: mpsc::UnboundedSender<Msg>,
         capacity: NonZeroUsize,
         self_check: bool,
     ) -> Self {
-        let self_check = self_check && picker.protocol_type() == ProtocolType::Kitty;
+        let self_check = self_check && terminal.kitty;
         let client = crate::http::http_client(REQUEST_TIMEOUT)
             .inspect_err(|error| {
                 tracing::error!(error = format!("{error:#}"), "no thumbnail downloads");
             })
             .ok();
         Self {
-            picker,
+            terminal,
             dir,
             tx,
             client,
@@ -136,14 +135,14 @@ impl ThumbCache {
 
     /// The pixel size of one terminal cell, so the TUI can size a 16:9 box.
     pub(crate) fn cell_pixels(&self) -> FontSize {
-        self.picker.font_size()
+        self.terminal.cell
     }
 
     /// The pixel size of the decoded picture. If the picture is not decoded yet, the load starts
     /// in the background and `Msg::ThumbReady` follows. A terminal without the Kitty protocol
     /// gets no pictures.
     pub(crate) fn get(&mut self, key: &str, url: &str) -> Option<(u32, u32)> {
-        if self.picker.protocol_type() != ProtocolType::Kitty {
+        if !self.terminal.kitty {
             return None;
         }
         self.drain_results();
