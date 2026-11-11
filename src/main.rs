@@ -9,6 +9,14 @@ mod http;
 mod model;
 mod msg;
 mod paths;
+// The copy of the picture module. youtr calls a part of it, and the sync of the master copy
+// keeps the files equal, so the module holds no lint level of its own.
+#[expect(
+    dead_code,
+    unused_imports,
+    reason = "youtr uses a part of the picture module"
+)]
+mod pictures;
 mod player;
 mod store;
 mod thumbs;
