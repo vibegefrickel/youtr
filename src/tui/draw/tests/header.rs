@@ -129,8 +129,8 @@ fn the_header_box_shows_the_stand_in_until_the_picture_is_ready() {
             screen(&terminal)
         );
     }
-    // The box of 8 x 4 cells is 64 x 64 pixels. The fake picture is 16:9, so it sits in the
-    // middle of the box. No stand-in shows around it.
+    // The box of 8 x 4 cells is 64 x 64 pixels. The box copy has these pixels, so it takes the
+    // whole box without a scale. No stand-in shows around it.
     let key = boxed_key("UC1-0", (64, 64));
     let mut pictures = FakePictures::with(&key);
     terminal
@@ -139,7 +139,7 @@ fn the_header_box_shows_the_stand_in_until_the_picture_is_ready() {
     assert!(
         pictures
             .placed
-            .contains(&(key, Rect::new(videos.x + 1, 1, 8, 2))),
+            .contains(&(key, Rect::new(videos.x + 1, 0, 8, 4))),
         "{:?}",
         pictures.placed
     );

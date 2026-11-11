@@ -104,13 +104,7 @@ impl Session {
         loop {
             changed |= self.start_next_download();
             if changed {
-                terminal
-                    .draw(|frame| draw::draw(frame, &mut self.app, thumbs))
-                    .context("draw the screen")?;
-                // The pictures go out after the text, as direct placements on their cells.
-                thumbs
-                    .flush(terminal.backend_mut())
-                    .context("send the pictures")?;
+                self.draw_frame(terminal, thumbs)?;
             }
             // A frame with more new pixels than one flush carries sends the rest with the next
             // draws. The events still get their turn between two draws.
@@ -129,12 +123,7 @@ impl Session {
                     self.on_input(thumbs, KeyRead { events, ..KeyRead::default() })
                 }
                 Some(message) = messages.recv() => {
-                    let mut changed = self.on_message(message);
-                    // A burst of thumbnails or progress lines costs one draw, not one each.
-                    while let Ok(message) = messages.try_recv() {
-                        changed |= self.on_message(message);
-                    }
-                    ControlFlow::Continue(changed)
+                    ControlFlow::Continue(self.drain_messages(message, &mut messages))
                 }
                 () = tokio::time::sleep(frame::until_next_minute(SystemTime::now())) => {
                     ControlFlow::Continue(true)
@@ -146,6 +135,29 @@ impl Session {
             };
             changed = draw;
         }
+    }
+
+    /// The pictures go out after the text, as direct placements on their cells.
+    fn draw_frame(
+        &mut self,
+        terminal: &mut DefaultTerminal,
+        thumbs: &mut ThumbCache,
+    ) -> anyhow::Result<()> {
+        terminal
+            .draw(|frame| draw::draw(frame, &mut self.app, thumbs))
+            .context("draw the screen")?;
+        thumbs
+            .flush(terminal.backend_mut())
+            .context("send the pictures")
+    }
+
+    /// A burst of thumbnails or progress lines costs one draw, not one each.
+    fn drain_messages(&mut self, first: Msg, messages: &mut mpsc::UnboundedReceiver<Msg>) -> bool {
+        let mut changed = self.on_message(first);
+        while let Ok(message) = messages.try_recv() {
+            changed |= self.on_message(message);
+        }
+        changed
     }
 
     /// Hands the answers of the terminal to the pictures and the other events to the app, in

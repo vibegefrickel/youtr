@@ -67,24 +67,11 @@ impl Task {
     /// The cache file wins over the network. youtr erases a file that does not decode, so the
     /// next start downloads it again.
     async fn load(&self) -> Result<Bitmap> {
-        let (plain, cell_box) = split_box(&self.key);
-        let (plain, dimmed) = match plain.strip_suffix(DIM_SUFFIX) {
-            Some(plain) => (plain, true),
-            None => (plain, false),
-        };
-        let (file_key, watched) = match plain.strip_suffix(WATCHED_SUFFIX) {
-            Some(plain) => (plain, true),
-            None => (plain, false),
-        };
+        let (file_key, look) = parse_key(&self.key);
         let path = self.dir.join(format!("{file_key}.jpg"));
         if tokio::fs::metadata(&path).await.is_err() {
             self.download(&path).await?;
         }
-        let look = Look {
-            watched,
-            dimmed,
-            cell_box,
-        };
         // The decode reads the file by its path, so a download costs a second read of the file.
         let file = path.clone();
         let decoded = tokio::task::spawn_blocking(move || decode(&file, &look))
@@ -134,11 +121,13 @@ pub(crate) fn dimmed_key(key: &str) -> String {
 /// The key of the bright copy of a dimmed key, so the cache can dim a decoded picture without a
 /// second decode. `None` for a key that is not dimmed.
 pub(super) fn undimmed_key(key: &str) -> Option<String> {
-    let (plain, cell_box) = split_box(key);
-    let bright = plain.strip_suffix(DIM_SUFFIX)?;
-    Some(match cell_box {
-        Some(cell_box) => boxed_key(bright, cell_box),
-        None => bright.to_owned(),
+    let (file_key, look) = parse_key(key);
+    look.dimmed.then(|| {
+        Look {
+            dimmed: false,
+            ..look
+        }
+        .key(file_key)
     })
 }
 
@@ -162,11 +151,50 @@ fn split_box(key: &str) -> (&str, Option<(u32, u32)>) {
     }
 }
 
+/// The file key and the look of a key: `<file>[:watched][:dim][:box-<width>x<height>]`. One
+/// parser serves the load and the bright key, so the grammar lives in one place.
+fn parse_key(key: &str) -> (&str, Look) {
+    let (plain, cell_box) = split_box(key);
+    let (plain, dimmed) = strip(plain, DIM_SUFFIX);
+    let (file_key, watched) = strip(plain, WATCHED_SUFFIX);
+    (
+        file_key,
+        Look {
+            watched,
+            dimmed,
+            cell_box,
+        },
+    )
+}
+
+/// The key without `suffix`, and whether it had the suffix.
+fn strip<'a>(key: &'a str, suffix: &str) -> (&'a str, bool) {
+    key.strip_suffix(suffix)
+        .map_or((key, false), |plain| (plain, true))
+}
+
 /// What the key of a picture asks for beside the file.
 struct Look {
     watched: bool,
     dimmed: bool,
     cell_box: Option<(u32, u32)>,
+}
+
+impl Look {
+    /// The key of `file_key` with this look, the inverse of `parse_key`.
+    fn key(&self, file_key: &str) -> String {
+        let mut key = file_key.to_owned();
+        if self.watched {
+            key.push_str(WATCHED_SUFFIX);
+        }
+        if self.dimmed {
+            key.push_str(DIM_SUFFIX);
+        }
+        match self.cell_box {
+            Some(cell_box) => boxed_key(&key, cell_box),
+            None => key,
+        }
+    }
 }
 
 /// Runs on a blocking thread. The Kitty transmit takes 24-bit RGB, or RGBA for a box copy with

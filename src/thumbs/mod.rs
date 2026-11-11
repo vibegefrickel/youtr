@@ -183,6 +183,7 @@ impl ThumbCache {
         }
     }
 
+    /// Puts the picture on these cells of the frame that the TUI draws now.
     pub(crate) fn place_picture(&mut self, key: &str, cells: Rect) {
         if let Some(ready) = self.ready.peek(key) {
             self.frame.place(ready.id, cells);

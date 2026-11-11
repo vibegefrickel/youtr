@@ -94,8 +94,8 @@ pub(super) struct EntryPicture<'a> {
     pictures: &'a mut dyn Pictures,
     /// The cache key and the URL of the picture. `None` before the first video.
     source: Option<(String, String)>,
-    /// The copy that `size` found ready, with its pixel size, for the next `place`.
-    ready: Option<(String, (u32, u32))>,
+    /// The copy that `size` found ready, for the next `place`.
+    ready: Option<String>,
     /// A copy of the picture is ready, so the box needs no stand-in.
     placed: bool,
 }
@@ -140,15 +140,15 @@ impl frame::Pictures for EntryPicture<'_> {
         let pictures = &mut *self.pictures;
         self.ready = keys
             .into_iter()
-            .find_map(|key| pictures.picture(&key, url).map(|size| (key, size)));
+            .find(|key| pictures.picture(key, url).is_some());
         self.ready.is_some().then_some((columns, rows))
     }
 
+    /// The copy has the pixels of the cells of `size`, so it fills them without a scale.
     fn place(&mut self, _shade: Shade, cells: Rect) -> bool {
-        let Some((key, size)) = self.ready.take() else {
+        let Some(key) = self.ready.take() else {
             return false;
         };
-        let cells = centered_cells(size, self.pictures.font_size(), cells);
         self.pictures.place(&key, cells);
         self.placed = true;
         true
