@@ -109,9 +109,7 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
                    window), mouse/ (handler, layout), draw/ (layout, channels, header, grid,
                    pictures and the frame adapter, downloads window, status bar), keys, format,
                    help
-src/tui/frame/     the shared screen frame, a copy (SOURCE holds the sha256 of each file). Its
-                   kitty.rs is the old picture engine, and no youtr code calls it. The next
-                   sync removes it.
+src/tui/frame/     the shared screen frame, a copy (SOURCE holds the sha256 of each file)
 src/pictures/      the shared picture module (decode, resize, shape, jobs, the Kitty layer), a
                    copy of a master module (SOURCE holds the sha256 of each file)
 tests/fixtures/    the picture files of the tests of the picture module, a copy (SOURCE)
@@ -133,8 +131,10 @@ docs/PLAN.md       the design, the milestones and the open questions
   sync writes them. Do not edit them. Change the master copy, then run its sync.
   `just frame-check` and `just pictures-check` (part of `just check`) compare each file with
   its sha256 in the `SOURCE` of the directory. They fail when `SOURCE` does not name a file.
-- `mod frame;` and `mod pictures;` have `#[expect(dead_code, unused_imports, ...)]`, because
-  youtr does not use every item of the copies. Do not put an attribute into a copied file.
+- `mod frame;` has `#[expect(unused_imports, ...)]`, and `mod pictures;` has
+  `#[expect(dead_code, unused_imports, ...)]`, because youtr does not use every item of the
+  copies. If a sync makes an expectation unfulfilled, remove that lint from the attribute. Do
+  not put an attribute into a copied file.
 - The picture module gates its native decoders on the features `heic`, `jxl`, `turbo` and
   `sips`. youtr turns none of them on. `Cargo.toml` names them in `unexpected_cfgs` and in
   `[features]`, so rustc knows the names. The `kitty-*` features pick the parts of the Kitty

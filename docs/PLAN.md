@@ -231,9 +231,7 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
                    window), mouse/ (handler, layout), draw/ (layout, channels, header, grid,
                    pictures and the frame adapter, downloads window, status bar), keys, format,
                    help
-src/tui/frame/     the shared screen frame, a copy (SOURCE holds the sha256 of each file). Its
-                   kitty.rs is the old picture engine, and no youtr code calls it. The next
-                   sync removes it.
+src/tui/frame/     the shared screen frame, a copy (SOURCE holds the sha256 of each file)
 src/pictures/      the shared picture module (decode, resize, shape, jobs, the Kitty layer), a
                    copy of a master module (SOURCE holds the sha256 of each file)
 tests/fixtures/    the picture files of the tests of the picture module, a copy (SOURCE)
@@ -429,24 +427,21 @@ the help and the downloads window too.
   The decoders and the Kitty layer of the module have 224 tests. Then youtr moved its own
   shapes and its placement to the module. The thumbnail cache decodes the cache file with the
   module and builds the box copy and the dimmed copy with its shapes. The Kitty layer of the
-  module places every picture on each frame. A focus gain sends the pictures again without a clear. One
-  update sends at most 4 MB of new pixels, and the loop draws again while pictures wait.
-  `src/thumbs/corners.rs` and the own copies in `load.rs` are gone. The self check of the
-  placements stays off. youtr has 511 tests.
+  module places every picture on each frame. A focus gain sends the pictures again without a
+  clear. One update sends at most 4 MB of new pixels, and the loop draws again while pictures
+  wait. `src/thumbs/corners.rs` and the own copies in `load.rs` are gone. The self check of
+  the placements stays off. Then the frame sync removed the old engine `src/tui/frame/kitty.rs`
+  from the copy. youtr has 498 tests, and the line coverage is 94 %.
 
 ## Open work
 
 The maintainer tests youtr until the end of 2026. Open:
 
-1. The frame sync. The master copy of the frame lost its `kitty.rs`, so the copy in youtr
-   differs in `mod.rs`, `pictures.rs` and `tests/mod.rs` until the sync. No youtr code calls
-   `src/tui/frame/kitty.rs` now.
-2. The self check of the placements (`Screen::with_self_check`): youtr reads the answers of
+1. The self check of the placements (`Screen::with_self_check`): youtr reads the answers of
    the terminal from the key events and sends a lost picture again. Then the policy "every
    picture on each frame" can go.
-3. The test matrix of the picture plan. The terminals are Ghostty, Ghostty inside herdr, Kitty
+2. The test matrix of the picture plan. The terminals are Ghostty, Ghostty inside herdr, Kitty
    and WezTerm. The scenarios are a first start, ten scrolls, a resize, a focus change, the
    help box and the quit. The maintainer runs the matrix in a real terminal.
-4. A decision of the maintainer: keep the 4 MB cap per update, or send a full grid in one
-   update as before. The second choice needs `kitty-pass-bytes` in `Cargo.toml` and
-   `with_pass_bytes(usize::MAX)` in the thumbnail cache.
+
+The maintainer keeps the cap of 4 MB of new pixels per update (decision of 2026-11-11).
