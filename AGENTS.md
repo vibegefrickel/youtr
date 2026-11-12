@@ -130,7 +130,7 @@ docs/PLAN.md       the design, the milestones and the open questions
 - `src/tui/frame/`, `src/pictures/` and `tests/fixtures/` are copies of master modules, and a
   sync writes them. Do not edit them. Change the master copy, then run its sync.
   `just frame-check` and `just pictures-check` (part of `just check`) compare each file with
-  its sha256 in the `SOURCE` of the directory. They fail when `SOURCE` does not name a file.
+  its sha256 in the `SOURCE` of the directory. If `SOURCE` does not name a file, they fail.
 - `mod frame;` has `#[expect(unused_imports, ...)]`, and `mod pictures;` has
   `#[expect(dead_code, unused_imports, ...)]`, because youtr does not use every item of the
   copies. If a sync makes an expectation unfulfilled, remove that lint from the attribute. Do

@@ -164,7 +164,7 @@ unicode-segmentation = "1"
 # The Kitty graphics commands send the pixels in base64.
 base64 = "0.23"
 fast_image_resize = "6.1"
-# Thumbnail decoding. YouTube serves JPEG and WebP; avatars can be PNG. The other decoders are
+# Thumbnail decoding. YouTube serves JPEG and WebP, and avatars can be PNG. The other decoders are
 # pure Rust: the tests of the picture module encode and decode them.
 image = { version = "0.25.10", default-features = false, features = ["bmp", "exr", "gif", "hdr", "ico", "jpeg", "png", "qoi", "tga", "tiff", "webp"] }
 kamadak-exif = "0.6"

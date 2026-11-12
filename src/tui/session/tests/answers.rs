@@ -1,5 +1,5 @@
-//! The answers of the self check: crossterm reads them as keys, the loop hands them to the
-//! pictures, and the other keys reach the app in their order.
+//! The answers of the self check. crossterm reads them as keys, and the loop hands them to the
+//! pictures. The other keys reach the app in their order.
 
 use ratatui::layout::Rect;
 
@@ -9,7 +9,7 @@ use crate::{pictures::kitty::answers::ANSWER_WAIT, thumbs::TerminalAnswers};
 const FIXTURE: &[u8] = include_bytes!("../../../thumbs/fixtures/thumbnail.jpg");
 const NEVER: &str = "http://127.0.0.1:1/never";
 
-/// The answer of the terminal for the picture 1 that it no longer holds.
+/// The answer of the terminal for the picture 1 that it lost.
 const LOST_ONE: &str = "\x1b_Gi=1,p=1;ENOENT: image not found\x1b\\";
 /// An answer for a picture that youtr never sent.
 const LOST_NINE: &str = "\x1b_Gi=9,p=1;ENOENT: image not found\x1b\\";
@@ -47,7 +47,7 @@ fn keys(bytes: &str) -> Vec<Event> {
     events
 }
 
-/// Reads `events` as the loop does. Returns `true` when one of them needs a draw.
+/// Reads `events` as the loop does. When one of them needs a draw, the result is `true`.
 fn input(
     session: &mut Session,
     thumbs: &mut ThumbCache,

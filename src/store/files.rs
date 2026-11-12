@@ -30,8 +30,8 @@ pub(super) fn write_json<T: Serialize>(path: &Path, value: &T) -> anyhow::Result
     std::fs::rename(&temporary, path).with_context(|| format!("rename to {}", path.display()))
 }
 
-/// The old `feeds.json` came from the channel feeds and holds live streams. It is a cache of
-/// public data, so an error goes to the log only.
+/// The `feeds.json` of the Atom feeds holds live streams. It is a cache of public data, so an
+/// error goes to the log only.
 pub(super) fn remove_legacy_feeds(path: &Path) {
     match std::fs::remove_file(path) {
         Ok(()) => tracing::info!(path = %path.display(), "erased the old feeds file"),

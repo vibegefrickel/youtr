@@ -72,7 +72,7 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
     frame.render_widget(Paragraph::new(line), area);
 }
 
-/// The color of the mode block tells the mode at a glance. NORMAL gets the accent, the
+/// The color of the mode block names the mode without the text. NORMAL gets the accent, the
 /// filter gets the selection blue, a question gets the error red and the windows get the hint
 /// cyan. The colors come only from the normal palette, so the theme of the terminal picks the
 /// shades.

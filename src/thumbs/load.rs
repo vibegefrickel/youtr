@@ -24,8 +24,8 @@ const WATCHED_SUFFIX: &str = ":watched";
 /// its brightness, for example the `faint-opacity` of 0.5 in Ghostty.
 const DIM_SUFFIX: &str = ":dim";
 /// A copy for a box of cells: `<key>:box-<width>x<height>` with the box size in pixels. It
-/// shares the file of the plain key and has its own Kitty id, so the grid, the channel pane and
-/// the header place the picture apart.
+/// shares the file of the plain key and has its own Kitty id. With that id, the grid, the
+/// channel pane and the header place the picture apart.
 const BOX_SUFFIX: &str = ":box-";
 const WATCHED_BRIGHTNESS: i32 = -60;
 
@@ -118,8 +118,8 @@ pub(crate) fn dimmed_key(key: &str) -> String {
     format!("{key}{DIM_SUFFIX}")
 }
 
-/// The key of the bright copy of a dimmed key, so the cache can dim a decoded picture without a
-/// second decode. `None` for a key that is not dimmed.
+/// The key of the bright copy of a dimmed key. With it, the cache dims a decoded picture
+/// without a second decode. `None` for a key that is not dimmed.
 pub(super) fn undimmed_key(key: &str) -> Option<String> {
     let (file_key, look) = parse_key(key);
     look.dimmed.then(|| {
@@ -198,8 +198,8 @@ impl Look {
 }
 
 /// Runs on a blocking thread. The Kitty transmit takes 24-bit RGB, or RGBA for a box copy with
-/// rounded corners and for a dimmed copy. Only the channel pane and the header use box keys, so
-/// only the channel pictures get the corners and the inset. The grid thumbnails keep hard corners.
+/// rounded corners and for a dimmed copy. Only the channel pane and the header use box keys.
+/// Only the channel pictures get the corners and the inset. The grid thumbnails keep hard corners.
 fn decode(path: &Path, look: &Look) -> Result<Bitmap> {
     // A zero box keeps the decoded size, so a box copy shrinks from the full picture.
     let decoded = load_for_screen(path, (0, 0)).context("decode the picture")?;

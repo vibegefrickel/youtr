@@ -36,8 +36,9 @@ impl Entry<'_> {
             .unwrap_or_default()
     }
 
-    /// The cache key and the URL of the picture: the avatar, or until the channel page names
-    /// it, and for the pinned entries, the newest thumbnail.
+    /// The cache key and the URL of the picture. When the channel page names the avatar, the
+    /// entry shows it. Before that, and for the pinned entries, the entry shows the newest
+    /// thumbnail.
     pub(super) fn picture_source(&self) -> Option<(String, String)> {
         match &self.avatar {
             Some((key, url)) => Some((key.clone(), (*url).to_owned())),

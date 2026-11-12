@@ -1,6 +1,6 @@
-//! What the terminal answers at the start: the pixel size of a cell, and whether it reads the
-//! Kitty graphics protocol. The query of the picture module sends both questions in one write
-//! and reads the tty itself, so it runs in raw mode before the reader of the keys starts.
+//! What the terminal answers at the start: the pixel size of a cell, and the Kitty graphics
+//! protocol. The query of the picture module sends both questions in one write and reads the
+//! tty itself. It must run in raw mode, before the reader of the keys starts.
 
 use crate::{
     pictures::kitty::query::{query_cell_size_and_probe, window_cell_pixel_size},
@@ -51,8 +51,9 @@ impl TerminalAnswers {
     }
 }
 
-/// `true` for an `OK` answer to the probe id. Any other answer, for example an error for an
-/// unknown key, means that the terminal reads the protocol but not this probe, so no pictures.
+/// `true` for an `OK` answer to the probe id. Any other answer means that the terminal reads the
+/// protocol but not this probe. An error for an unknown key is one example. Then youtr shows no
+/// pictures.
 fn kitty_answered(answer: &[u8]) -> bool {
     String::from_utf8_lossy(answer)
         .split("\x1b_G")

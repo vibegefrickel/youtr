@@ -50,9 +50,9 @@ impl Session {
         started
     }
 
-    /// Frees the place of the download. The end message of a run that `c` cancelled comes late,
-    /// and it must not touch a new `Enter` or `d` of the same video, so the result is `None`.
-    /// Otherwise the result is `Some(true)` when `Enter` asked for this video, so it plays now.
+    /// Frees the place of the download. The end message of a run that `c` cancelled comes late.
+    /// It must not touch a new `Enter` or `d` of the same video, so the result is `None`.
+    /// Otherwise, when `Enter` asked for this video, the result is `Some(true)` and it plays now.
     pub(super) fn finish_download(&mut self, video: &VideoId) -> Option<bool> {
         if !self.app.downloads.end(video) {
             return None;

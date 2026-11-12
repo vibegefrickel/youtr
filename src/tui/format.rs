@@ -1,5 +1,5 @@
-//! The short texts of the grid and the header: the age of a video, the upload rhythm of a
-//! channel and the cut title.
+//! The short texts of the grid and the header. They are the age of a video, the upload rhythm
+//! of a channel and the cut title.
 
 use chrono::{DateTime, Utc};
 
@@ -81,7 +81,7 @@ fn round_div(dividend: i64, divisor: i64) -> i64 {
 
 /// One line of at most `width` columns. Line breaks and runs of spaces become one space, because
 /// a title or a description of YouTube can hold them. When text is missing, the line ends in
-/// `…`, and the cut falls inside a word, so the line stays full.
+/// `…`. The cut falls inside a word, so the line stays full.
 pub(crate) fn cut(text: &str, width: usize) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     frame::truncate_width(&line, width)

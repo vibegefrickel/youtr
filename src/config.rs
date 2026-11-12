@@ -19,7 +19,8 @@ pub(crate) struct Config {
     /// The mpv program and the extra arguments before the file.
     pub(crate) mpv: String,
     pub(crate) mpv_args: Vec<String>,
-    /// How many channels youtr lists at the same time, from 1 to 16. The key keeps its old name.
+    /// How many channels youtr lists at the same time, from 1 to 16. The key name stays for the
+    /// existing config files.
     pub(crate) parallel_fetches: usize,
     /// How many videos yt-dlp downloads at the same time, from 1 to 8.
     pub(crate) parallel_downloads: usize,

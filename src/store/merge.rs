@@ -11,8 +11,8 @@ use crate::{
 pub(super) const MAX_VIDEOS: usize = 100;
 
 impl Store {
-    /// The listed videos and the stored videos that the list no longer holds, newest first, at
-    /// most `MAX_VIDEOS` per channel.
+    /// The listed videos and the stored videos outside the list, newest first, at most
+    /// `MAX_VIDEOS` per channel.
     pub(crate) fn merge(&mut self, mut feed: ChannelFeed) {
         let Some(known) = self
             .feeds

@@ -1,6 +1,6 @@
-//! Pictures in the terminal. This module downloads a thumbnail into the cache directory and
-//! decodes and shapes it off the render thread with the picture module. The Kitty layer of the
-//! picture module places it.
+//! Pictures in the terminal. This module downloads a thumbnail into the cache directory. The
+//! picture module decodes and shapes it off the render thread. The Kitty layer of the picture
+//! module places it.
 
 mod load;
 mod terminal;
@@ -226,7 +226,7 @@ impl ThumbCache {
         result
     }
 
-    /// A resize to a new size clears the screen and deletes every picture, so the next flush
+    /// A resize to a new size clears the screen and deletes every picture. The next flush
     /// sends every picture again.
     pub(crate) fn resized(&mut self, columns: u16, rows: u16) {
         self.screen.resized(columns, rows);
@@ -239,13 +239,14 @@ impl ThumbCache {
         self.screen.focus_gained();
     }
 
-    /// The byte cap of one flush left pictures of the frame for a later flush, so the TUI must
+    /// The byte cap of one flush left pictures of the frame for a later flush. The TUI must
     /// draw again soon.
     pub(crate) fn has_waiting(&self) -> bool {
         !self.screen.waiting().is_empty()
     }
 
-    /// True when the placements ask the terminal for its errors. A test reads the mode.
+    /// When the placements ask the terminal for its errors, the result is `true`. A test reads
+    /// the mode.
     #[cfg(test)]
     pub(crate) const fn self_checks(&self) -> bool {
         self.screen.self_checks()
@@ -273,7 +274,7 @@ impl ThumbCache {
         }
     }
 
-    /// True for the first error of a picture and for a changed one, so the log gets one warning
+    /// True for the first error of a picture and for a changed one. The log gets one warning
     /// per error and not one per draw.
     fn is_new_refusal(&mut self, answer: &Answer) -> bool {
         self.refused
@@ -311,8 +312,8 @@ impl ThumbCache {
                 continue;
             };
             self.failed.remove(&key);
-            // A dimmed copy that came from the bright bitmap while its load ran keeps its id, so
-            // the terminal does not get the same pixels twice.
+            // A dimmed copy that came from the bright bitmap while its load ran keeps its id.
+            // The terminal does not get the same pixels twice.
             if self.ready.contains(&key) {
                 continue;
             }

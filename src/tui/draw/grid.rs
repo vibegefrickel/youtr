@@ -168,8 +168,8 @@ fn draw_cell(
         .flatten()
         .collect();
     let mut line = parts.join(" ");
-    // The length tells before the play whether the video fits the moment. A narrow cell drops
-    // it, so the age never gets cut.
+    // The length shows before the play how much time the video takes. A narrow cell drops it,
+    // so the age never gets cut.
     if let Some(seconds) = video.duration {
         let with_length = format!("{line} · {}", format::duration(seconds));
         if with_length.width() <= usize::from(meta.width) {

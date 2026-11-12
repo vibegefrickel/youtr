@@ -85,10 +85,11 @@ impl Session {
         }
     }
 
-    /// Runs until the user quits. The loop draws after each event that can change the screen,
-    /// at each full minute for the clock of the status bar, while pictures wait for a flush, and
-    /// after the terminal lost a picture. The answers of the terminal come in as keys, so each
-    /// event goes through `AnswerKeys` first, and a held key comes back after its wait.
+    /// Runs until the user quits. The loop draws after each event that can change the screen. It
+    /// draws at each full minute for the clock of the status bar. It also draws while pictures
+    /// wait for a flush, and after the terminal lost a picture. The answers of the terminal come
+    /// in as keys, so each event goes through `AnswerKeys` first. A held key comes back after
+    /// its wait.
     pub(crate) async fn event_loop(
         &mut self,
         terminal: &mut DefaultTerminal,

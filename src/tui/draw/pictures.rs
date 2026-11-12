@@ -86,9 +86,10 @@ pub(super) fn centered_cells((width, height): (u32, u32), cell: CellSize, area: 
     }
 }
 
-/// The picture of one channel entry or of the header for the frame: the avatar, or until the
-/// channel page names it, the newest thumbnail. Each box size has its own copy and Kitty id,
-/// cut to the shape of the box, so the picture fills the box without a squish.
+/// The picture of one channel entry or of the header for the frame. When the channel page names
+/// the avatar, the entry shows it. Before that, the entry shows the newest thumbnail. Each box
+/// size has its own copy and Kitty id, cut to the shape of the box. So the picture fills the
+/// box without a squish.
 pub(super) struct EntryPicture<'a> {
     pictures: &'a mut dyn Pictures,
     /// The cache key and the URL of the picture. `None` before the first video.
@@ -130,7 +131,7 @@ impl frame::Pictures for EntryPicture<'_> {
         );
         let bright = boxed_key(key, pixels);
         // After a focus change, the other copy shows until the wanted one is ready, so the box
-        // does not go empty. This also loads both copies, so the next change is instant.
+        // does not go empty. This also loads both copies, so the next change waits for no load.
         let keys = match shade {
             Shade::Header => vec![bright],
             Shade::Bright => vec![bright, boxed_key(&dimmed_key(key), pixels)],

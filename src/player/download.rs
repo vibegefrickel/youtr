@@ -88,8 +88,8 @@ pub(crate) async fn download(
     run.outcome(&config.yt_dlp)
 }
 
-/// Kills the process group of yt-dlp when the download future drops, on a cancel or a quit, and
-/// when the mpv of a stream ends.
+/// The drop kills the process group of yt-dlp. The download future drops on a cancel, on a quit
+/// and at the end of the mpv of a stream.
 /// `kill_on_drop` stops only yt-dlp. The ffmpeg of a merge then goes on and writes a
 /// `.temp.mp4` after the erase of the partial files.
 pub(super) struct ProcessGroup(pub(super) Option<u32>);

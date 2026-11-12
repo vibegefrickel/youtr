@@ -1,5 +1,22 @@
 # youtr plan
 
+## Handoff
+
+- Date: 2026-11-12
+- Commit: 39ad3f4
+- Done: M13 closed on 2026-11-11. youtr asks the terminal for the cell size and the Kitty
+  protocol with the query of the picture module. ratatui-image is gone.
+- Done: the catch-up of 2026-11-12 reviewed the commits of M9 to M13 and added this section.
+- Open (agent): none. The next work waits for the result of the test matrix.
+- Open (user): run the test matrix of the picture plan in Ghostty, Ghostty inside herdr, Kitty
+  and WezTerm. Commit this handoff.
+- Health: `just check` passes with 516 tests on 2026-11-12. The review of M9 to M13 found no
+  issue, one suggestion and three notes. Suggestion: a terminal without the Kitty protocol
+  draws stand-in boxes, because youtr keeps the default of `shows_pictures` of the frame.
+  Notes: a focus gain sends every picture again, also in Ghostty. An error other than
+  `ENOENT` keeps a refused picture off the screen until a resize. A cold cache downloads
+  each avatar three times, once per copy.
+
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
 unwatched videos with yt-dlp and plays a file in mpv. yt-dlp is required, because youtr has no
@@ -14,7 +31,7 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   2026-11-07, both answer 404 or 500 for most channels. The channel feed of 5 of 7 channels from
   the list of the maintainer failed 4 of 4 requests, and one channel got no feed in 15 requests.
   The tab `https://www.youtube.com/channel/<id>/videos` answered 200 every time, with 1.3 MB in
-  0.5 s. youtr no longer reads the feeds.
+  0.5 s. youtr does not read the feeds.
 - `yt-dlp --flat-playlist` on the `/videos` tab lists the full-length uploads, newest first,
   without shorts and without live streams. It names the id, the title and the duration in
   0.8 s per channel, but no date. On the `/streams` tab, it names the `live_status`. One
@@ -85,7 +102,7 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   the store does not know, one yt-dlp run per channel prints the exact `timestamp` of all new
   videos of the last 30 days. An older video keeps the approximate date, because the ages and
   the automatic downloads look at the recent videos. A video without a date stays out until a
-  later round. A channel goes to the grid when its list and its dates are complete, so the
+  later round. When its list and its dates are complete, a channel goes to the grid, so the
   order and the ages never jump. The date lines come one by one, so a timeout keeps the dates
   that came before it. If the date run gives no date at all, the listed videos still merge, and
   the message row shows the last line of yt-dlp, for example a bot check of YouTube.
@@ -121,7 +138,7 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
     for example a box copy or a dimmed copy. One update sends at most 4 MB of new pixels. The
     rest waits, and the loop draws again at once until no picture waits.
   - a new or a moved placement (`a=p,c=,r=,C=1,q=1`). The terminal keeps a placement until a
-    delete. With `q=1`, the terminal answers an error for a picture that it no longer holds.
+    delete. With `q=1`, the terminal answers an error for a picture that it does not hold.
     The next frame then sends that picture again (the self check). A picture in several
     places, for example the newest video in `All` and in `Unwatched`, gets one placement id
     per place.
@@ -173,9 +190,9 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   turns the automatic downloads off. Enter on a video without a file moves it to the front of the
   queue. Only the video of Enter starts mpv after its download. `d` queues a video without a play
   afterwards, behind the video of Enter and the earlier videos of `d`, but before the automatic
-  ones. When a refresh round fills the queue again, the videos of `d` keep their place. A video of
-  `d` leaves this list when its run ends, when `w` or `W` marks it, or when it is not out yet.
-  So a `w` that erases its file does not start a new download in the next round.
+  ones. When a refresh round fills the queue again, the videos of `d` keep their place. When
+  its run ends, when `w` or `W` marks it, or when it is not out yet, a video of `d` leaves this
+  list. So a `w` that erases its file does not start a new download in the next round.
 - **Downloads window**: `s` opens a window with the size of the help. It lists the running
   downloads with a progress bar, then the queue. `j` and `k` select an entry, `c` cancels it,
   and `Esc`, `q` or `s` close it. The selection follows its video, because the entries move up
@@ -420,8 +437,8 @@ the help and the downloads window too.
   `src/tui/frame/kitty.rs` and lost `src/thumbs/kitty.rs`. Each write of the pictures is one
   synchronized update. Above 128 MB of stored pixels, the engine deletes the oldest pictures
   that are not on screen. The help and the downloads window hide the pictures with
-  `Placements::hide()`. After a focus change, a picture that the terminal kept still gets its
-  delete when it leaves the cache or when youtr quits. youtr has 289 tests.
+  `Placements::hide()`. When a picture that the terminal kept after a focus change leaves the
+  cache, or when youtr quits, that picture still gets its delete. youtr has 289 tests.
 - **M11, the picture module** (2026-11-11): youtr took `src/pictures/`, a copy of a master
   module, with its test fixtures in `tests/fixtures/`. The module holds the decode, the resize,
   the shapes (the box copy, the corners, the dim), the jobs and the Kitty layer. youtr builds it

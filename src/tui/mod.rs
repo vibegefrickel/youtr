@@ -1,6 +1,6 @@
-//! The terminal UI: the channel list on the left, the thumbnail grid on the right, the status
-//! bar and the message row at the bottom, and vim keys. This module sets up the terminal and
-//! reads its events. The session runs the loop.
+//! The terminal UI with vim keys. The channel list is on the left, and the thumbnail grid on the
+//! right. The status bar and the message row are at the bottom. This module sets up the
+//! terminal and reads its events. The session runs the loop.
 
 mod app;
 mod draw;
@@ -70,8 +70,8 @@ pub(crate) async fn run(config: Config, paths: Paths) -> anyhow::Result<()> {
 }
 
 /// Raw mode, the alternate screen, the mouse capture and the focus reports, as
-/// `ratatui::try_init` does it, but with the panic hook of youtr. The focus report tells the loop
-/// to send the pictures again when youtr gets the focus back.
+/// `ratatui::try_init` does it. The difference is the panic hook of youtr. When youtr gets the
+/// focus back, the focus report tells the loop to send the pictures again.
 fn init_terminal() -> anyhow::Result<DefaultTerminal> {
     install_panic_hook();
     crossterm::terminal::enable_raw_mode().context("enable raw mode")?;

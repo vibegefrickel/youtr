@@ -5,7 +5,7 @@ targets = ["aarch64-apple-darwin"]
 all-features = true
 
 [advisories]
-# RustSec database. Unmaintained crates we pull in directly are listed with the reason.
+# RustSec database. `ignore` names each unmaintained direct dependency with its reason.
 yanked = "warn"
 unmaintained = "workspace"
 ignore = []
@@ -32,7 +32,7 @@ confidence-threshold = 0.8
 private = { ignore = true }
 
 [bans]
-# Several versions of one crate are reported, not fatal.
+# Several versions of one crate give a warning, not an error.
 multiple-versions = "warn"
 wildcards = "deny"
 highlight = "all"

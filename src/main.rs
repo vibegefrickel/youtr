@@ -9,8 +9,8 @@ mod http;
 mod model;
 mod msg;
 mod paths;
-// The copy of the picture module. youtr calls a part of it, and the sync of the master copy
-// keeps the files equal, so the module holds no lint level of its own.
+// The copy of the picture module. youtr calls a part of it. The sync of the master copy keeps
+// the files equal, so the module holds no lint level of its own.
 #[expect(
     dead_code,
     unused_imports,
@@ -151,7 +151,7 @@ mod tests {
     async fn paths_and_refresh_run_on_an_empty_profile() {
         let dir = tempfile::tempdir().unwrap();
         run(cli(&["paths"]), paths(dir.path())).await.unwrap();
-        // `refresh` must bail on the empty channel list before it fetches: `run` uses the
+        // `refresh` must stop on the empty channel list before it fetches: `run` uses the
         // real site, and a test must not call it.
         let error = run(cli(&["refresh"]), paths(dir.path())).await.unwrap_err();
         assert!(error.to_string().contains("no channels"));
