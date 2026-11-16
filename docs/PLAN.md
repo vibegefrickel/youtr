@@ -2,20 +2,21 @@
 
 ## Handoff
 
-- Date: 2026-11-12
-- Commit: 39ad3f4
-- Done: M13 closed on 2026-11-11. youtr asks the terminal for the cell size and the Kitty
-  protocol with the query of the picture module. ratatui-image is gone.
-- Done: the catch-up of 2026-11-12 reviewed the commits of M9 to M13 and added this section.
-- Open (agent): none. The next work waits for the result of the test matrix.
+- Date: 2026-11-16
+- Commit: c7f2ece
+- Done: the comments and the docs follow STE. A frame sync fixed four comments. A pictures
+  sync added `ScreenImage::into_dynamic`, `From<&Bitmap> for Pixels`, and a pass of a resize
+  or a focus event through the hold of `AnswerKeys`.
+- Open (agent): when the maintainer agrees, replace three own copies with the new module
+  items: `read_event` (`src/tui/session/mod.rs`), `dynamic` (`src/thumbs/load.rs`) and the
+  `Pixels` build in `ThumbCache` (`src/thumbs/mod.rs`). Then update the gotcha in AGENTS.md.
 - Open (user): run the test matrix of the picture plan in Ghostty, Ghostty inside herdr, Kitty
   and WezTerm. Commit this handoff.
-- Health: `just check` passes with 516 tests on 2026-11-12. The review of M9 to M13 found no
-  issue, one suggestion and three notes. Suggestion: a terminal without the Kitty protocol
-  draws stand-in boxes, because youtr keeps the default of `shows_pictures` of the frame.
-  Notes: a focus gain sends every picture again, also in Ghostty. An error other than
-  `ENOENT` keeps a refused picture off the screen until a resize. A cold cache downloads
-  each avatar three times, once per copy.
+- Health: `just check` passes with 519 tests on 2026-11-16. `cargo deny` warns about 5
+  duplicate crates. The review since 39ad3f4 found no issue and three suggestions (the copies
+  above). Older notes: a terminal without the Kitty protocol draws stand-in boxes. A focus gain
+  sends every picture again. An error other than `ENOENT` keeps a refused picture off the
+  screen until a resize. A cold cache downloads each avatar three times.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
