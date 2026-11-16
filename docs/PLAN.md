@@ -12,8 +12,7 @@
 - Done: the master plan of the picture module holds two notes for the module: a focus gain
   sends every picture again, and an error other than `ENOENT` hides a picture until it moves.
 - Open (agent): none. youtr has no open item.
-- Open (user): commit the plan edit in the master repository. Commit this handoff. Optional:
-  start youtr in Terminal.app and make sure that no stand-in box shows.
+- Open (user): none. youtr in Terminal.app shows no stand-in box (2026-11-16).
 - Health: `just check` passes with 522 tests on 2026-11-16. `cargo deny` warns about 5
   duplicate crates. The review of `a2ce4c0` found no issue. Note: on a cold cache, the header
   picture waits for the entry copy of the same avatar, one draw later.
