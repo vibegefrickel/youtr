@@ -3,7 +3,7 @@
 ## Handoff
 
 - Date: 2026-11-16
-- Commit: ccb24d2
+- Commit: a2ce4c0
 - Done: M14 closed on 2026-11-16. The test matrix passed in Ghostty and in Ghostty inside
   herdr. Kitty and WezTerm stay untested (decision of 2026-11-16).
 - Done: a terminal without the Kitty protocol gets no picture box and one status message.
@@ -12,9 +12,11 @@
 - Done: the master plan of the picture module holds two notes for the module: a focus gain
   sends every picture again, and an error other than `ENOENT` hides a picture until it moves.
 - Open (agent): none. youtr has no open item.
-- Open (user): commit the two fixes. Commit the plan edit in the master repository.
+- Open (user): commit the plan edit in the master repository. Commit this handoff. Optional:
+  start youtr in Terminal.app and make sure that no stand-in box shows.
 - Health: `just check` passes with 522 tests on 2026-11-16. `cargo deny` warns about 5
-  duplicate crates.
+  duplicate crates. The review of `a2ce4c0` found no issue. Note: on a cold cache, the header
+  picture waits for the entry copy of the same avatar, one draw later.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
