@@ -209,16 +209,7 @@ impl ThumbCache {
             ready
                 .iter()
                 .find(|(_, ready)| ready.id == id)
-                .map(|(_, ready)| {
-                    let (width, height) = ready.bitmap.dimensions();
-                    Pixels {
-                        width,
-                        height,
-                        alpha: ready.bitmap.has_alpha(),
-                        data: ready.bitmap.bytes(),
-                        keep_alpha: false,
-                    }
-                })
+                .map(|(_, ready)| Pixels::from(&ready.bitmap))
         };
         // The flush empties `frame`.
         let result = screen.flush(out, BACKEND, frame, evicted, pixels);

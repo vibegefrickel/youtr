@@ -114,7 +114,7 @@ impl Session {
             let flow = tokio::select! {
                 event = events.recv() => match event {
                     Some(Ok(event)) => {
-                        self.on_input(thumbs, read_event(&mut answer_keys, event, Instant::now()))
+                        self.on_input(thumbs, answer_keys.read(event, Instant::now()))
                     }
                     Some(Err(error)) => return Err(error).context("read the terminal"),
                     None => return Ok(()),
@@ -231,22 +231,6 @@ fn mouse_acts(kind: MouseEventKind) -> bool {
         kind,
         MouseEventKind::Down(_) | MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
     )
-}
-
-/// A resize or a focus change comes from the terminal itself and can land between the keys of an
-/// answer. It skips the reader, else it ends the answer and the rest of the answer reaches the
-/// app as keys.
-fn read_event(answer_keys: &mut AnswerKeys, event: Event, now: Instant) -> KeyRead {
-    if matches!(
-        event,
-        Event::Resize(..) | Event::FocusGained | Event::FocusLost
-    ) {
-        return KeyRead {
-            events: vec![event],
-            ..KeyRead::default()
-        };
-    }
-    answer_keys.read(event, now)
 }
 
 /// Ends after `hold`, the time until held keys come back. Without a hold, it never ends.

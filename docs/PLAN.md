@@ -3,20 +3,17 @@
 ## Handoff
 
 - Date: 2026-11-16
-- Commit: c7f2ece
-- Done: the comments and the docs follow STE. A frame sync fixed four comments. A pictures
-  sync added `ScreenImage::into_dynamic`, `From<&Bitmap> for Pixels`, and a pass of a resize
-  or a focus event through the hold of `AnswerKeys`.
-- Open (agent): when the maintainer agrees, replace three own copies with the new module
-  items: `read_event` (`src/tui/session/mod.rs`), `dynamic` (`src/thumbs/load.rs`) and the
-  `Pixels` build in `ThumbCache` (`src/thumbs/mod.rs`). Then update the gotcha in AGENTS.md.
-- Open (user): run the test matrix of the picture plan in Ghostty, Ghostty inside herdr, Kitty
-  and WezTerm. Commit this handoff.
+- Commit: 5d54808
+- Done: M14 closed on 2026-11-16. youtr uses three new items of the picture module and lost
+  its own copies `read_event`, `dynamic` and the `Pixels` build of `ThumbCache`.
+- Done: the test matrix passed in Ghostty and in Ghostty inside herdr, all 7 scenarios.
+  Kitty and WezTerm stay untested (decision of 2026-11-16).
+- Open (agent): none.
+- Open (user): commit M14. Tell the master plan of the picture module about the result.
 - Health: `just check` passes with 519 tests on 2026-11-16. `cargo deny` warns about 5
-  duplicate crates. The review since 39ad3f4 found no issue and three suggestions (the copies
-  above). Older notes: a terminal without the Kitty protocol draws stand-in boxes. A focus gain
-  sends every picture again. An error other than `ENOENT` keeps a refused picture off the
-  screen until a resize. A cold cache downloads each avatar three times.
+  duplicate crates. Older notes: a terminal without the Kitty protocol draws stand-in boxes.
+  A focus gain sends every picture again. An error other than `ENOENT` keeps a refused picture
+  off the screen until a resize. A cold cache downloads each avatar three times.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
@@ -470,14 +467,18 @@ the help and the downloads window too.
   frame master replaced `FontSize` of ratatui-image with its own `CellSize`, and a sync
   brought it here. So ratatui-image is gone, and with it the duplicate `thiserror` that
   `cargo deny` reported. `cargo update` took 12 patch versions. youtr has 516 tests.
+- **M14, the test matrix** (2026-11-12 to 2026-11-16): the comments and the docs follow STE.
+  A pictures sync let `AnswerKeys` pass a resize and a focus event itself, so youtr dropped
+  its own skip. youtr also uses `ScreenImage::into_dynamic` and `From<&Bitmap> for Pixels`
+  of the module instead of its own copies. The maintainer ran the test matrix of the picture
+  plan in Ghostty and in Ghostty inside herdr: a first start, ten scrolls, a resize, a focus
+  change, the help box, the `All` entry to its end and the quit. Every scenario passed in
+  both terminals. Kitty and WezTerm stay untested (decision of 2026-11-16). youtr has 519
+  tests.
 
 ## Open work
 
-The maintainer tests youtr until the end of 2026. Open:
-
-1. The test matrix of the picture plan. The terminals are Ghostty, Ghostty inside herdr, Kitty
-   and WezTerm. The scenarios are a first start, ten scrolls, a resize, a focus change, the
-   help box and the quit. The maintainer runs the matrix in a real terminal.
+The maintainer tests youtr until the end of 2026. No item is open.
 
 The maintainer keeps the cap of 4 MB of new pixels per update (decision of 2026-11-11). A
 transfer stays silent (`q=2`), and a placement that the terminal drops without an answer

@@ -3,13 +3,12 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
-use image::DynamicImage;
 use tokio::sync::mpsc;
 
 use crate::{
     msg::Msg,
     pictures::{
-        decode::{ScreenImage, screen::load_for_screen},
+        decode::screen::load_for_screen,
         shape::copies::{self, Bitmap, Kind},
     },
     thumbs::Results,
@@ -207,7 +206,8 @@ fn decode(path: &Path, look: &Look) -> Result<Bitmap> {
         None if decoded.width() > MAX_WIDTH => decoded.fit_within(MAX_WIDTH, MAX_HEIGHT),
         _ => decoded,
     };
-    let mut image = dynamic(decoded);
+    // The watched look and the box copy read a `DynamicImage`.
+    let mut image = decoded.into_dynamic();
     if look.watched {
         image = image.grayscale().brighten(WATCHED_BRIGHTNESS);
     }
@@ -221,16 +221,4 @@ fn decode(path: &Path, look: &Look) -> Result<Bitmap> {
     } else {
         bitmap
     })
-}
-
-/// The watched look and the box copy read a `DynamicImage`. An opaque picture stays RGB, so the
-/// Kitty transmit sends 3 bytes per pixel.
-fn dynamic(image: ScreenImage) -> DynamicImage {
-    match image {
-        ScreenImage::Rgb(pixels) => DynamicImage::ImageRgb8(pixels),
-        ScreenImage::Opaque(pixels) => {
-            DynamicImage::ImageRgb8(DynamicImage::ImageRgba8(pixels).into_rgb8())
-        }
-        ScreenImage::Rgba(pixels) => DynamicImage::ImageRgba8(pixels),
-    }
 }

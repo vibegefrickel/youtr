@@ -139,9 +139,10 @@ docs/PLAN.md       the design, the milestones and the open questions
   `sips`. youtr turns none of them on. `Cargo.toml` names them in `unexpected_cfgs` and in
   `[features]`, so rustc knows the names. The `kitty-*` features pick the parts of the Kitty
   layer that youtr calls.
-- crossterm reads an answer of the terminal as key presses. The event loop sends each key and
-  mouse event through the answer reader of the module first. A key that can start an answer
-  (Alt+`_`) reaches the app up to 50 ms later. A resize and a focus change skip the reader.
+- crossterm reads an answer of the terminal as key presses. The event loop sends each event
+  through the answer reader of the module first. A key that can start an answer (Alt+`_`)
+  reaches the app up to 50 ms later. The reader lets a resize and a focus change pass at once,
+  and it keeps the held keys of an answer.
 
 ## Workflow for agents
 

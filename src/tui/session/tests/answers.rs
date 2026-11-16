@@ -56,7 +56,7 @@ fn input(
 ) -> bool {
     let now = Instant::now();
     events.into_iter().fold(false, |changed, event| {
-        let read = read_event(answer_keys, event, now);
+        let read = answer_keys.read(event, now);
         let ControlFlow::Continue(draw) = session.on_input(thumbs, read) else {
             panic!("no event quits");
         };
