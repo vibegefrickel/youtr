@@ -3,19 +3,18 @@
 ## Handoff
 
 - Date: 2026-11-16
-- Commit: 4884a36
-- Done: M14 closed on 2026-11-16. youtr uses three new items of the picture module and lost
-  its own copies `read_event`, `dynamic` and the `Pixels` build of `ThumbCache`.
-- Done: the test matrix passed in Ghostty and in Ghostty inside herdr, all 7 scenarios.
-  Kitty and WezTerm stay untested (decision of 2026-11-16).
-- Done: phase 7 of the master plan of the picture module holds the youtr result
-  (uncommitted in that repository).
+- Commit: ccb24d2
+- Done: M14 closed on 2026-11-16. The test matrix passed in Ghostty and in Ghostty inside
+  herdr. Kitty and WezTerm stay untested (decision of 2026-11-16).
+- Done: a terminal without the Kitty protocol gets no picture box and one status message.
+- Done: the copies of one picture wait for each other, so a cold cache downloads an avatar
+  once and not three times.
+- Done: the master plan of the picture module holds two notes for the module: a focus gain
+  sends every picture again, and an error other than `ENOENT` hides a picture until it moves.
 - Open (agent): none. youtr has no open item.
-- Open (user): commit the phase 7 edit of the master plan. Commit this handoff.
-- Health: `just check` passes with 519 tests on 2026-11-16. The review of `4884a36` found no
-  issue. `cargo deny` warns about 5 duplicate crates. Older notes: a terminal without the Kitty protocol draws stand-in boxes.
-  A focus gain sends every picture again. An error other than `ENOENT` keeps a refused picture
-  off the screen until a resize. A cold cache downloads each avatar three times.
+- Open (user): commit the two fixes. Commit the plan edit in the master repository.
+- Health: `just check` passes with 522 tests on 2026-11-16. `cargo deny` warns about 5
+  duplicate crates.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
@@ -155,8 +154,12 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   the grey, dimmed variant.
   A key `<id>:box-<width>x<height>` is a copy for a box of cells, with the box size in pixels. The
   copy is cut from the middle of the picture to the exact shape of the box, so the scale to the
-  cells does not squish it. All of them share the file of `<id>`. A failed picture loads again after
-  one minute, so a start without a network recovers.
+  cells does not squish it. All of them share the file of `<id>`. While one copy loads, the
+  other copies of the same file wait, so a cold cache downloads each file once. A failed
+  picture loads again after one minute, so a start without a network recovers.
+  When the terminal does not answer the Kitty probe, youtr shows no pictures. The channel
+  entries and the header then have no picture box, and the header has one row. During the
+  first refresh round, the status row says that the terminal has no Kitty graphics protocol.
 
   Only the channel pane and the header use box keys, so a box copy is always a channel picture.
   The shapes of the picture module make it (`shape::copies::boxed` with `Kind::Chat`). It is
@@ -475,8 +478,10 @@ the help and the downloads window too.
   of the module instead of its own copies. The maintainer ran the test matrix of the picture
   plan in Ghostty and in Ghostty inside herdr: a first start, ten scrolls, a resize, a focus
   change, the help box, the `All` entry to its end and the quit. Every scenario passed in
-  both terminals. Kitty and WezTerm stay untested (decision of 2026-11-16). youtr has 519
-  tests.
+  both terminals. Kitty and WezTerm stay untested (decision of 2026-11-16). Then two notes of
+  the reviews closed. A terminal without the Kitty protocol gets no picture box, and the
+  status row tells why. The copies of one picture wait for each other, so a cold cache
+  downloads an avatar once. youtr has 522 tests.
 
 ## Open work
 

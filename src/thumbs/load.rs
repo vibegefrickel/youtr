@@ -101,7 +101,7 @@ impl Task {
         tokio::fs::create_dir_all(&self.dir)
             .await
             .with_context(|| format!("create {}", self.dir.display()))?;
-        // One temporary name per key: the plain and the watched key can download at once.
+        // One temporary name per key, so no two loads write the same temporary file.
         let temporary = self.dir.join(format!("{}.tmp", self.key.replace(':', ".")));
         tokio::fs::write(&temporary, &bytes)
             .await
@@ -128,6 +128,11 @@ pub(super) fn undimmed_key(key: &str) -> Option<String> {
         }
         .key(file_key)
     })
+}
+
+/// The cache file of `key`. Every copy of one picture reads this file.
+pub(super) fn file_key(key: &str) -> &str {
+    parse_key(key).0
 }
 
 /// The key of the copy of `key` that fills a box of `width` x `height` pixels exactly.

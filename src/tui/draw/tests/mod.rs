@@ -37,6 +37,8 @@ pub(crate) struct FakePictures {
     placed: Vec<(String, Rect)>,
     /// An overlay hides the pictures of this frame, as `Placements::hide` does.
     hidden: bool,
+    /// `false` for a terminal without the Kitty protocol.
+    shows_pictures: bool,
 }
 
 impl FakePictures {
@@ -51,6 +53,17 @@ impl FakePictures {
             keys: vec![key.to_owned()],
             placed: Vec::new(),
             hidden: false,
+            shows_pictures: true,
+        }
+    }
+
+    /// A terminal without the Kitty protocol: no picture and no picture box.
+    pub(crate) fn without_protocol() -> Self {
+        Self {
+            keys: Vec::new(),
+            placed: Vec::new(),
+            hidden: false,
+            shows_pictures: false,
         }
     }
 }
@@ -79,6 +92,10 @@ impl Pictures for FakePictures {
             width: 8,
             height: 16,
         }
+    }
+
+    fn shows_pictures(&self) -> bool {
+        self.shows_pictures
     }
 }
 

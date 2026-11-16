@@ -195,9 +195,10 @@ fn draw_channel_entry(
         focused,
     };
     let columns = frame::square_columns(pictures.cell_size(), frame::ENTRY_ROWS).min(area.width);
+    let shows_pictures = pictures.shows_pictures();
     let mut picture = EntryPicture::new(pictures, entry.picture_source());
     frame::draw_entry(frame, &mut picture, view, area);
-    if !picture.placed() {
+    if shows_pictures && !picture.placed() {
         draw_stand_in(
             frame,
             Rect {

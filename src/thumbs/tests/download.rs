@@ -128,3 +128,27 @@ async fn downloads_a_real_thumbnail() {
     assert!(cache.get("rick", url).is_some());
     assert!(dir.path().join("rick.jpg").exists());
 }
+
+#[tokio::test]
+async fn the_copies_of_one_picture_download_its_file_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(vec![("/a.jpg", Reply::ok(FIXTURE))]).await;
+    let url = format!("{}/a.jpg", server.base());
+    let (mut cache, mut rx) = cache(dir.path(), 8);
+    let bright = boxed_key("a", (32, 32));
+    let dimmed = boxed_key(&dimmed_key("a"), (32, 32));
+    let header = boxed_key("a", (64, 64));
+    for key in [&bright, &dimmed, &header] {
+        assert!(cache.get(key, &url).is_none());
+    }
+    assert_eq!(cache.in_flight.len(), 1, "the other copies wait");
+    assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == bright));
+    assert!(
+        cache.get(&dimmed, &url).is_some(),
+        "dimmed from the bright copy"
+    );
+    assert!(cache.get(&header, &url).is_none());
+    assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == header));
+    assert!(cache.get(&header, &url).is_some());
+    assert_eq!(server.requests().len(), 1);
+}

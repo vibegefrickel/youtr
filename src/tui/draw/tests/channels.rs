@@ -165,3 +165,25 @@ fn the_channel_pane_without_the_focus_places_the_dimmed_pictures() {
     let keys = placed(&mut app, &mut FakePictures::with(&bright));
     assert!(keys.contains(&bright), "{keys:?}");
 }
+
+#[test]
+fn a_terminal_without_the_kitty_protocol_gets_no_picture_box() {
+    let mut store = Store::default();
+    store.merge(feed("UC1", "Alpha", 4, 1));
+    let mut app = App::new(store, 3);
+    let (mut terminal, mut pictures) = (
+        Terminal::new(TestBackend::new(120, 30)).unwrap(),
+        FakePictures::without_protocol(),
+    );
+    terminal
+        .draw(|frame| draw(frame, &mut app, &mut pictures))
+        .unwrap();
+    let text = screen(&terminal);
+    assert!(!text.contains('░'), "no stand-in\n{text}");
+    assert!(row_of(&terminal, 0).starts_with("All "), "{text}");
+    let videos = app.mouse.layout.videos;
+    assert!(
+        row_of(&terminal, videos.y + 1).contains("────"),
+        "the header has one row\n{text}"
+    );
+}

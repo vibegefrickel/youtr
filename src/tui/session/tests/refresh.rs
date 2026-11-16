@@ -1,7 +1,10 @@
 //! The refresh rounds, the channel pages and the store saves.
 
 use super::*;
-use crate::model::{ChannelAbout, ChannelPage};
+use crate::{
+    model::{ChannelAbout, ChannelPage},
+    thumbs::TerminalAnswers,
+};
 
 #[test]
 fn a_refresh_round_merges_and_saves_at_its_end() {
@@ -171,4 +174,38 @@ fn the_avatar_of_the_channel_list_wins_over_the_channel_page() {
             .and_then(|about| about.handle.as_deref()),
         Some("@one")
     );
+}
+
+#[tokio::test]
+async fn a_terminal_without_the_kitty_protocol_says_so_beside_the_first_round() {
+    crate::install_tls_provider();
+    let dir = tempfile::tempdir().unwrap();
+    let (tx, _messages) = mpsc::unbounded_channel();
+    let answers = TerminalAnswers {
+        kitty: false,
+        ..TerminalAnswers::kitty((8, 16))
+    };
+    let thumbs = ThumbCache::new(answers, dir.path().join("thumbs"), tx, true);
+    let (mut session, _session_messages) = wired(dir.path(), true);
+    assert!(session.start_round());
+    session.note_no_pictures(&thumbs);
+    assert_eq!(
+        session.app.status.left(0),
+        format!("{NO_PICTURES} · refreshing…")
+    );
+    let mut session = self::session(dir.path(), false);
+    session.note_no_pictures(&thumbs);
+    assert_eq!(
+        session.app.status.left(0),
+        format!("{NO_PICTURES} · {NO_CHANNELS}")
+    );
+    let kitty = ThumbCache::new(
+        TerminalAnswers::kitty((8, 16)),
+        dir.path().join("thumbs"),
+        mpsc::unbounded_channel().0,
+        true,
+    );
+    let mut session = self::session(dir.path(), false);
+    session.note_no_pictures(&kitty);
+    assert_eq!(session.app.status.left(0), NO_CHANNELS);
 }

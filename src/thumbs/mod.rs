@@ -138,11 +138,16 @@ impl ThumbCache {
         self.terminal.cell
     }
 
+    /// A terminal without the Kitty protocol gets no pictures, so the TUI draws no picture box.
+    pub(crate) const fn kitty_protocol(&self) -> bool {
+        self.terminal.kitty
+    }
+
     /// The pixel size of the decoded picture. If the picture is not decoded yet, the load starts
     /// in the background and `Msg::ThumbReady` follows. A terminal without the Kitty protocol
     /// gets no pictures.
     pub(crate) fn get(&mut self, key: &str, url: &str) -> Option<(u32, u32)> {
-        if !self.terminal.kitty {
+        if !self.kitty_protocol() {
             return None;
         }
         self.drain_results();
@@ -156,10 +161,19 @@ impl ThumbCache {
             .failed
             .get(key)
             .is_some_and(|failed| failed.elapsed() < RETRY_AFTER);
-        if !waits && !self.in_flight.contains(key) {
+        if !waits && !self.in_flight.contains(key) && !self.loads_file_of(key) {
             self.spawn_load(key, url);
         }
         None
+    }
+
+    /// Another copy of the same file loads now. On a cold cache, that load downloads the file.
+    /// This copy waits for its `Msg::ThumbReady` and then reads the file from the disk.
+    fn loads_file_of(&self, key: &str) -> bool {
+        let file = load::file_key(key);
+        self.in_flight
+            .iter()
+            .any(|other| load::file_key(other) == file)
     }
 
     /// A dimmed key whose bright copy is ready gets its picture at once, from the decoded bitmap.

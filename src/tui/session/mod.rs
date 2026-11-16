@@ -37,6 +37,7 @@ use crate::{
 };
 
 const NO_CHANNELS: &str = "no channels: run youtr import <subscriptions.csv>";
+const NO_PICTURES: &str = "no pictures: the terminal has no Kitty graphics protocol";
 
 /// The app state plus what the loop needs to start work.
 pub(crate) struct Session {
@@ -85,6 +86,20 @@ impl Session {
         }
     }
 
+    /// Without the Kitty protocol, the screen tells the user once why no picture comes. The
+    /// status row shows it until the first refresh round ends.
+    fn note_no_pictures(&mut self, thumbs: &ThumbCache) {
+        if thumbs.kitty_protocol() {
+            return;
+        }
+        let text = &mut self.app.status.text;
+        *text = if text.is_empty() {
+            NO_PICTURES.to_owned()
+        } else {
+            format!("{NO_PICTURES} · {text}")
+        };
+    }
+
     /// Runs until the user quits. The loop draws after each event that can change the screen. It
     /// draws at each full minute for the clock of the status bar. It also draws while pictures
     /// wait for a flush, and after the terminal lost a picture. The answers of the terminal come
@@ -99,6 +114,7 @@ impl Session {
         let mut events = terminal_events()?;
         self.scan_downloads();
         self.start_round();
+        self.note_no_pictures(thumbs);
         self.fetch_channel_pages(self.app.store.channels_without_page());
         let mut answer_keys = AnswerKeys::default();
         let mut changed = true;

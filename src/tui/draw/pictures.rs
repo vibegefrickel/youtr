@@ -20,6 +20,8 @@ pub(crate) trait Pictures {
     fn hide(&mut self);
     /// The pixel size of one terminal cell.
     fn cell_size(&self) -> CellSize;
+    /// Without the Kitty protocol, no picture comes, so a picture box only takes room.
+    fn shows_pictures(&self) -> bool;
 }
 
 impl Pictures for ThumbCache {
@@ -37,6 +39,10 @@ impl Pictures for ThumbCache {
 
     fn cell_size(&self) -> CellSize {
         self.cell_pixels()
+    }
+
+    fn shows_pictures(&self) -> bool {
+        self.kitty_protocol()
     }
 }
 
@@ -162,6 +168,10 @@ impl frame::Pictures for EntryPicture<'_> {
 
     fn cell_size(&self) -> CellSize {
         self.pictures.cell_size()
+    }
+
+    fn shows_pictures(&self) -> bool {
+        self.pictures.shows_pictures()
     }
 }
 
