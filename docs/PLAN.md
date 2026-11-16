@@ -3,15 +3,17 @@
 ## Handoff
 
 - Date: 2026-11-16
-- Commit: 5d54808
+- Commit: 4884a36
 - Done: M14 closed on 2026-11-16. youtr uses three new items of the picture module and lost
   its own copies `read_event`, `dynamic` and the `Pixels` build of `ThumbCache`.
 - Done: the test matrix passed in Ghostty and in Ghostty inside herdr, all 7 scenarios.
   Kitty and WezTerm stay untested (decision of 2026-11-16).
-- Open (agent): none.
-- Open (user): commit M14. Tell the master plan of the picture module about the result.
-- Health: `just check` passes with 519 tests on 2026-11-16. `cargo deny` warns about 5
-  duplicate crates. Older notes: a terminal without the Kitty protocol draws stand-in boxes.
+- Done: phase 7 of the master plan of the picture module holds the youtr result
+  (uncommitted in that repository).
+- Open (agent): none. youtr has no open item.
+- Open (user): commit the phase 7 edit of the master plan. Commit this handoff.
+- Health: `just check` passes with 519 tests on 2026-11-16. The review of `4884a36` found no
+  issue. `cargo deny` warns about 5 duplicate crates. Older notes: a terminal without the Kitty protocol draws stand-in boxes.
   A focus gain sends every picture again. An error other than `ENOENT` keeps a refused picture
   off the screen until a resize. A cold cache downloads each avatar three times.
 
