@@ -3,7 +3,7 @@
 //! tty itself. It must run in raw mode, before the reader of the keys starts.
 
 use crate::{
-    pictures::kitty::query::{query_cell_size_and_probe, window_cell_pixel_size},
+    pictures::kitty::query::{LateAnswers, query_cell_size_and_probe, window_cell_pixel_size},
     tui::frame::CellSize,
 };
 
@@ -29,9 +29,9 @@ impl TerminalAnswers {
     /// drops it there.
     pub(crate) fn query() -> Self {
         let start = query_cell_size_and_probe(KITTY_PROBE, 1);
-        if start.late_answers > 0 {
+        if start.late_answers != LateAnswers::default() {
             tracing::debug!(
-                late_answers = start.late_answers,
+                late_answers = ?start.late_answers,
                 "the terminal owes answers of the start queries"
             );
         }

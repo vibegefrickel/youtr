@@ -47,7 +47,7 @@ fn render_bar(frame: &mut Frame<'_>, app: &App, area: Rect, now: NaiveDateTime) 
         time,
         icons: Vec::new(),
     };
-    frame::draw_bar(frame, view, area);
+    frame::draw_bar(frame, view, area, 0);
 }
 
 /// The message row shows the filter input or the question. Else it shows the download progress

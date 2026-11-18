@@ -6,6 +6,7 @@ mod app;
 mod draw;
 mod format;
 #[expect(
+    dead_code,
     unused_imports,
     reason = "the shared frame holds items that youtr does not use yet"
 )]
