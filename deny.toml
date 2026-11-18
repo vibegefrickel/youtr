@@ -35,6 +35,9 @@ private = { ignore = true }
 # Several versions of one crate give a warning, not an error.
 multiple-versions = "warn"
 wildcards = "deny"
+# The path dependency on the sibling crate `../tuilibr` has no version. youtr is not published,
+# so cargo deny accepts it.
+allow-wildcard-paths = true
 highlight = "all"
 
 [sources]

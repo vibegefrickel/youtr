@@ -156,8 +156,9 @@ toml = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-width = "0.2"
-# Grapheme clusters for the text cut of `src/tui/frame/`.
-unicode-segmentation = "1"
+# The shared screen frame of the sibling checkout `../tuilibr`: the split, the boxes, the entry,
+# the header, the status bar and the help box. Later the picture module too.
+tuilibr = { path = "../tuilibr" }
 
 # The picture module (`src/pictures/`, a copy of a master module): the versions of the master.
 # youtr links no native library, so the HEIC, JPEG XL and libjpeg-turbo routes stay out.

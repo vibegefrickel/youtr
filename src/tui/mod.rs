@@ -5,11 +5,7 @@
 mod app;
 mod draw;
 mod format;
-#[expect(
-    unused_imports,
-    reason = "the shared frame holds items that youtr does not use yet"
-)]
-pub(crate) mod frame;
+pub(crate) use tuilibr::frame;
 mod help;
 mod keys;
 mod mouse;

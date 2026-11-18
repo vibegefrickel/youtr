@@ -72,14 +72,11 @@ _copy-check dir message:
         fi
     done
 
-# src/tui/frame is a copy of the master copy of the frame.
-frame-check: (_copy-check "src/tui/frame" "src/tui/frame is a copy. Change the master copy of the frame, then run its sync.")
-
 # src/pictures and the fixtures of its tests are copies of the master copy of the picture module.
 pictures-check: (_copy-check "src/pictures" "src/pictures is a copy. Change the master copy of the picture module, then run its sync.") (_copy-check "tests/fixtures" "tests/fixtures is a copy. Change the fixtures of the master copy of the picture module, then run its sync.")
 
 # The full gate.
-check: fmt-check frame-check pictures-check lint test doc deny
+check: fmt-check pictures-check lint test doc deny
 
 # Release build.
 build:

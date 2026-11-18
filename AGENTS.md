@@ -23,7 +23,9 @@ source for the videos.
   `just install`. The dotfiles install does the same.
 
 The stack is ratatui 0.30, crossterm 0.29, tokio, reqwest with rustls, clap, serde, toml, jiff
-and tracing. youtr links no native library. It starts `yt-dlp` and `mpv` from PATH.
+and tracing. The shared screen frame comes from the library crate `tuilibr`, a path dependency on
+the sibling checkout `../tuilibr`. youtr links no native library. It starts `yt-dlp` and `mpv`
+from PATH.
 
 ## Build, test, run
 
@@ -36,7 +38,7 @@ just coverage        # line coverage summary (cargo-llvm-cov)
 just build | run | install | uninstall
 just hooks           # install the pre-commit hook (fmt + clippy). `git commit -n` skips it once
 just fmt | lint | doc | deny | outdated   # the single steps
-just frame-check | pictures-check         # a copied directory matches its SOURCE
+just pictures-check                       # the copied picture module matches its SOURCE
 ```
 
 Plain cargo works too. Homebrew's rustup is keg-only. Before you run cargo, run
@@ -109,7 +111,7 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
                    window), mouse/ (handler, layout), draw/ (layout and pane boxes, channels,
                    header, grid, pictures and the frame adapter, downloads window, status bar),
                    keys, format, help
-src/tui/frame/     the shared screen frame, a copy (SOURCE holds the sha256 of each file)
+../tuilibr/        the shared screen frame, a sibling crate (path dependency), with its own AGENTS.md
 src/pictures/      the shared picture module (decode, resize, shape, jobs, the Kitty layer), a
                    copy of a master module (SOURCE holds the sha256 of each file)
 tests/fixtures/    the picture files of the tests of the picture module, a copy (SOURCE)
@@ -127,14 +129,16 @@ docs/PLAN.md       the design, the milestones and the open questions
   stubs hold `use crate_name as _;` lines for crates that no code uses yet. When your code uses
   the crate, remove the line.
 - The TUI owns stdout. Never print. Use `tracing`.
-- `src/tui/frame/`, `src/pictures/` and `tests/fixtures/` are copies of master modules, and a
-  sync writes them. Do not edit them. Change the master copy, then run its sync.
-  `just frame-check` and `just pictures-check` (part of `just check`) compare each file with
-  its sha256 in the `SOURCE` of the directory. If `SOURCE` does not name a file, they fail.
-- `mod frame;` has `#[expect(unused_imports, ...)]`, and `mod pictures;` has
-  `#[expect(dead_code, unused_imports, ...)]`, because youtr does not use every item of the
-  copies. If a sync makes an expectation unfulfilled, remove that lint from the attribute. Do
-  not put an attribute into a copied file.
+- The frame is the crate `tuilibr` (`pub(crate) use tuilibr::frame;` in `src/tui/mod.rs`). A
+  frame change goes into `../tuilibr`. Run `just check` there, then `just check` here. The plan
+  of the crate is `../tuilibr/docs/plan.md`. The maintainer commits the crate before the app.
+- `src/pictures/` and `tests/fixtures/` are copies of a master module, and a sync writes them.
+  Do not edit them. Change the master copy, then run its sync. `just pictures-check` (part of
+  `just check`) compares each file with its sha256 in the `SOURCE` of the directory. If
+  `SOURCE` does not name a file, it fails. The module moves into `tuilibr` in phase 3 of its plan.
+- `mod pictures;` has `#[expect(dead_code, unused_imports, ...)]`, because youtr does not use
+  every item of the copy. If a sync makes an expectation unfulfilled, remove that lint from the
+  attribute. Do not put an attribute into a copied file.
 - The picture module gates its native decoders on the features `heic`, `jxl`, `turbo` and
   `sips`. youtr turns none of them on. `Cargo.toml` names them in `unexpected_cfgs` and in
   `[features]`, so rustc knows the names. The `kitty-*` features pick the parts of the Kitty
