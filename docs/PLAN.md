@@ -2,20 +2,22 @@
 
 ## Handoff
 
-- Date: 2026-11-16
-- Commit: a2ce4c0
-- Done: M14 closed on 2026-11-16. The test matrix passed in Ghostty and in Ghostty inside
-  herdr. Kitty and WezTerm stay untested (decision of 2026-11-16).
-- Done: a terminal without the Kitty protocol gets no picture box and one status message.
-- Done: the copies of one picture wait for each other, so a cold cache downloads an avatar
-  once and not three times.
-- Done: the master plan of the picture module holds two notes for the module: a focus gain
-  sends every picture again, and an error other than `ENOENT` hides a picture until it moves.
+- Date: 2026-11-18
+- Commit: acf3ae9
+- Done: M15, the maximal layout. `layout = "minimal" | "maximal"` and the key `B`. Rounded
+  pane boxes with titles, a green box for the focus, joined rules, the content and the mouse
+  inside the boxes. Two herdr workers in auto mode, both merged.
+- Done: the pictures of a pane without the focus are dimmed in both layouts, also the header
+  picture and the grid thumbnails. Only the pictures on screen keep both forms.
+- Done: M16, jiff 1 replaces chrono (RUSTSEC-2026-0543). The store files load without a
+  change. `deny.toml` ignores no advisory.
+- Done: a frame sync brought the rounded help box, so the help and the downloads window have
+  rounded corners. youtr uses every frame item, and `mod frame;` keeps only `unused_imports`.
 - Open (agent): none. youtr has no open item.
-- Open (user): none. youtr in Terminal.app shows no stand-in box (2026-11-16).
-- Health: `just check` passes with 522 tests on 2026-11-16. `cargo deny` warns about 5
-  duplicate crates. The review of `a2ce4c0` found no issue. Note: on a cold cache, the header
-  picture waits for the entry copy of the same avatar, one draw later.
+- Open (user): none. The maintainer ran the maximal layout and `B` in Ghostty on 2026-11-18.
+- Health: `just check` passes with 557 tests on 2026-11-18. `cargo deny` warns about 5
+  duplicate crates. The pre-reviews of the three workers found no issue. The review of
+  `acf3ae9` found no issue.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
