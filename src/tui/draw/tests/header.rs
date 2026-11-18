@@ -1,7 +1,7 @@
 //! The header above the grid.
 
 use super::*;
-use crate::thumbs::boxed_key;
+use crate::thumbs::{boxed_key, dimmed_key};
 
 #[test]
 fn the_header_shows_the_facts_of_the_channel_above_a_rule() {
@@ -151,4 +151,54 @@ fn the_header_box_shows_the_stand_in_until_the_picture_is_ready() {
             screen(&terminal)
         );
     }
+}
+
+/// The keys of the header copies (8 x 4 cells, 64 x 64 pixels) that a draw with `pictures`
+/// places.
+fn header_keys(
+    terminal: &mut Terminal<TestBackend>,
+    app: &mut App,
+    mut pictures: FakePictures,
+) -> Vec<String> {
+    terminal
+        .draw(|frame| draw(frame, app, &mut pictures))
+        .unwrap();
+    pictures
+        .placed
+        .into_iter()
+        .filter(|(key, _)| key.ends_with(":box-64x64"))
+        .map(|(key, _)| key)
+        .collect()
+}
+
+#[test]
+fn the_header_picture_dims_with_the_video_pane() {
+    let (mut terminal, mut app) = drawn_screen(120, 30);
+    app.channel_cursor = PINNED;
+    let bright = boxed_key("UC1-0", (64, 64));
+    let dark = boxed_key(&dimmed_key("UC1-0"), (64, 64));
+    let both = || FakePictures::with(&bright).and(&dark);
+    for (pane, wanted) in [
+        (Pane::Channels, &dark),
+        (Pane::Videos, &bright),
+        (Pane::Channels, &dark),
+    ] {
+        app.pane = pane;
+        let keys = header_keys(&mut terminal, &mut app, both());
+        assert_eq!(keys, std::slice::from_ref(wanted), "{pane:?}");
+    }
+}
+
+#[test]
+fn the_header_shows_the_other_copy_until_the_wanted_one_is_ready() {
+    let (mut terminal, mut app) = drawn_screen(120, 30);
+    app.channel_cursor = PINNED;
+    let bright = boxed_key("UC1-0", (64, 64));
+    let dark = boxed_key(&dimmed_key("UC1-0"), (64, 64));
+    app.pane = Pane::Channels;
+    let keys = header_keys(&mut terminal, &mut app, FakePictures::with(&bright));
+    assert_eq!(keys, [bright], "the bright copy fills the dimmed pane");
+    app.pane = Pane::Videos;
+    let keys = header_keys(&mut terminal, &mut app, FakePictures::with(&dark));
+    assert_eq!(keys, [dark], "the dimmed copy fills the focused pane");
 }

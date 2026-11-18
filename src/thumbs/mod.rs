@@ -55,6 +55,9 @@ struct Ready {
     id: u32,
     /// RGB, or RGBA for a box copy and a dimmed picture.
     bitmap: Bitmap,
+    /// The number of the last frame that placed this copy, 0 before the first place. The trim
+    /// of the hidden copies reads it.
+    placed: u64,
 }
 
 /// The pictures that the TUI can draw now, plus the downloads and decodes in flight.
@@ -76,6 +79,8 @@ pub(crate) struct ThumbCache {
     evicted: Vec<u32>,
     /// The cells of each picture in the frame that the TUI draws now.
     frame: Placements,
+    /// The number of the frame that the TUI draws now. Each flush starts the next frame.
+    frame_number: u64,
     /// What the terminal holds already. Only a new or a moved placement goes out. With the self
     /// check, the terminal reports a picture that it lost, and the next flush sends it again.
     screen: Screen,
@@ -125,6 +130,7 @@ impl ThumbCache {
             next_kitty_id: 1,
             evicted: Vec::new(),
             frame: Placements::default(),
+            frame_number: 1,
             screen: Screen::default().with_self_check(self_check),
             in_flight: HashSet::new(),
             failed: HashMap::new(),
@@ -157,12 +163,15 @@ impl ThumbCache {
         if let Some(size) = self.dim_from_bright(key) {
             return Some(size);
         }
+        // A dimmed copy comes from the bitmap of its bright copy, so a focus change decodes no
+        // file.
+        let load = load::undimmed_key(key).unwrap_or_else(|| key.to_owned());
         let waits = self
             .failed
-            .get(key)
+            .get(&load)
             .is_some_and(|failed| failed.elapsed() < RETRY_AFTER);
-        if !waits && !self.in_flight.contains(key) && !self.loads_file_of(key) {
-            self.spawn_load(key, url);
+        if !waits && !self.in_flight.contains(&load) && !self.loads_file_of(&load) {
+            self.spawn_load(&load, url);
         }
         None
     }
@@ -190,16 +199,56 @@ impl ThumbCache {
     fn insert(&mut self, key: String, bitmap: Bitmap) {
         let id = self.next_kitty_id;
         self.next_kitty_id = self.next_kitty_id.wrapping_add(1).max(1);
-        if let Some((_, old)) = self.ready.push(key, Ready { id, bitmap }) {
-            self.refused.remove(&old.id);
-            self.evicted.push(old.id);
+        let ready = Ready {
+            id,
+            bitmap,
+            placed: 0,
+        };
+        if let Some((_, old)) = self.ready.push(key, ready) {
+            self.forget(&old);
         }
     }
 
-    /// Puts the picture on these cells of the frame that the TUI draws now.
+    /// The next flush deletes the picture in the terminal.
+    fn forget(&mut self, ready: &Ready) {
+        self.refused.remove(&ready.id);
+        self.evicted.push(ready.id);
+    }
+
+    /// Puts the picture on these cells of the frame that the TUI draws now. Under an overlay,
+    /// the picture counts as placed, so it keeps both forms.
     pub(crate) fn place_picture(&mut self, key: &str, cells: Rect) {
-        if let Some(ready) = self.ready.peek(key) {
+        if let Some(ready) = self.ready.peek_mut(key) {
+            ready.placed = self.frame_number;
             self.frame.place(ready.id, cells);
+        }
+    }
+
+    /// Drops the second form of each picture that this frame does not place. The form that
+    /// showed last stays. So only the pictures on screen keep the bright and the dimmed copy,
+    /// and a focus change on screen sends no pixels.
+    fn trim_hidden_copies(&mut self) {
+        let frame = self.frame_number;
+        let hidden: Vec<String> = self
+            .ready
+            .iter()
+            .filter_map(|(key, dimmed)| {
+                let bright_key = load::undimmed_key(key)?;
+                let bright = self.ready.peek(&bright_key)?;
+                if bright.placed == frame || dimmed.placed == frame {
+                    return None;
+                }
+                Some(if dimmed.placed > bright.placed {
+                    bright_key
+                } else {
+                    key.clone()
+                })
+            })
+            .collect();
+        for key in hidden {
+            if let Some(ready) = self.ready.pop(&key) {
+                self.forget(&ready);
+            }
         }
     }
 
@@ -210,8 +259,11 @@ impl ThumbCache {
     }
 
     /// Sends the placements of the drawn frame, after `terminal.draw`. A picture that the frame
-    /// did not place loses its placement, and an evicted picture leaves the terminal.
+    /// did not place loses its placement and its second form, and an evicted picture leaves the
+    /// terminal.
     pub(crate) fn flush(&mut self, out: &mut impl std::io::Write) -> std::io::Result<()> {
+        self.trim_hidden_copies();
+        self.frame_number += 1;
         let Self {
             ready,
             frame,
@@ -317,8 +369,9 @@ impl ThumbCache {
                 continue;
             };
             self.failed.remove(&key);
-            // A dimmed copy that came from the bright bitmap while its load ran keeps its id.
-            // The terminal does not get the same pixels twice.
+            // A key that is ready keeps its bitmap and its Kitty id, so the terminal never gets
+            // the same pixels twice. `get` spawns no load for a ready key, so only a late
+            // result can reach this.
             if self.ready.contains(&key) {
                 continue;
             }

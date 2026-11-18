@@ -13,7 +13,7 @@ use crate::{
     model::Video,
     tui::{
         app::{App, Pane},
-        draw::pictures::{Pictures, place_centered},
+        draw::pictures::{Pictures, place_centered, shaded_keys, videos_dimmed},
         format,
         frame::CellSize,
     },
@@ -34,6 +34,8 @@ struct CellState {
     /// The cell of the video cursor while the video pane has the focus.
     focused: bool,
     watched: bool,
+    /// The video pane has no focus, so the thumbnail shows its dimmed copy.
+    dimmed: bool,
     /// The download marker: the file exists, it downloads now, or it waits.
     marker: Option<&'static str>,
 }
@@ -109,6 +111,7 @@ fn draw_cells(
         let state = CellState {
             focused: index == app.video_cursor && app.pane == Pane::Videos,
             watched: app.store.watched.contains(&video.id),
+            dimmed: videos_dimmed(app),
             marker: app.downloads.marker(&video.id),
         };
         draw_cell(frame, pictures, video, grid, cell, &state, now);
@@ -152,7 +155,11 @@ fn draw_cell(
     } else {
         video.id.to_string()
     };
-    if !place_centered(pictures, &key, &video.id.thumbnail_url(), picture) {
+    let url = video.id.thumbnail_url();
+    let [wanted, other] = shaded_keys(&key, state.dimmed);
+    if !place_centered(pictures, &wanted, &url, picture)
+        && !place_centered(pictures, &other, &url, picture)
+    {
         frame.render_widget(Paragraph::new(video.id.as_str()).dim().centered(), picture);
     }
     let text = if state.watched {

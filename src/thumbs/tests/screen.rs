@@ -1,5 +1,7 @@
 //! The LRU and the pictures that go out to the terminal.
 
+use image::DynamicImage;
+
 use super::*;
 
 /// The transmit with the first placement of the picture `id` on 8 x 3 cells.
@@ -163,4 +165,45 @@ async fn a_terminal_without_kitty_gets_no_pictures() {
     std::fs::write(dir.path().join("a.jpg"), FIXTURE).unwrap();
     assert_eq!(cache.get("a", NEVER), None);
     assert!(cache.in_flight.is_empty(), "no load starts");
+}
+
+#[tokio::test]
+async fn a_picture_off_screen_keeps_only_the_form_that_showed_last() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut cache, _rx) = cache(dir.path(), 8);
+    for key in ["a", "b"] {
+        cache.insert(key.to_owned(), Bitmap::of(DynamicImage::new_rgb8(320, 180)));
+    }
+    let dark = dimmed_key("a");
+    assert!(cache.get(&dark, NEVER).is_some(), "from the bright bitmap");
+    // The pane changes its focus twice, and the terminal holds both forms of `a`.
+    assert!(flush(&mut cache, &["a", "b"]).contains(&sent(1)));
+    assert!(flush(&mut cache, &[&dark, "b"]).contains("i=3,"));
+    assert!(!flush(&mut cache, &["a", "b"]).contains("a=T,"));
+    assert!(cache.ready.contains("a") && cache.ready.contains(&dark));
+
+    // `a` scrolls out. It keeps the bright form that showed last, and the terminal deletes the
+    // dimmed copy. `b` has one form only and stays.
+    let out = flush(&mut cache, &["b"]);
+    assert!(out.contains(&deleted(3)), "{out:?}");
+    assert!(cache.ready.contains("a") && !cache.ready.contains(&dark));
+    assert!(cache.ready.contains("b"));
+
+    // Back on screen, the bright copy shows without new pixels.
+    assert!(!flush(&mut cache, &["a", "b"]).contains("a=T,"));
+}
+
+#[tokio::test]
+async fn a_picture_under_an_overlay_keeps_both_forms() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut cache, _rx) = cache(dir.path(), 8);
+    cache.insert("a".to_owned(), Bitmap::of(DynamicImage::new_rgb8(320, 180)));
+    let dark = dimmed_key("a");
+    assert!(cache.get(&dark, NEVER).is_some());
+    flush(&mut cache, &["a"]);
+    flush(&mut cache, &[&dark]);
+    cache.hide_pictures();
+    let out = flush(&mut cache, &[&dark]);
+    assert!(!out.contains("d=I"), "the overlay deletes no copy: {out:?}");
+    assert!(cache.ready.contains("a") && cache.ready.contains(&dark));
 }

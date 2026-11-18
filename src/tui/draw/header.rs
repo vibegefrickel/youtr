@@ -16,7 +16,7 @@ use crate::{
         app::App,
         draw::{
             channels::{self, Entry},
-            pictures::{EntryPicture, Pictures, draw_stand_in},
+            pictures::{EntryPicture, Pictures, draw_stand_in, videos_dimmed},
         },
         format,
         frame::{self, HEADER_ROWS},
@@ -30,7 +30,7 @@ const GRID_MIN_ROWS: u16 = 8;
 const PICTURE_MIN_HEIGHT: u16 = HEADER_ROWS + 1 + GRID_MIN_ROWS;
 
 /// Draws the header of the entry that the grid shows, with its rule. Returns the area below
-/// the rule. A tiny area gets no header.
+/// the rule. A tiny area gets no header. The picture dims with the video pane.
 pub(super) fn draw_header(
     frame: &mut Frame<'_>,
     app: &App,
@@ -39,8 +39,12 @@ pub(super) fn draw_header(
 ) -> Rect {
     let entry = channels::entry(app, app.channel_cursor);
     let mut picture = EntryPicture::new(pictures, entry.picture_source());
-    let Some(areas) = frame::draw_header(frame, Some(&mut picture), area, PICTURE_MIN_HEIGHT)
-    else {
+    let draw = if videos_dimmed(app) {
+        frame::draw_dimmed_header
+    } else {
+        frame::draw_header
+    };
+    let Some(areas) = draw(frame, Some(&mut picture), area, PICTURE_MIN_HEIGHT) else {
         return area;
     };
     if !areas.single_row && !picture.placed() {

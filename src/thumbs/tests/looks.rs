@@ -70,7 +70,7 @@ async fn a_dimmed_box_comes_from_the_bright_box_without_a_load() {
 }
 
 #[tokio::test]
-async fn a_late_dimmed_load_keeps_the_copy_from_the_bright_box() {
+async fn a_late_result_for_a_ready_key_keeps_its_copy_and_id() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("abc.jpg"), FIXTURE).unwrap();
     let (mut cache, mut rx) = cache(dir.path(), 4);
@@ -79,7 +79,7 @@ async fn a_late_dimmed_load_keeps_the_copy_from_the_bright_box() {
     load(&mut cache, &mut rx, &bright).await;
     assert!(cache.get(&dark, NEVER).is_some(), "from the bright bitmap");
     let id = cache.ready.peek(&dark).unwrap().id;
-    // The dimmed load that started before the bright copy was ready ends now.
+    // A result for the dimmed key ends after the cache made that copy from the bright bitmap.
     let late = cache.ready.peek(&bright).unwrap().bitmap.clone();
     cache
         .results
@@ -92,13 +92,37 @@ async fn a_late_dimmed_load_keeps_the_copy_from_the_bright_box() {
 }
 
 #[tokio::test]
-async fn a_dimmed_grid_picture_loads_with_half_the_alpha() {
+async fn a_dimmed_grid_picture_loads_its_bright_copy_and_halves_the_alpha() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("abc.jpg"), FIXTURE).unwrap();
     let (mut cache, mut rx) = cache(dir.path(), 4);
-    load(&mut cache, &mut rx, &dimmed_key("abc")).await;
-    assert_eq!(cache.get(&dimmed_key("abc"), NEVER), Some((320, 180)));
-    assert_eq!(alpha(&cache, &dimmed_key("abc"), (0, 0)), 128);
+    let dark = dimmed_key("abc");
+    assert!(cache.get(&dark, NEVER).is_none());
+    // The load decodes the bright copy, so the first focus change decodes no file.
+    assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc"));
+    assert_eq!(cache.get(&dark, NEVER), Some((320, 180)));
+    assert!(cache.ready.contains("abc"), "the bright copy stays");
+    assert_eq!(alpha(&cache, &dark, (0, 0)), 128);
+}
+
+#[tokio::test]
+async fn a_dimmed_watched_picture_comes_from_the_grey_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("abc.jpg"), FIXTURE).unwrap();
+    let (mut cache, mut rx) = cache(dir.path(), 4);
+    load(&mut cache, &mut rx, "abc:watched").await;
+    let dark = dimmed_key("abc:watched");
+    assert_eq!(cache.get(&dark, NEVER), Some((320, 180)), "no second load");
+    let [red, green, blue, alpha] = cache
+        .ready
+        .peek(&dark)
+        .unwrap()
+        .bitmap
+        .to_rgba8()
+        .get_pixel(160, 90)
+        .0;
+    assert!(red == green && green == blue, "grey: {red} {green} {blue}");
+    assert_eq!(alpha, 128);
 }
 
 #[test]

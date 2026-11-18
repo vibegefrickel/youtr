@@ -1,11 +1,15 @@
-//! The pictures of the draw: the source trait, the centered cells of a picture, and the
-//! picture of a channel entry or of the header as the shared frame asks for it.
+//! The pictures of the draw: the source trait, the centered cells of a picture, the bright and
+//! the dimmed copy, and the picture of a channel entry or of the header as the shared frame asks
+//! for it.
 
 use ratatui::{Frame, layout::Rect, style::Stylize as _, text::Line, widgets::Paragraph};
 
 use crate::{
     thumbs::{ThumbCache, boxed_key, dimmed_key},
-    tui::frame::{self, CellSize, Shade},
+    tui::{
+        app::{App, Pane},
+        frame::{self, CellSize, Shade},
+    },
 };
 
 /// The source of the pictures. The TUI passes the thumbnail cache. A test passes a fake that
@@ -62,6 +66,23 @@ pub(super) fn place_centered(
     };
     pictures.place(key, centered_cells(size, pictures.cell_size(), area));
     true
+}
+
+/// The cells cannot dim a picture. So while the channel pane has the focus, the header and the
+/// grid of the video pane place the dimmed copies of their pictures.
+pub(super) fn videos_dimmed(app: &App) -> bool {
+    app.pane == Pane::Channels
+}
+
+/// The keys of the bright and the dimmed copy of `key`, the wanted copy first. After a focus
+/// change, the other copy shows until the wanted copy is ready, so the box does not go empty.
+pub(super) fn shaded_keys(key: &str, dimmed: bool) -> [String; 2] {
+    let (bright, dark) = (key.to_owned(), dimmed_key(key));
+    if dimmed {
+        [dark, bright]
+    } else {
+        [bright, dark]
+    }
 }
 
 /// The cells of a picture of `size` pixels that fills `area` without a change of its aspect.
@@ -135,14 +156,9 @@ impl frame::Pictures for EntryPicture<'_> {
             u32::from(columns) * u32::from(cell.width.max(1)),
             u32::from(rows) * u32::from(cell.height.max(1)),
         );
-        let bright = boxed_key(key, pixels);
-        // After a focus change, the other copy shows until the wanted one is ready, so the box
-        // does not go empty. This also loads both copies, so the next change waits for no load.
-        let keys = match shade {
-            Shade::Header => vec![bright],
-            Shade::Bright => vec![bright, boxed_key(&dimmed_key(key), pixels)],
-            Shade::Dimmed => vec![boxed_key(&dimmed_key(key), pixels), bright],
-        };
+        // While the wanted copy loads, the other copy also loads, so the next focus change waits
+        // for no load.
+        let keys = shaded_keys(key, shade == Shade::Dimmed).map(|key| boxed_key(&key, pixels));
         let pictures = &mut *self.pictures;
         self.ready = keys
             .into_iter()

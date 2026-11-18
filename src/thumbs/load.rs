@@ -202,8 +202,9 @@ impl Look {
 }
 
 /// Runs on a blocking thread. The Kitty transmit takes 24-bit RGB, or RGBA for a box copy with
-/// rounded corners and for a dimmed copy. Only the channel pane and the header use box keys.
-/// Only the channel pictures get the corners and the inset. The grid thumbnails keep hard corners.
+/// rounded corners. Only the channel pane and the header use box keys. Only the channel
+/// pictures get the corners and the inset. The grid thumbnails keep hard corners. A dimmed key
+/// loads no file: `ThumbCache::get` makes it from the bitmap of its bright key.
 fn decode(path: &Path, look: &Look) -> Result<Bitmap> {
     // A zero box keeps the decoded size, so a box copy shrinks from the full picture.
     let decoded = load_for_screen(path, (0, 0)).context("decode the picture")?;
@@ -216,14 +217,8 @@ fn decode(path: &Path, look: &Look) -> Result<Bitmap> {
     if look.watched {
         image = image.grayscale().brighten(WATCHED_BRIGHTNESS);
     }
-    let bitmap = match look.cell_box {
+    Ok(match look.cell_box {
         Some(cell_box) => copies::boxed(&image, cell_box, Kind::Chat),
         None => Bitmap::of(image),
-    };
-    // The mask comes first, so the transparent corners stay transparent in the dimmed copy.
-    Ok(if look.dimmed {
-        copies::dimmed(&bitmap)
-    } else {
-        bitmap
     })
 }
