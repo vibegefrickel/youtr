@@ -62,6 +62,7 @@ terminal has 60 columns or more, the channel list sits left of the grid.
 | `/` | Filter the channel list by name. `Esc` clears the filter. |
 | `+` / `-` | Larger / smaller thumbnails. youtr keeps the size. |
 | `0` | Reset the thumbnail size to `grid_columns` |
+| `B` | Toggle the minimal and the maximal layout for this run |
 | `?` | Show all keys |
 | `q` | Quit |
 
@@ -86,6 +87,7 @@ mpv_args = []
 parallel_fetches = 8    # 1 to 16
 parallel_downloads = 4  # 1 to 8
 grid_columns = 2
+layout = "minimal"      # minimal (one line between the panes) or maximal (rounded boxes)
 auto_download_days = 7
 ```
 

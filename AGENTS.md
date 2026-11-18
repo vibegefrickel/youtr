@@ -94,7 +94,7 @@ level.
 ```
 src/main.rs        clap: `youtr`, `youtr import <csv>`, `youtr refresh`, `youtr paths`, logging, tokio
 src/paths.rs       the XDG directories and the file names
-src/config.rs      config.toml (Config) and channels.toml (Channels)
+src/config.rs      config.toml (Config, Layout) and channels.toml (Channels)
 src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed
 src/msg.rs         Msg: what the background tasks send to the TUI loop
 src/http.rs        the HTTP client of avatars and thumbnails, and its test server (http/server.rs)
@@ -106,9 +106,9 @@ src/thumbs/        the cache and its LRU (mod.rs), the download and the decode (
 src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the video files (files.rs), mpv (mpv.rs)
 src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
                    desktop), app/ (state, lists, navigation, marks, filter, queue, downloads
-                   window), mouse/ (handler, layout), draw/ (layout, channels, header, grid,
-                   pictures and the frame adapter, downloads window, status bar), keys, format,
-                   help
+                   window), mouse/ (handler, layout), draw/ (layout and pane boxes, channels,
+                   header, grid, pictures and the frame adapter, downloads window, status bar),
+                   keys, format, help
 src/tui/frame/     the shared screen frame, a copy (SOURCE holds the sha256 of each file)
 src/pictures/      the shared picture module (decode, resize, shape, jobs, the Kitty layer), a
                    copy of a master module (SOURCE holds the sha256 of each file)

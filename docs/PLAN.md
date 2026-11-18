@@ -239,7 +239,7 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
 src/main.rs        clap: `youtr`, `youtr import <csv>`, `youtr refresh`, `youtr paths`, logging,
                    the TLS provider, tokio
 src/paths.rs       the XDG directories and the file names
-src/config.rs      config.toml (Config) and channels.toml (Channels)
+src/config.rs      config.toml (Config, Layout) and channels.toml (Channels)
 src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed, the URLs and the avatar key
 src/msg.rs         Msg: what the background tasks send to the TUI loop
 src/http.rs        the HTTP client of avatars and thumbnails, and its test server (http/server.rs)
@@ -251,9 +251,9 @@ src/thumbs/        the cache and its LRU (mod.rs), the download and the decode (
 src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the video files (files.rs), mpv (mpv.rs)
 src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
                    desktop), app/ (state, lists, navigation, marks, filter, queue, downloads
-                   window), mouse/ (handler, layout), draw/ (layout, channels, header, grid,
-                   pictures and the frame adapter, downloads window, status bar), keys, format,
-                   help
+                   window), mouse/ (handler, layout), draw/ (layout and pane boxes, channels,
+                   header, grid, pictures and the frame adapter, downloads window, status bar),
+                   keys, format, help
 src/tui/frame/     the shared screen frame, a copy (SOURCE holds the sha256 of each file)
 src/pictures/      the shared picture module (decode, resize, shape, jobs, the Kitty layer), a
                    copy of a master module (SOURCE holds the sha256 of each file)
@@ -274,8 +274,20 @@ tests/fixtures/    the picture files of the tests of the picture module, a copy 
  Downloading "Title" 42% · 5 queued
 ```
 
-- The screen has no pane frames and no pane titles. One line divides the channel pane from the grid
-  and ends at the status bar. Every line is plain dark grey and has no joints.
+- youtr has two layouts. The config key `layout` sets the start value (`minimal` by default, or
+  `maximal`). `B` toggles the layout for the run, and the config file keeps its value.
+- The layout `minimal` has no pane frames and no pane titles. One line divides the channel pane
+  from the grid and ends at the status bar. Every line is plain dark grey and has no joints.
+- The layout `maximal` puts the channel pane and the video pane in rounded boxes
+  (`frame::split_boxed`, `frame::pane_box`). The title sits in the top border: "Channels" and
+  "Videos". The draw code gives the titles. The box with the focus is green, and the other box
+  and its title are `DarkGray`. The content of the box without the focus stays dimmed. The line
+  under the pinned entries and the rule under the header join the sides of their box with T
+  pieces (`frame::join_rule`, `├────┤`) in the color of the box. `draw::draw` draws them after
+  the dim. The boxes touch, with no divider column. The channel box keeps the width of
+  `frame::list_width`. Below 60 columns, the boxes stack. The status bar and the message row have
+  no border. The header, the grid, the channel entries, the pictures, the mouse areas and the
+  scroll use the areas inside the boxes (`draw::draw_panes`).
 - The pane without the focus is dim: youtr sets the DIM modifier on its cells. The DIM modifier
   cannot reach a Kitty picture, so the channel pane places dimmed copies with half alpha. The
   pictures of the grid stay bright. In the focused pane, the selected channel entry and the selected
@@ -377,7 +389,8 @@ the terminal or herdr can drop stored pictures while another app has the focus.
 | `o` | opens the channel page in the browser | opens the video in the browser |
 | `y` | copies the URL of the channel. During a question, answers it with yes. | copies the URL of the video. During a question, answers it with yes. |
 | `/` | filters the channel list by name | moves to the channel pane and filters |
-| `+` / `-`, `0` | one grid column fewer / more, the columns of the config | the same |
+| `+` / `-`, `0` | one grid column fewer / more, the columns of the config. The help shows the three keys in one row. | the same |
+| `B` | toggles the minimal and the maximal layout for this run | the same |
 | `?` | opens the help screen | opens the help screen |
 | `q`, `Esc`, `Ctrl-c` | quits. With a filter, `Esc` clears it. | `Esc` returns to the channels, `q` quits |
 
