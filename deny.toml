@@ -8,7 +8,10 @@ all-features = true
 # RustSec database. `ignore` names each unmaintained direct dependency with its reason.
 yanked = "warn"
 unmaintained = "workspace"
-ignore = []
+ignore = [
+    # chrono has no maintainer and no safe upgrade. youtr moves to jiff in a later change.
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, the move to jiff is planned" },
+]
 
 [licenses]
 # youtr is MIT, so dependencies must be permissive. ISC covers ring, rustls-webpki and
