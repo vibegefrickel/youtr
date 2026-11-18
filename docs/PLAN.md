@@ -356,7 +356,7 @@ tests/fixtures/    the picture files of the tests of the picture module, a copy 
   and one column fits the height, the help shows one column. The whole help fits the box on an
   80x24 terminal: 76x22 cells, because the box keeps a margin of 4 columns and 2 rows. The
   bottom border of the help says `any key closes`. The downloads window has the box of the help
-  and no hint of its own, because the bar shows it. Both have a plain border. While one of them
+  and no hint of its own, because the bar shows it. Both have rounded corners. While one of them
   is open, youtr places no picture, because Kitty draws pictures above the text.
 - The shared frame in `src/tui/frame/` draws the split, the lines, the dim, the channel entry,
   the header box, the status bar and the help box. youtr fills its view structs and places the
@@ -394,7 +394,7 @@ the terminal or herdr can drop stored pictures while another app has the focus.
 | `o` | opens the channel page in the browser | opens the video in the browser |
 | `y` | copies the URL of the channel. During a question, answers it with yes. | copies the URL of the video. During a question, answers it with yes. |
 | `/` | filters the channel list by name | moves to the channel pane and filters |
-| `+` / `-`, `0` | one grid column fewer / more, the columns of the config. The help shows the three keys in one row. | the same |
+| `+` / `-`, `0` | one grid column fewer / more, the columns of the config | the same |
 | `B` | toggles the minimal and the maximal layout for this run | the same |
 | `?` | opens the help screen | opens the help screen |
 | `q`, `Esc`, `Ctrl-c` | quits. With a filter, `Esc` clears it. | `Esc` returns to the channels, `q` quits |
@@ -508,16 +508,17 @@ the help and the downloads window too.
   picture and the grid thumbnails, and only the pictures on screen keep both forms. youtr now
   uses every item of the shared frame. `deny.toml` ignores RUSTSEC-2026-0543 (chrono is
   unmaintained) until the move to jiff. youtr has 555 tests.
+- **M16, jiff** (2026-11-18): jiff 1 replaces chrono (RUSTSEC-2026-0543). `Timestamp` holds
+  the publish dates, `SignedDuration` the day counts, and `ZonedDateTime` the clock of the
+  status bar. The store keeps RFC 3339 strings in UTC with `Z`. jiff writes the shortest
+  fraction of a second (`.5Z`), and a store from the chrono time (`.500Z`, `+00:00`) loads
+  without a change (`store::tests::a_store_from_before_jiff_loads`). The download queue
+  subtracts its day count with saturation, so a huge `auto_download_days` takes every video
+  instead of a panic. `deny.toml` ignores no advisory. youtr has 557 tests.
 
 ## Open work
 
-The maintainer tests youtr until the end of 2026.
-
-- Replace chrono with jiff and remove the ignore of RUSTSEC-2026-0543 from `deny.toml`
-  (decision of 2026-11-18).
-- A frame sync brings the rounded help box (`help_box` with `BorderType::Rounded`, decision of
-  2026-11-18). The help screen and the downloads window then have rounded corners. Update the
-  line "Both have a plain border" in the section The screen after that sync.
+The maintainer tests youtr until the end of 2026. No item is open.
 
 The maintainer keeps the cap of 4 MB of new pixels per update (decision of 2026-11-11). A
 transfer stays silent (`q=2`), and a placement that the terminal drops without an answer

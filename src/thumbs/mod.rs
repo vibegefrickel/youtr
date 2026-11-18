@@ -369,12 +369,6 @@ impl ThumbCache {
                 continue;
             };
             self.failed.remove(&key);
-            // A key that is ready keeps its bitmap and its Kitty id, so the terminal never gets
-            // the same pixels twice. `get` spawns no load for a ready key, so only a late
-            // result can reach this.
-            if self.ready.contains(&key) {
-                continue;
-            }
             self.insert(key, bitmap);
         }
     }

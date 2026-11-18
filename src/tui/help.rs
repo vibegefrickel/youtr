@@ -21,15 +21,15 @@ const COLUMNS: [&[Section]; 2] = [
             "Channels",
             &[
                 ("enter l", "show the videos"),
-                ("/", "filter by name"),
-                ("esc", "clear the filter"),
+                ("/ esc", "filter by name / clear it"),
                 ("r", "refresh channels, avatars"),
             ],
         ),
         (
             "youtr",
             &[
-                ("+ - 0", "larger / smaller / config"),
+                ("+ -", "larger / smaller pictures"),
+                ("0", "the size of the config"),
                 ("B", "minimal / maximal boxes"),
                 ("?", "this help"),
                 ("s", "downloads, c cancels"),

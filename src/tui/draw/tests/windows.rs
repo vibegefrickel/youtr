@@ -76,8 +76,8 @@ fn the_downloads_window_has_the_size_of_the_help_and_shows_bars() {
     let corner = &terminal.backend().buffer()[(rect.x, rect.y)];
     assert_eq!(
         corner.symbol(),
-        "┌",
-        "the window takes the rect of the help"
+        "╭",
+        "the window takes the rect of the help, with its rounded corners"
     );
     app.apply(Action::Back);
     assert_eq!(app.overlay, None);
