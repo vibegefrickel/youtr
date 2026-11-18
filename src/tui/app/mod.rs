@@ -14,6 +14,7 @@ pub(crate) mod tests;
 use std::collections::HashSet;
 
 use crate::{
+    config::Layout,
     model::{ChannelFeed, ChannelId, VideoId},
     store::Store,
     tui::{keys::Action, mouse::MouseState},
@@ -100,6 +101,8 @@ pub(crate) struct App {
     /// next start.
     pub(crate) not_out_yet: HashSet<VideoId>,
     pub(crate) mouse: MouseState,
+    /// The layout of this run: the config value at the start, then `B`.
+    pub(crate) layout: Layout,
 }
 
 impl App {
@@ -126,6 +129,7 @@ impl App {
             not_out_yet: HashSet::new(),
             filter: String::new(),
             mouse: MouseState::default(),
+            layout: Layout::Minimal,
         };
         app.refresh_order();
         app
@@ -174,6 +178,14 @@ impl App {
         self.video_cursor = index.unwrap_or(self.video_cursor).min(last);
     }
 
+    /// `B` switches between the two layouts. The config file keeps its own value.
+    fn toggle_layout(&mut self) {
+        self.layout = match self.layout {
+            Layout::Minimal => Layout::Maximal,
+            Layout::Maximal => Layout::Minimal,
+        };
+    }
+
     /// Gives the action its meaning in the current pane.
     pub(crate) fn apply(&mut self, action: Action) -> Option<Command> {
         match &self.overlay {
@@ -207,6 +219,10 @@ impl App {
                 None
             }
             Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => self.zoom(action),
+            Action::ToggleLayout => {
+                self.toggle_layout();
+                None
+            }
             Action::MarkAllWatched => {
                 self.ask_mark_all();
                 None

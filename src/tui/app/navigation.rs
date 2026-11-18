@@ -36,6 +36,7 @@ impl App {
             | Action::ZoomIn
             | Action::ZoomOut
             | Action::ZoomReset
+            | Action::ToggleLayout
             | Action::Refresh
             | Action::Download
             | Action::Downloads
@@ -106,6 +107,7 @@ impl App {
             | Action::ZoomIn
             | Action::ZoomOut
             | Action::ZoomReset
+            | Action::ToggleLayout
             | Action::Refresh
             | Action::Downloads
             | Action::Cancel

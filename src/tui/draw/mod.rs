@@ -12,20 +12,42 @@ pub(crate) mod tests;
 
 use ratatui::{
     Frame,
+    buffer::Buffer,
     layout::{Constraint, Layout, Rect},
 };
 
 pub(crate) use pictures::Pictures;
 
-use crate::tui::{
-    app::{App, Mode, PINNED, Pane},
-    frame::{self, lines::rule},
-    help,
-    mouse::ScreenLayout,
+use crate::{
+    config,
+    tui::{
+        app::{App, Mode, PINNED, Pane},
+        frame::{self, lines::rule},
+        help,
+        mouse::ScreenLayout,
+    },
 };
 
 /// The rows of the pinned entries and of the line under them.
 const PINNED_ROWS: u16 = PINNED as u16 * 2 + 1;
+
+/// The channel pane and the video pane, and what frames them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Panes {
+    /// The areas for the content. In the maximal layout, they are inside the boxes.
+    channels: Rect,
+    videos: Rect,
+    border: Border,
+}
+
+/// The frame of the panes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Border {
+    /// The minimal layout: one line between the panes.
+    Line,
+    /// The maximal layout: the channel box and the video box. A hidden list has no box.
+    Boxes { channels: Rect, videos: Rect },
+}
 
 /// One frame. The scroll, the half-page keys and the mouse depend on the terminal size. For
 /// this reason, the draw also stores the visible rows and the screen areas in the app.
@@ -36,12 +58,13 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
         Constraint::Length(1),
     ])
     .areas(frame.area());
-    let (channels, split, videos) = frame::split(main, true);
     // Kitty draws pictures above the text, so the help screen and the downloads window hide
     // them all.
     if matches!(app.mode(), Mode::Help | Mode::Downloads) {
         pictures.hide();
     }
+    let panes = draw_panes(frame.buffer_mut(), app.layout, app.pane, main, true);
+    let (channels, videos) = (panes.channels, panes.videos);
     app.mouse.layout = ScreenLayout {
         screen: frame.area(),
         channels,
@@ -52,26 +75,95 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
     let grid_area = header::draw_header(frame, app, pictures, videos);
     grid::draw_videos(frame, app, pictures, grid_area);
     let buffer = frame.buffer_mut();
-    // The line under the pinned entries. Only a channel pane with room for it has this line.
-    if !channels::is_compact(channels.height) {
-        let separator = Rect {
-            y: channels.y + PINNED_ROWS - 1,
-            height: 1,
-            ..channels
-        };
-        rule(buffer, separator);
+    let pinned_rule = pinned_rule_row(channels);
+    if let Some(y) = pinned_rule {
+        rule(
+            buffer,
+            Rect {
+                y,
+                height: 1,
+                ..channels
+            },
+        );
     }
-    frame::divider(buffer, split);
     let inactive = match app.pane {
         Pane::Channels => videos,
         Pane::Videos => channels,
     };
     frame::dim_pane(buffer, Some(inactive));
+    // A tiny video pane has no header and no rule to join.
+    let header_rule = (grid_area.y > videos.y).then(|| grid_area.y - 1);
+    join_rules(buffer, &panes, app.pane, pinned_rule, header_rule);
     status::draw_bar(frame, app, bar);
     status::draw_message(frame, app, message);
     if app.mode() == Mode::Help {
         help::draw(frame);
     } else if app.mode() == Mode::Downloads {
         downloads::draw_downloads(frame, app);
+    }
+}
+
+/// Splits `area` into the two panes and draws their frame: the line of the minimal layout or
+/// the titled boxes of the maximal layout. The box of the pane with the focus is green.
+pub(super) fn draw_panes(
+    buffer: &mut Buffer,
+    layout: config::Layout,
+    focus: Pane,
+    area: Rect,
+    list_shown: bool,
+) -> Panes {
+    if layout == config::Layout::Minimal {
+        let (channels, split, videos) = frame::split(area, list_shown);
+        frame::divider(buffer, split);
+        return Panes {
+            channels,
+            videos,
+            border: Border::Line,
+        };
+    }
+    let (channel_box, video_box) = frame::split_boxed(area, list_shown);
+    let channels_active = list_shown && focus == Pane::Channels;
+    let videos = frame::pane_box(buffer, video_box, "Videos", !channels_active);
+    let channels = if list_shown {
+        frame::pane_box(buffer, channel_box, "Channels", channels_active)
+    } else {
+        Rect::default()
+    };
+    Panes {
+        channels,
+        videos,
+        border: Border::Boxes {
+            channels: channel_box,
+            videos: video_box,
+        },
+    }
+}
+
+/// The row of the line under the pinned entries. Only a channel pane with room for it has
+/// this line.
+fn pinned_rule_row(channels: Rect) -> Option<u16> {
+    (!channels.is_empty() && !channels::is_compact(channels.height))
+        .then(|| channels.y + PINNED_ROWS - 1)
+}
+
+/// In the maximal layout, the line under the pinned entries and the rule under the header meet
+/// the sides of their box (`├────┤`). It runs after the dim, so the joined row keeps the color
+/// of the border.
+fn join_rules(
+    buffer: &mut Buffer,
+    panes: &Panes,
+    focus: Pane,
+    pinned_rule: Option<u16>,
+    header_rule: Option<u16>,
+) {
+    let Border::Boxes { channels, videos } = panes.border else {
+        return;
+    };
+    let channels_active = !channels.is_empty() && focus == Pane::Channels;
+    if let Some(y) = pinned_rule {
+        frame::join_rule(buffer, channels, y, channels_active);
+    }
+    if let Some(y) = header_rule {
+        frame::join_rule(buffer, videos, y, !channels_active);
     }
 }

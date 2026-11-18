@@ -41,6 +41,8 @@ pub(crate) enum Action {
     ZoomOut,
     /// `0`: the grid columns of the config.
     ZoomReset,
+    /// `B`: the other layout for this run. The config file keeps its value.
+    ToggleLayout,
     Back,
     Quit,
 }
@@ -90,6 +92,7 @@ impl KeyMap {
             KeyCode::Char('+' | '=') => Action::ZoomIn,
             KeyCode::Char('-') => Action::ZoomOut,
             KeyCode::Char('0') => Action::ZoomReset,
+            KeyCode::Char('B') => Action::ToggleLayout,
             KeyCode::Esc => Action::Back,
             KeyCode::Char('q') => Action::Quit,
             _ => return None,
@@ -149,6 +152,7 @@ mod tests {
             (KeyCode::Char('='), Action::ZoomIn),
             (KeyCode::Char('-'), Action::ZoomOut),
             (KeyCode::Char('0'), Action::ZoomReset),
+            (KeyCode::Char('B'), Action::ToggleLayout),
             (KeyCode::Esc, Action::Back),
             (KeyCode::Char('q'), Action::Quit),
         ] {

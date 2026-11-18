@@ -6,7 +6,7 @@ use ratatui::layout::{Position, Rect};
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct ScreenLayout {
     pub(crate) screen: Rect,
-    /// The whole panes, for the wheel.
+    /// The whole panes, for the wheel. In the maximal layout, the areas inside the boxes.
     pub(crate) channels: Rect,
     pub(crate) videos: Rect,
     /// The channel cursor index and the rows of each visible entry.

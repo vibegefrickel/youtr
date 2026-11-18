@@ -28,6 +28,19 @@ pub(crate) struct Config {
     pub(crate) grid_columns: u16,
     /// How many days back youtr downloads unwatched videos on its own. 0 turns it off.
     pub(crate) auto_download_days: u32,
+    /// How the TUI frames its two panes. `B` switches it for one run.
+    pub(crate) layout: Layout,
+}
+
+/// The frame of the channel pane and the video pane.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Layout {
+    /// One line between the panes, no boxes.
+    #[default]
+    Minimal,
+    /// Each pane in a rounded box with its title in the top border.
+    Maximal,
 }
 
 impl Default for Config {
@@ -42,6 +55,7 @@ impl Default for Config {
             parallel_downloads: 4,
             grid_columns: 2,
             auto_download_days: 7,
+            layout: Layout::Minimal,
         }
     }
 }
@@ -112,6 +126,15 @@ mod tests {
         let path = dir.path().join("config.toml");
         std::fs::write(&path, "grid_colums = 3\n").unwrap();
         assert!(read_toml::<Config>(&path).is_err());
+    }
+
+    #[test]
+    fn layout_is_minimal_or_maximal() {
+        let parse = |text: &str| toml::from_str::<Config>(text).map(|config| config.layout);
+        assert_eq!(parse("").unwrap(), Layout::Minimal);
+        assert_eq!(parse("layout = \"minimal\"").unwrap(), Layout::Minimal);
+        assert_eq!(parse("layout = \"maximal\"").unwrap(), Layout::Maximal);
+        assert!(parse("layout = \"boxed\"").is_err());
     }
 
     #[test]

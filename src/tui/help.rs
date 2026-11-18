@@ -29,8 +29,8 @@ const COLUMNS: [&[Section]; 2] = [
         (
             "youtr",
             &[
-                ("+ -", "larger / smaller pictures"),
-                ("0", "the size of the config"),
+                ("+ - 0", "larger / smaller / config"),
+                ("B", "minimal / maximal boxes"),
                 ("?", "this help"),
                 ("s", "downloads, c cancels"),
                 ("q ctrl+c", "quit"),

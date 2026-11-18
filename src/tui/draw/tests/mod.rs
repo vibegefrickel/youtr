@@ -25,6 +25,7 @@ use crate::{
 mod channels;
 mod header;
 mod layout;
+mod maximal;
 mod pictures;
 mod screen;
 mod windows;

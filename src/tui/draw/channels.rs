@@ -55,7 +55,7 @@ pub(super) fn draw_channels(
     pictures: &mut dyn Pictures,
     area: Rect,
 ) {
-    // The pane has no padding, because the divider frames the pane.
+    // The pane has no padding, because the divider or the box frames the pane.
     let list = if is_compact(area.height) {
         ChannelList::Compact
     } else {

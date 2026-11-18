@@ -128,3 +128,33 @@ fn a_thumbnail_message_changes_no_state() {
     });
     assert_eq!(session.app.status.error, None);
 }
+
+#[test]
+fn b_toggles_the_layout_of_the_run_and_the_config_keeps_its_value() {
+    use crate::config::Layout;
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::below(dir.path(), dir.path().to_path_buf());
+    let (tx, _messages) = mpsc::unbounded_channel();
+    let config = Config {
+        layout: Layout::Maximal,
+        ..Config::default()
+    };
+    let mut session = Session::new(config, paths, Vec::new(), Store::default(), tx);
+    assert_eq!(
+        session.app.layout,
+        Layout::Maximal,
+        "the config sets the start"
+    );
+    press(&mut session, 'B');
+    assert_eq!(session.app.layout, Layout::Minimal);
+    assert_eq!(session.config.layout, Layout::Maximal);
+    press(&mut session, 'B');
+    assert_eq!(session.app.layout, Layout::Maximal);
+    // The filter input takes `B` as a letter.
+    press(&mut session, '/');
+    press(&mut session, 'B');
+    assert_eq!(
+        (session.app.layout, session.app.filter.as_str()),
+        (Layout::Maximal, "B")
+    );
+}

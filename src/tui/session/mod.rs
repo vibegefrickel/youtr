@@ -65,6 +65,7 @@ impl Session {
         tx: mpsc::UnboundedSender<Msg>,
     ) -> Self {
         let mut app = App::new(store, config.grid_columns);
+        app.layout = config.layout;
         // The size of the last `+` or `-` wins over the config.
         if let Some(columns) = View::load(&paths).grid_columns {
             app.columns = usize::from(columns).clamp(1, MAX_COLUMNS);
