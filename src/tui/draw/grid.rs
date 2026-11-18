@@ -1,6 +1,6 @@
 //! The video pane: a grid of cells with the thumbnail, the title line and the age line.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Margin, Rect},
@@ -102,7 +102,7 @@ fn draw_cells(
         return Vec::new();
     }
     let first = app.video_scroll * app.columns;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut cells = Vec::new();
     let shown = videos.iter().enumerate().skip(first);
     for (index, video) in shown.take(grid.rows * app.columns) {
@@ -128,7 +128,7 @@ fn draw_cell(
     grid: &Grid,
     cell: Rect,
     state: &CellState,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) {
     // The cursor shows only in the focused grid, so only one pane shows a selection frame.
     let border = if state.focused {

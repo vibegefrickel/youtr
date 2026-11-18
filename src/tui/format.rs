@@ -1,13 +1,13 @@
 //! The short texts of the grid and the header. They are the age of a video, the upload rhythm
 //! of a channel and the cut title.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use crate::tui::frame;
 
 /// A relative age reads faster than a date in a dense grid.
-pub(crate) fn age(published: DateTime<Utc>, now: DateTime<Utc>) -> String {
-    let hours = (now - published).num_hours();
+pub(crate) fn age(published: Timestamp, now: Timestamp) -> String {
+    let hours = now.duration_since(published).as_hours();
     let days = hours / 24;
     let (count, unit) = if hours < 1 {
         return "just now".to_owned();
@@ -38,10 +38,10 @@ pub(crate) fn duration(seconds: u32) -> String {
 
 /// How often a channel uploads, from `count` videos between `oldest` and `newest`. A rate
 /// tells more about a channel than the count of videos that the store happens to keep.
-pub(crate) fn rhythm(count: usize, oldest: DateTime<Utc>, newest: DateTime<Utc>) -> Option<String> {
+pub(crate) fn rhythm(count: usize, oldest: Timestamp, newest: Timestamp) -> Option<String> {
     const DAY: i64 = 24;
     let gaps = i64::try_from(count.checked_sub(1)?).ok()?;
-    let span = (newest - oldest).num_hours();
+    let span = newest.duration_since(oldest).as_hours();
     if gaps == 0 || span <= 0 {
         return None;
     }
@@ -89,25 +89,29 @@ pub(crate) fn cut(text: &str, width: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Duration;
+    use jiff::SignedDuration;
 
     use super::*;
 
-    fn ago(duration: Duration) -> String {
-        let now = Utc::now();
+    fn days(count: i64) -> SignedDuration {
+        SignedDuration::from_hours(24 * count)
+    }
+
+    fn ago(duration: SignedDuration) -> String {
+        let now = Timestamp::now();
         age(now - duration, now)
     }
 
     #[test]
     fn age_names_each_unit() {
-        assert_eq!(ago(Duration::minutes(20)), "just now");
-        assert_eq!(ago(Duration::hours(1)), "1 hour ago");
-        assert_eq!(ago(Duration::hours(3)), "3 hours ago");
-        assert_eq!(ago(Duration::days(2)), "2 days ago");
-        assert_eq!(ago(Duration::days(21)), "3 weeks ago");
-        assert_eq!(ago(Duration::days(65)), "2 months ago");
-        assert_eq!(ago(Duration::days(400)), "1 year ago");
-        assert_eq!(ago(Duration::days(800)), "2 years ago");
+        assert_eq!(ago(SignedDuration::from_mins(20)), "just now");
+        assert_eq!(ago(SignedDuration::from_hours(1)), "1 hour ago");
+        assert_eq!(ago(SignedDuration::from_hours(3)), "3 hours ago");
+        assert_eq!(ago(days(2)), "2 days ago");
+        assert_eq!(ago(days(21)), "3 weeks ago");
+        assert_eq!(ago(days(65)), "2 months ago");
+        assert_eq!(ago(days(400)), "1 year ago");
+        assert_eq!(ago(days(800)), "2 years ago");
     }
 
     #[test]
@@ -120,8 +124,8 @@ mod tests {
 
     #[test]
     fn rhythm_names_the_rate_in_the_nearest_unit() {
-        let now = Utc::now();
-        let rhythm = |count, days| rhythm(count, now - Duration::days(days), now);
+        let now = Timestamp::now();
+        let rhythm = |count, span| rhythm(count, now - days(span), now);
         assert_eq!(rhythm(15, 7).as_deref(), Some("about 2 videos a day"));
         assert_eq!(rhythm(15, 14).as_deref(), Some("about 1 video a day"));
         assert_eq!(rhythm(15, 35).as_deref(), Some("about 3 videos a week"));
@@ -141,9 +145,9 @@ mod tests {
 
     #[test]
     fn rhythm_needs_two_videos_at_different_times() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         assert_eq!(rhythm(0, now, now), None);
-        assert_eq!(rhythm(1, now - Duration::days(9), now), None);
+        assert_eq!(rhythm(1, now - days(9), now), None);
         assert_eq!(rhythm(5, now, now), None);
     }
 

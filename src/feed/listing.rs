@@ -5,7 +5,7 @@
 use std::{collections::HashMap, process::Stdio, time::Duration};
 
 use anyhow::{Context, bail};
-use chrono::{DateTime, Utc};
+use jiff::{SignedDuration, Timestamp};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, BufReader};
 
 use crate::{
@@ -31,12 +31,12 @@ struct Listed {
     title: String,
     duration: Option<u32>,
     /// From texts such as "5 days ago". `None` when the list names no date.
-    approximate: Option<DateTime<Utc>>,
+    approximate: Option<Timestamp>,
 }
 
 impl Listed {
     /// A recent video, or one without an approximate date, needs an exact date.
-    fn needs_exact_date(&self, since: DateTime<Utc>) -> bool {
+    fn needs_exact_date(&self, since: Timestamp) -> bool {
         self.approximate
             .is_none_or(|approximate| approximate >= since)
     }
@@ -57,10 +57,10 @@ pub(super) async fn fetch(
     config: &Config,
     base: &str,
     channel: &Channel,
-    known: &HashMap<VideoId, DateTime<Utc>>,
+    known: &HashMap<VideoId, Timestamp>,
 ) -> anyhow::Result<Fetched> {
     let listed = list(config, base, channel).await?;
-    let since = Utc::now() - chrono::Duration::days(EXACT_DAYS);
+    let since = Timestamp::now() - SignedDuration::from_hours(24 * EXACT_DAYS);
     let new: Vec<&VideoId> = listed
         .iter()
         .filter(|entry| !known.contains_key(&entry.id) && entry.needs_exact_date(since))
@@ -96,7 +96,7 @@ pub(super) async fn fetch(
     videos.sort_by_key(|video| std::cmp::Reverse(video.published));
     let mut feed = ChannelFeed::new(channel.clone());
     feed.videos = videos;
-    feed.fetched_at = Some(Utc::now());
+    feed.fetched_at = Some(Timestamp::now());
     Ok(Fetched { feed, date_error })
 }
 
@@ -128,7 +128,7 @@ async fn list(config: &Config, base: &str, channel: &Channel) -> anyhow::Result<
 }
 
 /// The publish dates of the videos that are out. A premiere or a stream waits for a later round.
-fn out_dates(details: HashMap<VideoId, Details>) -> HashMap<VideoId, DateTime<Utc>> {
+fn out_dates(details: HashMap<VideoId, Details>) -> HashMap<VideoId, Timestamp> {
     details
         .into_iter()
         .filter(|(_, details)| details.is_out())
@@ -139,7 +139,7 @@ fn out_dates(details: HashMap<VideoId, Details>) -> HashMap<VideoId, DateTime<Ut
 /// What one yt-dlp run tells about a video.
 #[derive(Debug, PartialEq)]
 struct Details {
-    published: Option<DateTime<Utc>>,
+    published: Option<Timestamp>,
     live_status: String,
 }
 
@@ -288,8 +288,8 @@ fn parse_details(line: &str) -> Option<(VideoId, Details)> {
 }
 
 /// yt-dlp writes a date as Unix seconds, or `NA` when it knows none.
-fn timestamp(text: &str) -> Option<DateTime<Utc>> {
-    DateTime::from_timestamp(text.parse().ok()?, 0)
+fn timestamp(text: &str) -> Option<Timestamp> {
+    Timestamp::from_second(text.parse().ok()?).ok()
 }
 
 /// yt-dlp writes the duration as whole or fractional seconds, or `NA`.

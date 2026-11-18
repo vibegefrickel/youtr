@@ -143,7 +143,7 @@ fn unwatched_shows_only_unwatched_videos_and_keeps_the_cursor_inside() {
 fn a_hidden_newest_video_moves_its_channel_down_and_keeps_the_cursor() {
     let mut store = Store::default();
     let mut older = feed("a", "A", 2, 1);
-    older.videos[1].published -= Duration::hours(1);
+    older.videos[1].published -= SignedDuration::from_hours(1);
     store.merge(older);
     store.merge(feed("b", "B", 1, 2));
     let mut app = App::new(store, 2);

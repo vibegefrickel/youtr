@@ -45,7 +45,7 @@ async fn the_list_and_the_dates_give_the_full_length_videos() {
                 eeeeeeeeeee\\t300\\tNA\\tNA\\t1600000000\\tOld video\\nnot an entry\\n";
     let dates = "aaaaaaaaaaa\\t1793640048\\tnot_live\\nccccccccccc\\tNA\\tis_upcoming\\n";
     let config = fake_yt_dlp(dir.path(), list, dates);
-    let known_date = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+    let known_date = Timestamp::from_second(1_700_000_000).unwrap();
     let known = HashMap::from([(VideoId::new("bbbbbbbbbbb"), known_date)]);
     let fetched = fetch(&config, "https://site", &channel(), &known)
         .await
@@ -68,7 +68,7 @@ async fn the_list_and_the_dates_give_the_full_length_videos() {
     );
     assert_eq!(feed.videos[1].published, known_date);
     assert_eq!(
-        feed.videos[2].published.timestamp(),
+        feed.videos[2].published.as_second(),
         1_600_000_000,
         "an old video keeps the approximate date"
     );
@@ -101,7 +101,7 @@ async fn the_list_and_the_dates_give_the_full_length_videos() {
 async fn known_videos_need_no_date_run() {
     let dir = tempfile::tempdir().unwrap();
     let config = fake_yt_dlp(dir.path(), "aaaaaaaaaaa\\t60\\tNA\\tNA\\tNA\\tOld\\n", "");
-    let known = HashMap::from([(VideoId::new("aaaaaaaaaaa"), Utc::now())]);
+    let known = HashMap::from([(VideoId::new("aaaaaaaaaaa"), Timestamp::now())]);
     let feed = fetch(&config, "https://site", &channel(), &known)
         .await
         .unwrap()
@@ -180,7 +180,7 @@ fn the_lines_parse_only_with_a_valid_id() {
             id: VideoId::new("aaaaaaaaaaa"),
             title: "A title\twith a tab".to_owned(),
             duration: None,
-            approximate: DateTime::from_timestamp(100, 0),
+            approximate: Timestamp::from_second(100).ok(),
         })
     );
     let dated = |line| {

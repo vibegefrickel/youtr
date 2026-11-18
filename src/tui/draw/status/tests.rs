@@ -1,7 +1,7 @@
 //! Render tests of the status bar and the message row.
 
-use chrono::NaiveDate;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use jiff::civil::date;
 use ratatui::{
     Terminal,
     backend::TestBackend,
@@ -21,10 +21,8 @@ use crate::{
 };
 
 /// Wednesday, 5 November 2025, 17:42.
-fn now() -> NaiveDateTime {
-    NaiveDate::from_ymd_opt(2025, 11, 5)
-        .and_then(|date| date.and_hms_opt(17, 42, 0))
-        .unwrap()
+fn now() -> DateTime {
+    date(2025, 11, 5).at(17, 42, 0, 0)
 }
 
 fn bar(app: &App, width: u16) -> Buffer {

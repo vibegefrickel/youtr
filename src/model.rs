@@ -3,7 +3,7 @@
 
 use std::{collections::HashSet, fmt};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 /// The site that the channel lists and the channel pages come from.
@@ -99,7 +99,7 @@ pub(crate) struct Video {
     pub(crate) id: VideoId,
     pub(crate) channel: ChannelId,
     pub(crate) title: String,
-    pub(crate) published: DateTime<Utc>,
+    pub(crate) published: Timestamp,
     /// The yt-dlp list holds no shorts. A store from the time of the Atom feeds can still hold
     /// shorts, and youtr hides them.
     pub(crate) is_short: bool,
@@ -117,7 +117,7 @@ pub(crate) struct ChannelFeed {
     pub(crate) videos: Vec<Video>,
     /// The time of the last successful fetch. `None` for a channel that never loaded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) fetched_at: Option<DateTime<Utc>>,
+    pub(crate) fetched_at: Option<Timestamp>,
     /// The facts of the channel page. The value is `None` until a channel page loads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) about: Option<ChannelAbout>,
@@ -167,13 +167,14 @@ impl ChannelFeed {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jiff::SignedDuration;
 
     fn video(id: &str, days_ago: i64, is_short: bool) -> Video {
         Video {
             id: VideoId::new(id),
             channel: ChannelId::new("UC1"),
             title: id.into(),
-            published: Utc::now() - chrono::Duration::days(days_ago),
+            published: Timestamp::now() - SignedDuration::from_hours(24 * days_ago),
             is_short,
             duration: None,
         }

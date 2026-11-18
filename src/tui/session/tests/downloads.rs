@@ -67,7 +67,7 @@ fn a_video_that_is_not_out_yet_leaves_the_grid_and_the_queue() {
     assert_eq!(session.app.videos().len(), 1);
     assert_eq!(session.app.status.text, "\"One video 0\" is not out yet");
     assert!(session.app.downloads.wanted.is_empty());
-    session.app.rebuild_queue(7, Utc::now());
+    session.app.rebuild_queue(7, Timestamp::now());
     assert!(!session.app.downloads.queue.contains(&VideoId::new("UC1-0")));
 }
 

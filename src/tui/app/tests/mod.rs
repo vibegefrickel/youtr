@@ -1,7 +1,7 @@
 //! Tests of the app state: the fixtures of the TUI tests. Each topic has its own file.
 
-use chrono::{Duration, Utc};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use jiff::{SignedDuration, Timestamp};
 
 use super::*;
 use crate::model::{Channel, Video};
@@ -22,7 +22,8 @@ pub(crate) fn feed(channel: &str, name: &str, count: usize, days_ago: i64) -> Ch
             id: VideoId::new(format!("{channel}-{index}")),
             channel: ChannelId::new(channel),
             title: format!("{name} video {index}"),
-            published: Utc::now() - Duration::days(days_ago + index as i64),
+            published: Timestamp::now()
+                - SignedDuration::from_hours(24 * (days_ago + index as i64)),
             is_short: false,
             duration: None,
         })

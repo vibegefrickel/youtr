@@ -3,7 +3,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use anyhow::bail;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tokio::{
     sync::{Semaphore, mpsc},
     task::JoinSet,
@@ -29,7 +29,7 @@ pub(crate) async fn refresh_all(
     base: &str,
     config: &Config,
     channels: Vec<Channel>,
-    known: HashMap<VideoId, DateTime<Utc>>,
+    known: HashMap<VideoId, Timestamp>,
     tx: mpsc::UnboundedSender<Msg>,
 ) {
     let permits = Arc::new(Semaphore::new(
@@ -64,7 +64,7 @@ async fn fetch_and_send(
     config: &Config,
     base: &str,
     channel: Channel,
-    known: &HashMap<VideoId, DateTime<Utc>>,
+    known: &HashMap<VideoId, Timestamp>,
     tx: &mpsc::UnboundedSender<Msg>,
 ) -> bool {
     let (feed, error) = match listing::fetch(config, base, &channel, known).await {

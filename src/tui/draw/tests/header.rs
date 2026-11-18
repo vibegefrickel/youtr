@@ -1,5 +1,7 @@
 //! The header above the grid.
 
+use jiff::Timestamp;
+
 use super::*;
 use crate::thumbs::{boxed_key, dimmed_key};
 
@@ -7,7 +9,7 @@ use crate::thumbs::{boxed_key, dimmed_key};
 fn the_header_shows_the_facts_of_the_channel_above_a_rule() {
     let (mut terminal, mut app) = drawn_screen(120, 30);
     let feed = &mut app.store.feeds[0];
-    feed.fetched_at = Some(chrono::Utc::now());
+    feed.fetched_at = Some(Timestamp::now());
     feed.about = Some(ChannelAbout {
         handle: Some("@alpha".to_owned()),
         description: Some("\n  Science & more.  \nSecond line".to_owned()),

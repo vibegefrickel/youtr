@@ -9,7 +9,7 @@ mod view;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 pub(crate) use view::View;
 
@@ -92,7 +92,7 @@ impl Store {
 
     /// The publish date of every stored video, so a refresh round asks yt-dlp only for the
     /// dates of new videos.
-    pub(crate) fn dates(&self) -> HashMap<VideoId, DateTime<Utc>> {
+    pub(crate) fn dates(&self) -> HashMap<VideoId, Timestamp> {
         self.feeds
             .iter()
             .flat_map(|feed| &feed.videos)

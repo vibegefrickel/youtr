@@ -2,6 +2,7 @@
 //! the entry, then a rule. A channel shows its handle, its upload rhythm, its counts
 //! and its description. `All` and `Unwatched` show the counts of the grid.
 
+use jiff::Timestamp;
 use ratatui::{
     Frame,
     layout::Rect,
@@ -131,7 +132,7 @@ fn activity(entry: &Entry<'_>, shown: &[&Video]) -> String {
         .min()
         .zip(dates.max())
         .and_then(|(oldest, newest)| format::rhythm(shown.len(), oldest, newest));
-    joined([Some(entry.age(chrono::Utc::now())), rhythm])
+    joined([Some(entry.age(Timestamp::now())), rhythm])
 }
 
 /// What waits for the user, what is on disk, and how fresh the list is.
@@ -148,7 +149,7 @@ fn counts(app: &App, entry: &Entry<'_>, feed: &ChannelFeed, shown: &[&Video]) ->
         Some(unwatched),
         (downloaded > 0).then(|| format!("{downloaded} downloaded")),
         feed.fetched_at
-            .map(|fetched| format!("checked {}", format::age(fetched, chrono::Utc::now()))),
+            .map(|fetched| format!("checked {}", format::age(fetched, Timestamp::now()))),
     ])
 }
 
@@ -169,9 +170,7 @@ fn pinned_lines(app: &App, entry: &Entry<'_>, width: usize) -> Vec<Line<'static>
     let counts = format!("{videos} video{plural}, {} unwatched", entry.unwatched);
     vec![
         padded(vec![name(entry, width)]),
-        padded(vec![
-            format::cut(&entry.age(chrono::Utc::now()), width).dim(),
-        ]),
+        padded(vec![format::cut(&entry.age(Timestamp::now()), width).dim()]),
         padded(vec![format::cut(&counts, width).dim()]),
     ]
 }
@@ -181,7 +180,7 @@ fn one_line(entry: &Entry<'_>, width: usize) -> Line<'static> {
     let width = width.saturating_sub(1);
     let name = name(entry, width);
     let room = width.saturating_sub(name.width() + 2);
-    let age = format::cut(&entry.age(chrono::Utc::now()), room);
+    let age = format::cut(&entry.age(Timestamp::now()), room);
     let mut spans = vec![name];
     if !age.is_empty() {
         spans.extend([Span::raw("  "), age.dim()]);

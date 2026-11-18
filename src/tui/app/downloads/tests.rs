@@ -14,15 +14,30 @@ fn the_queue_takes_only_new_unwatched_videos_without_a_file() {
     store.watched.insert(VideoId::new("UC1-0"));
     let mut app = App::new(store, 2);
     app.downloads.files.insert(VideoId::new("UC1-1"));
-    app.rebuild_queue(7, Utc::now());
+    app.rebuild_queue(7, Timestamp::now());
     assert_eq!(app.downloads.queue, [VideoId::new("UC1-2")]);
-    app.rebuild_queue(0, Utc::now());
+    app.rebuild_queue(0, Timestamp::now());
     assert!(app.downloads.queue.is_empty());
     app.downloads.failed.insert(VideoId::new("UC1-2"));
-    app.rebuild_queue(7, Utc::now());
+    app.rebuild_queue(7, Timestamp::now());
     assert!(
         app.downloads.queue.is_empty(),
         "a failed id waits for the next start"
+    );
+}
+
+#[test]
+fn a_huge_day_count_takes_every_video_without_a_panic() {
+    let mut store = Store::default();
+    store.merge(feed("UC1", "One", 3, 1));
+    store.merge(feed("UC2", "Two", 1, 20));
+    store.watched.insert(VideoId::new("UC1-0"));
+    let mut app = App::new(store, 2);
+    app.downloads.files.insert(VideoId::new("UC1-1"));
+    app.rebuild_queue(u32::MAX, Timestamp::now());
+    assert_eq!(
+        app.downloads.queue,
+        [VideoId::new("UC1-2"), VideoId::new("UC2-0")]
     );
 }
 
@@ -39,21 +54,21 @@ fn the_rebuild_keeps_the_video_of_enter_in_front() {
     }];
     app.downloads.request(VideoId::new("UC2-0"));
     app.downloads.request(VideoId::new("UC1-0"));
-    app.rebuild_queue(7, Utc::now());
+    app.rebuild_queue(7, Timestamp::now());
     assert_eq!(
         app.downloads.queue,
         [VideoId::new("UC1-0")],
         "watched, but asked for"
     );
     app.downloads.request(VideoId::new("UC2-0"));
-    app.rebuild_queue(0, Utc::now());
+    app.rebuild_queue(0, Timestamp::now());
     assert_eq!(
         app.downloads.queue,
         [VideoId::new("UC2-0")],
         "too old, but asked for"
     );
     app.downloads.files.insert(VideoId::new("UC2-0"));
-    app.rebuild_queue(7, Utc::now());
+    app.rebuild_queue(7, Timestamp::now());
     assert!(app.downloads.queue.is_empty(), "the file exists");
 }
 
@@ -113,13 +128,13 @@ fn a_cancelled_video_stays_out_of_the_queue_until_enter() {
     let mut store = Store::default();
     store.merge(feed("UC1", "One", 2, 1));
     let mut app = App::new(store, 2);
-    app.rebuild_queue(7, Utc::now());
+    app.rebuild_queue(7, Timestamp::now());
     assert_eq!(app.downloads.next(1), Some(VideoId::new("UC1-0")));
     assert_eq!(app.downloads.entries().len(), 2);
     assert!(app.downloads.cancel(&VideoId::new("UC1-0")), "it ran");
     assert!(!app.downloads.cancel(&VideoId::new("UC1-1")), "it waited");
     assert!(app.downloads.entries().is_empty());
-    app.rebuild_queue(7, Utc::now());
+    app.rebuild_queue(7, Timestamp::now());
     assert!(app.downloads.queue.is_empty(), "both stay out");
     app.downloads.request(VideoId::new("UC1-1"));
     assert_eq!(app.downloads.queue, [VideoId::new("UC1-1")]);
@@ -136,7 +151,7 @@ fn d_queues_behind_enter_and_earlier_d_and_survives_a_rebuild() {
     store.merge(feed("UC1", "One", 2, 1));
     store.merge(feed("UC2", "Two", 2, 30));
     let mut app = App::new(store, 2);
-    app.rebuild_queue(7, Utc::now());
+    app.rebuild_queue(7, Timestamp::now());
     assert_eq!(
         app.downloads.queue,
         [VideoId::new("UC1-0"), VideoId::new("UC1-1")]
@@ -146,14 +161,14 @@ fn d_queues_behind_enter_and_earlier_d_and_survives_a_rebuild() {
     assert!(app.downloads.want(VideoId::new("UC1-1")));
     let expected = ["UC2-1", "UC2-0", "UC1-1", "UC1-0"].map(VideoId::new);
     assert_eq!(app.downloads.queue, expected);
-    app.rebuild_queue(7, Utc::now());
+    app.rebuild_queue(7, Timestamp::now());
     assert_eq!(app.downloads.queue, expected, "the rebuild keeps the order");
     app.downloads.files.insert(VideoId::new("UC2-0"));
     assert!(
         !app.downloads.want(VideoId::new("UC2-0")),
         "the file exists"
     );
-    app.rebuild_queue(7, Utc::now());
+    app.rebuild_queue(7, Timestamp::now());
     assert_eq!(
         app.downloads.queue,
         ["UC2-1", "UC1-1", "UC1-0"].map(VideoId::new)

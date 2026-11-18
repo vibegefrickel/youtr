@@ -3,7 +3,7 @@
 //! grid, the unwatched total and the date and time. Under it, the message row shows the filter
 //! input, the question or the status text. Two spaces separate the parts, never a divider.
 
-use chrono::{Local, NaiveDateTime};
+use jiff::{ZonedDateTime, civil::DateTime};
 use ratatui::{
     Frame,
     layout::Rect,
@@ -23,13 +23,13 @@ const NAME_CELLS: usize = 40;
 
 /// The status bar in the current local time.
 pub(super) fn draw_bar(frame: &mut Frame<'_>, app: &App, area: Rect) {
-    render_bar(frame, app, area, Local::now().naive_local());
+    render_bar(frame, app, area, ZonedDateTime::now().datetime());
 }
 
 /// The bar, left to right: the mode block, the hint centered in the free room, the right edge.
 /// If the hint does not fit whole, the right edge gives up its groups from the left. The right
 /// edge keeps the time whole as long as the bar has room.
-fn render_bar(frame: &mut Frame<'_>, app: &App, area: Rect, now: NaiveDateTime) {
+fn render_bar(frame: &mut Frame<'_>, app: &App, area: Rect, now: DateTime) {
     let mode = app.mode();
     let (right, time) = right_groups(app, now);
     let view = BarView {
@@ -98,7 +98,7 @@ fn hint(mode: Mode) -> &'static [&'static str] {
 
 /// The right edge: the entry that the grid shows and the unwatched total over all channels,
 /// then the date and the time.
-fn right_groups(app: &App, now: NaiveDateTime) -> (Vec<String>, String) {
+fn right_groups(app: &App, now: DateTime) -> (Vec<String>, String) {
     let mut groups = Vec::with_capacity(2);
     let entry = channels::entry(app, app.channel_cursor);
     groups.push(truncate_width(entry.name, NAME_CELLS));
@@ -106,7 +106,7 @@ fn right_groups(app: &App, now: NaiveDateTime) -> (Vec<String>, String) {
     if unwatched > 0 {
         groups.push(format!("{unwatched} unwatched"));
     }
-    (groups, now.format("%a %-d %b %H:%M").to_string())
+    (groups, now.strftime("%a %-d %b %H:%M").to_string())
 }
 
 #[cfg(test)]

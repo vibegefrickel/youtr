@@ -1,0 +1,36 @@
+[
+  {
+    "channel": { "id": "UC1", "name": "UC1" },
+    "videos": [
+      {
+        "id": "whole-second",
+        "channel": "UC1",
+        "title": "whole second",
+        "published": "2026-11-07T12:34:56Z",
+        "is_short": false
+      },
+      {
+        "id": "nanoseconds",
+        "channel": "UC1",
+        "title": "nanoseconds",
+        "published": "2026-11-07T12:34:56.123456789Z",
+        "is_short": false
+      },
+      {
+        "id": "zero-offset",
+        "channel": "UC1",
+        "title": "zero offset",
+        "published": "2026-11-07T12:34:56+00:00",
+        "is_short": false
+      },
+      {
+        "id": "milliseconds-offset",
+        "channel": "UC1",
+        "title": "milliseconds and an offset",
+        "published": "2026-11-07T12:34:56.123+00:00",
+        "is_short": false
+      }
+    ],
+    "fetched_at": "2026-11-08T08:00:00.500Z"
+  }
+]

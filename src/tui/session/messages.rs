@@ -1,6 +1,6 @@
 //! The messages of the background tasks.
 
-use chrono::Local;
+use jiff::ZonedDateTime;
 
 use crate::{msg::Msg, tui::session::Session};
 
@@ -19,7 +19,8 @@ impl Session {
             }
             Msg::RefreshDone => {
                 self.app.refreshing = false;
-                self.app.status.text = format!("refreshed {}", Local::now().format("%H:%M"));
+                self.app.status.text =
+                    format!("refreshed {}", ZonedDateTime::now().strftime("%H:%M"));
                 self.save();
                 self.scan_downloads();
             }

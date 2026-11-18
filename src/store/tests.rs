@@ -2,6 +2,8 @@
 
 use std::path::Path;
 
+use jiff::SignedDuration;
+
 use super::{merge::MAX_VIDEOS, *};
 use crate::model::{ChannelAbout, Video};
 
@@ -22,7 +24,7 @@ fn video(channel: &str, id: &str, days_ago: i64) -> Video {
         id: VideoId::new(id),
         channel: ChannelId::new(channel),
         title: id.into(),
-        published: Utc::now() - chrono::Duration::days(days_ago),
+        published: Timestamp::now() - SignedDuration::from_hours(24 * days_ago),
         is_short: false,
         duration: None,
     }
@@ -126,6 +128,46 @@ fn save_then_load_round_trips() {
     let again = Store::load(&paths).unwrap();
     assert_eq!(again.feeds, store.feeds);
     assert_eq!(again.watched, store.watched);
+}
+
+/// A store from the time before jiff loads without a change.
+#[test]
+fn a_store_from_before_jiff_loads() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths(dir.path());
+    std::fs::create_dir_all(&paths.cache_dir).unwrap();
+    std::fs::write(
+        paths.feeds_file(),
+        include_str!("fixtures/feeds-before-jiff.json"),
+    )
+    .unwrap();
+    let store = Store::load(&paths).unwrap();
+    let second: Timestamp = "2026-11-07T12:34:56Z".parse().unwrap();
+    let published: Vec<Timestamp> = store.feeds[0]
+        .videos
+        .iter()
+        .map(|video| video.published)
+        .collect();
+    assert_eq!(
+        published,
+        [
+            second,
+            second + SignedDuration::from_nanos(123_456_789),
+            second,
+            second + SignedDuration::from_millis(123),
+        ]
+    );
+    let fetched: Timestamp = "2026-11-08T08:00:00Z".parse().unwrap();
+    assert_eq!(
+        store.feeds[0].fetched_at,
+        Some(fetched + SignedDuration::from_millis(500))
+    );
+    store.save(&paths).unwrap();
+    let written = std::fs::read_to_string(paths.feeds_file()).unwrap();
+    assert!(written.contains(r#""published":"2026-11-07T12:34:56Z""#));
+    assert!(written.contains(r#""published":"2026-11-07T12:34:56.123456789Z""#));
+    // The old store wrote `.500Z`. jiff writes the shortest fraction and reads each form.
+    assert!(written.contains(r#""fetched_at":"2026-11-08T08:00:00.5Z""#));
 }
 
 #[test]

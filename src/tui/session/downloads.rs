@@ -3,7 +3,7 @@
 
 use std::{path::Path, time::Duration};
 
-use chrono::Utc;
+use jiff::Timestamp;
 
 use crate::{model::VideoId, msg::Msg, player, tui::session::Session};
 
@@ -15,7 +15,7 @@ impl Session {
     pub(super) fn scan_downloads(&mut self) {
         self.app.downloads.files = player::downloaded_ids(&self.download_dir());
         self.app
-            .rebuild_queue(self.config.auto_download_days, Utc::now());
+            .rebuild_queue(self.config.auto_download_days, Timestamp::now());
     }
 
     /// Starts the front of the queue while fewer than `parallel_downloads` run. When a download
@@ -155,7 +155,7 @@ impl Session {
         self.save();
         if !watched {
             self.app
-                .rebuild_queue(self.config.auto_download_days, Utc::now());
+                .rebuild_queue(self.config.auto_download_days, Timestamp::now());
             return;
         }
         if let Some(path) = player::find_downloaded(&self.download_dir(), video) {

@@ -1,7 +1,7 @@
 //! The channel pane: `All` and `Unwatched` on top, a line under them, then the channels. Only
 //! the channels scroll.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use ratatui::{Frame, layout::Rect, text::Span};
 
 use crate::{
@@ -30,7 +30,7 @@ pub(super) struct Entry<'a> {
 
 impl Entry<'_> {
     /// The age of the newest video, empty before the first video.
-    pub(super) fn age(&self, now: DateTime<Utc>) -> String {
+    pub(super) fn age(&self, now: Timestamp) -> String {
         self.latest
             .map(|video| format::age(video.published, now))
             .unwrap_or_default()
@@ -87,7 +87,7 @@ fn draw_entries(
     pictures: &mut dyn Pictures,
     inner: Rect,
 ) -> Vec<(usize, Rect)> {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut entries = Vec::new();
     if app.channel_list == ChannelList::Compact {
         let last = app.order.len() + PINNED;
@@ -175,7 +175,7 @@ fn draw_channel_entry(
     pictures: &mut dyn Pictures,
     index: usize,
     area: Rect,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) {
     let entry = entry(app, index);
     let selected = index == app.channel_cursor;

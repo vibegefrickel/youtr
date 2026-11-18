@@ -2,7 +2,7 @@
 
 use std::collections::{HashSet, VecDeque};
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 
 use crate::{
     model::{ChannelFeed, Video, VideoId},
@@ -45,10 +45,14 @@ pub(crate) struct Downloads {
 impl App {
     /// The unwatched videos of the last `days` days without a file, newest first. The store
     /// knows the videos, and `Downloads::rebuild` puts them in order.
-    pub(crate) fn rebuild_queue(&mut self, days: u32, now: DateTime<Utc>) {
+    pub(crate) fn rebuild_queue(&mut self, days: u32, now: Timestamp) {
         let mut automatic: Vec<&Video> = Vec::new();
         if days > 0 {
-            let since = now - Duration::days(i64::from(days));
+            // A huge `auto_download_days` stops at the start of the jiff range and takes every
+            // video. A `SignedDuration` gives no error, so `Timestamp::MIN` is only a fallback.
+            let since = now
+                .saturating_sub(SignedDuration::from_hours(24 * i64::from(days)))
+                .unwrap_or(Timestamp::MIN);
             automatic = self
                 .store
                 .feeds
