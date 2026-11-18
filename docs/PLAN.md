@@ -172,13 +172,17 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   without a scale, because a scale in the terminal can make the soft edge jagged. A box copy
   goes out as RGBA. The grid thumbnails keep hard corners and no inset.
 
-  A key `<key>:dim` is the dimmed copy for the channel pane without the focus, for example
-  `<id>:dim:box-32x32`. It takes the corner mask first, so the corners stay transparent. Then
-  it has the alpha of each pixel at 50 %, so it blends into the background of the terminal in
-  a dark and in a light theme. The DIM text of Ghostty has the same 0.5 (`faint-opacity`). When
-  the bright copy is ready, the cache makes the dimmed copy from the decoded bitmap at once, so
-  a focus change decodes no file. Until the wanted copy is ready, the other copy fills the box.
-  The header stays bright, because it belongs to the grid.
+  A key `<key>:dim` is the dimmed copy for a pane without the focus, for example
+  `<id>:dim:box-32x32`, `<id>:dim` or `<id>:watched:dim`. A box copy takes the corner mask
+  first, so its corners stay transparent. The grid copies keep their hard corners. Then the
+  dimmed copy has the alpha of each pixel at 50 %, so it blends into the background of the
+  terminal in a dark and in a light theme. The DIM text of Ghostty has the same 0.5
+  (`faint-opacity`). A dimmed key loads no file. It loads its bright key, and the cache makes the
+  dimmed copy from the decoded bitmap. So a focus change decodes no file. Until the wanted copy
+  is ready, the other copy fills the box. Each copy keeps the number of the last frame that
+  placed it. At each flush, a picture that the frame did not place keeps only the form that
+  showed last, and the terminal deletes the other form (`ThumbCache::trim_hidden_copies`). So
+  only the pictures on screen keep both forms. A picture under an overlay keeps both forms.
 - **Downloads** run through `yt-dlp`, `parallel_downloads` at a time (default 4, at most 8),
   into `~/Downloads/youtube`. The output template is `%(title)s [%(id)s].%(ext)s`, so youtr
   finds a file by its id. A file counts only with a video container extension. Each run gets
@@ -289,8 +293,9 @@ tests/fixtures/    the picture files of the tests of the picture module, a copy 
   no border. The header, the grid, the channel entries, the pictures, the mouse areas and the
   scroll use the areas inside the boxes (`draw::draw_panes`).
 - The pane without the focus is dim: youtr sets the DIM modifier on its cells. The DIM modifier
-  cannot reach a Kitty picture, so the channel pane places dimmed copies with half alpha. The
-  pictures of the grid stay bright. In the focused pane, the selected channel entry and the selected
+  cannot reach a Kitty picture, so the pane without the focus places dimmed copies with half
+  alpha: the channel entries, or the header picture (`frame::draw_dimmed_header`) and the grid
+  thumbnails. In the focused pane, the selected channel entry and the selected
   title of the downloads window get the accent ground of the active herdr tab. This ground is
   `Color::Gray` (palette slot 7) with `Color::Black` (slot 0) as text. youtr uses the palette slots,
   not an RGB value, so every terminal theme keeps its own colors. In the other pane, the entry keeps
@@ -496,10 +501,23 @@ the help and the downloads window too.
   the reviews closed. A terminal without the Kitty protocol gets no picture box, and the
   status row tells why. The copies of one picture wait for each other, so a cold cache
   downloads an avatar once. youtr has 522 tests.
+- **M15, the maximal layout** (2026-11-18): youtr matches the layout of its sibling app. The
+  config key `layout` and the key `B` select the minimal or the maximal layout. The maximal
+  layout puts both panes in rounded boxes with a title, a green box for the focus and joined
+  rules. The pictures of a pane without the focus are dimmed in both layouts, also the header
+  picture and the grid thumbnails, and only the pictures on screen keep both forms. youtr now
+  uses every item of the shared frame. `deny.toml` ignores RUSTSEC-2026-0543 (chrono is
+  unmaintained) until the move to jiff. youtr has 555 tests.
 
 ## Open work
 
-The maintainer tests youtr until the end of 2026. No item is open.
+The maintainer tests youtr until the end of 2026.
+
+- Replace chrono with jiff and remove the ignore of RUSTSEC-2026-0543 from `deny.toml`
+  (decision of 2026-11-18).
+- A frame sync brings the rounded help box (`help_box` with `BorderType::Rounded`, decision of
+  2026-11-18). The help screen and the downloads window then have rounded corners. Update the
+  line "Both have a plain border" in the section The screen after that sync.
 
 The maintainer keeps the cap of 4 MB of new pixels per update (decision of 2026-11-11). A
 transfer stays silent (`q=2`), and a placement that the terminal drops without an answer
