@@ -39,7 +39,7 @@ fn the_downloads_window_has_the_size_of_the_help_and_shows_bars() {
     let text = screen(&terminal);
     assert!(pictures.placed.is_empty(), "the window hides the pictures");
     for expected in [
-        " downloads: 2 running, 1 queued ",
+        "─ Downloads: 2 running, 1 queued ",
         "Alpha video 0",
         "█",
         " 50%",

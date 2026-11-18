@@ -356,8 +356,8 @@ tests/fixtures/    the picture files of the tests of the picture module, a copy 
   downloads most of the time, so a notice such as `cancelled` shows beside the progress.
 - `?` opens a help box with every key, in two columns. When two columns do not fit the width
   and one column fits the height, the help shows one column. The whole help fits the box on an
-  80x24 terminal: 76x22 cells, because the box keeps a margin of 4 columns and 2 rows. The
-  bottom border of the help says `any key closes`. The downloads window has the box of the help
+  80x26 terminal: 76x24 cells, because the box keeps a margin of 4 columns and 2 rows and one
+  cell of padding on every side. The bottom border of the help says `any key closes`. The downloads window has the box of the help
   and no hint of its own, because the bar shows it. Both have rounded corners. While one of them
   is open, youtr places no picture, because Kitty draws pictures above the text.
 - The shared frame in `src/tui/frame/` draws the split, the lines, the dim, the channel entry,

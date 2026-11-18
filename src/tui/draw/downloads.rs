@@ -27,7 +27,7 @@ pub(super) fn draw_downloads(frame: &mut Frame<'_>, app: &mut App) {
     let cursor = app.window_cursor();
     app.select_window_entry(cursor);
     let title = format!(
-        "downloads: {} running, {} queued",
+        "Downloads: {} running, {} queued",
         app.downloads.running.len(),
         app.downloads.queue.len()
     );

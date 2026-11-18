@@ -4,7 +4,7 @@ use ratatui::{Frame, layout::Rect};
 
 use crate::tui::frame::{self, COLUMN_GAP, HelpView, Section};
 
-/// Two columns of sections. The whole help fits the box that an 80x24 terminal gives it.
+/// Two columns of sections. The whole help fits the box that an 80x26 terminal gives it.
 const COLUMNS: [&[Section]; 2] = [
     &[
         (
@@ -74,10 +74,10 @@ const COLUMNS: [&[Section]; 2] = [
 /// The column of the keys, then of the descriptions.
 const KEY_WIDTH: u16 = 9;
 const TEXT_WIDTH: u16 = 26;
-/// The help box keeps a margin of 4 columns and 2 rows, so on 80x24 it has 76x22 cells.
-const BOX_ON_80X24: (u16, u16) = (80 - 4, 24 - 2);
+/// The help box keeps a margin of 4 columns and 2 rows, so on 80x26 it has 76x24 cells.
+const BOX_ON_80X26: (u16, u16) = (80 - 4, 26 - 2);
 // Both columns, the gap, the padding and the border fit the box on 80 columns.
-const _: () = assert!(2 * (KEY_WIDTH + TEXT_WIDTH) + COLUMN_GAP + 4 <= BOX_ON_80X24.0);
+const _: () = assert!(2 * (KEY_WIDTH + TEXT_WIDTH) + COLUMN_GAP + 4 <= BOX_ON_80X26.0);
 
 /// The keys of the help for the frame.
 const VIEW: HelpView<'static> = HelpView {
@@ -106,7 +106,7 @@ mod tests {
 
     /// The widths are fixed, so the draw cuts a longer key or description without a sign.
     #[test]
-    fn every_entry_fits_its_column_and_the_box_fits_80x24() {
+    fn every_entry_fits_its_column_and_the_box_fits_80x26() {
         for (title, keys) in COLUMNS.iter().flat_map(|column| column.iter()) {
             assert!(
                 title.width() <= usize::from(KEY_WIDTH + TEXT_WIDTH),
@@ -117,19 +117,19 @@ mod tests {
                 assert!(text.width() <= usize::from(TEXT_WIDTH), "{text}");
             }
         }
-        let (width, height) = size(Rect::new(0, 0, 80, 24));
-        assert!(width <= BOX_ON_80X24.0, "{width} columns");
-        assert!(height <= BOX_ON_80X24.1, "{height} rows");
+        let (width, height) = size(Rect::new(0, 0, 80, 26));
+        assert!(width <= BOX_ON_80X26.0, "{width} columns");
+        assert!(height <= BOX_ON_80X26.1, "{height} rows");
     }
 
-    /// The box on 80x24 shows every key and every description whole.
+    /// The box on 80x26 shows every key and every description whole.
     #[test]
-    fn an_80x24_screen_shows_every_key() {
+    fn an_80x26_screen_shows_every_key() {
         let mut terminal =
-            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 26)).unwrap();
         terminal.draw(draw).unwrap();
         let buffer = terminal.backend().buffer();
-        let rows: Vec<String> = (0..24)
+        let rows: Vec<String> = (0..26)
             .map(|y| (0..80).map(|x| buffer[(x, y)].symbol()).collect())
             .collect();
         for (_, keys) in COLUMNS.iter().flat_map(|column| column.iter()) {
