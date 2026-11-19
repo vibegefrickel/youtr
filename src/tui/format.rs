@@ -1,40 +1,9 @@
-//! The short texts of the grid and the header. They are the age of a video, the upload rhythm
-//! of a channel and the cut title.
+//! The short texts of the grid and the header. They are the upload rhythm of a channel and the
+//! cut title.
 
 use jiff::Timestamp;
 
 use crate::tui::frame;
-
-/// A relative age reads faster than a date in a dense grid.
-pub(crate) fn age(published: Timestamp, now: Timestamp) -> String {
-    let hours = now.duration_since(published).as_hours();
-    let days = hours / 24;
-    let (count, unit) = if hours < 1 {
-        return "just now".to_owned();
-    } else if hours < 24 {
-        (hours, "hour")
-    } else if days < 7 {
-        (days, "day")
-    } else if days < 30 {
-        (days / 7, "week")
-    } else if days < 365 {
-        ((days / 30).max(1), "month")
-    } else {
-        (days / 365, "year")
-    };
-    let plural = if count == 1 { "" } else { "s" };
-    format!("{count} {unit}{plural} ago")
-}
-
-/// The length of a video as a player shows it: `4:05`, or `1:02:03` from one hour.
-pub(crate) fn duration(seconds: u32) -> String {
-    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
-    if hours > 0 {
-        format!("{hours}:{minutes:02}:{seconds:02}")
-    } else {
-        format!("{minutes}:{seconds:02}")
-    }
-}
 
 /// How often a channel uploads, from `count` videos between `oldest` and `newest`. A rate
 /// tells more about a channel than the count of videos that the store happens to keep.
@@ -95,31 +64,6 @@ mod tests {
 
     fn days(count: i64) -> SignedDuration {
         SignedDuration::from_hours(24 * count)
-    }
-
-    fn ago(duration: SignedDuration) -> String {
-        let now = Timestamp::now();
-        age(now - duration, now)
-    }
-
-    #[test]
-    fn age_names_each_unit() {
-        assert_eq!(ago(SignedDuration::from_mins(20)), "just now");
-        assert_eq!(ago(SignedDuration::from_hours(1)), "1 hour ago");
-        assert_eq!(ago(SignedDuration::from_hours(3)), "3 hours ago");
-        assert_eq!(ago(days(2)), "2 days ago");
-        assert_eq!(ago(days(21)), "3 weeks ago");
-        assert_eq!(ago(days(65)), "2 months ago");
-        assert_eq!(ago(days(400)), "1 year ago");
-        assert_eq!(ago(days(800)), "2 years ago");
-    }
-
-    #[test]
-    fn duration_reads_as_in_a_player() {
-        assert_eq!(duration(0), "0:00");
-        assert_eq!(duration(245), "4:05");
-        assert_eq!(duration(1365), "22:45");
-        assert_eq!(duration(3723), "1:02:03");
     }
 
     #[test]

@@ -19,6 +19,7 @@ use anyhow::Context;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind};
 use ratatui::DefaultTerminal;
 use tokio::{sync::mpsc, task::JoinHandle};
+use tuilibr::time::MinuteClock;
 
 use crate::{
     config::Config,
@@ -39,6 +40,12 @@ use crate::{
 
 const NO_CHANNELS: &str = "no channels: run youtr import <subscriptions.csv>";
 const NO_PICTURES: &str = "no pictures: the terminal has no Kitty graphics protocol";
+
+/// The sleep of the loop runs on `Instant`, which stops while the Mac sleeps. The wall clock
+/// decides whether the minute of the bar changed, also after a wake or a step back.
+fn needs_draw(changed: bool, clock: &MinuteClock, now: SystemTime) -> bool {
+    changed || clock.is_due(now)
+}
 
 /// The app state plus what the loop needs to start work.
 pub(crate) struct Session {
@@ -121,10 +128,14 @@ impl Session {
         self.fetch_channel_pages(self.app.store.channels_without_page());
         let mut answer_keys = LateAnswerFilter::new(owed);
         let mut changed = true;
+        let mut clock = MinuteClock::drawn_at(SystemTime::now());
         loop {
             changed |= self.start_next_download();
-            if changed {
+            // One reading before the draw: a draw that crosses a minute then draws again.
+            let now = SystemTime::now();
+            if needs_draw(changed, &clock, now) {
                 self.draw_frame(terminal, thumbs)?;
+                clock = MinuteClock::drawn_at(now);
             }
             // A frame with more new pixels than one flush carries sends the rest with the next
             // draws. The events still get their turn between two draws.

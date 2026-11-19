@@ -10,6 +10,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
+use tuilibr::time::{self, AgeStyle};
 
 use crate::{
     model::{ChannelFeed, Video},
@@ -147,8 +148,12 @@ fn counts(app: &App, entry: &Entry<'_>, feed: &ChannelFeed, shown: &[&Video]) ->
     joined([
         Some(unwatched),
         (downloaded > 0).then(|| format!("{downloaded} downloaded")),
-        feed.fetched_at
-            .map(|fetched| format!("checked {}", format::age(fetched, Timestamp::now()))),
+        feed.fetched_at.map(|fetched| {
+            format!(
+                "checked {}",
+                time::age(fetched, Timestamp::now(), AgeStyle::Plain)
+            )
+        }),
     ])
 }
 

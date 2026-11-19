@@ -21,14 +21,14 @@ use crate::{
 };
 
 /// Wednesday, 5 November 2025, 17:42.
-fn now() -> DateTime {
-    date(2025, 11, 5).at(17, 42, 0, 0)
+fn now() -> ZonedDateTime {
+    date(2025, 11, 5).at(17, 42, 0, 0).in_tz("UTC").unwrap()
 }
 
 fn bar(app: &App, width: u16) -> Buffer {
     let mut terminal = Terminal::new(TestBackend::new(width, 1)).unwrap();
     terminal
-        .draw(|frame| render_bar(frame, app, frame.area(), now()))
+        .draw(|frame| render_bar(frame, app, frame.area(), &now()))
         .unwrap();
     terminal.backend().buffer().clone()
 }

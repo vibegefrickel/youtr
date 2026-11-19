@@ -7,6 +7,7 @@ use ratatui::{
     style::{Color, Modifier, Style, Stylize},
     widgets::{Block, Paragraph},
 };
+use tuilibr::time::{self, AgeStyle, LengthStyle};
 use unicode_width::UnicodeWidthStr as _;
 
 use crate::{
@@ -172,7 +173,7 @@ fn draw_cell(
     };
     let line = format::cut(&video.title, usize::from(title.width));
     frame.render_widget(Paragraph::new(line).style(text), title);
-    let age = format::age(video.published, now);
+    let age = time::age(video.published, now, AgeStyle::Plain);
     let parts: Vec<&str> = [state.watched.then_some("●"), state.marker, Some(&age)]
         .into_iter()
         .flatten()
@@ -181,7 +182,10 @@ fn draw_cell(
     // The length shows before the play how much time the video takes. A narrow cell drops it,
     // so the age never gets cut.
     if let Some(seconds) = video.duration {
-        let with_length = format!("{line} · {}", format::duration(seconds));
+        let with_length = format!(
+            "{line} · {}",
+            time::media_length(u64::from(seconds), LengthStyle::Short)
+        );
         if with_length.width() <= usize::from(meta.width) {
             line = with_length;
         }

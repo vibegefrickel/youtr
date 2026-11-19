@@ -3,6 +3,7 @@
 
 use jiff::Timestamp;
 use ratatui::{Frame, layout::Rect, text::Span};
+use tuilibr::time::{self, AgeStyle};
 
 use crate::{
     model::{ChannelFeed, Video},
@@ -12,7 +13,6 @@ use crate::{
             PINNED_ROWS,
             pictures::{EntryPicture, Pictures, draw_stand_in},
         },
-        format,
         frame::{self, EntryView},
     },
 };
@@ -32,7 +32,7 @@ impl Entry<'_> {
     /// The age of the newest video, empty before the first video.
     pub(super) fn age(&self, now: Timestamp) -> String {
         self.latest
-            .map_or_default(|video| format::age(video.published, now))
+            .map_or_default(|video| time::age(video.published, now, AgeStyle::Plain))
     }
 
     /// The cache key and the URL of the picture. When the channel page names the avatar, the

@@ -16,6 +16,7 @@ use crate::{
 };
 
 mod answers;
+mod clock;
 mod commands;
 mod downloads;
 mod events;
