@@ -54,29 +54,8 @@ deny:
 outdated:
     cargo update --dry-run --verbose 2>&1 | grep -E '^\s*(Updating|Unchanged)' || true
 
-# A copied directory must match its SOURCE: each file must match its sha256 there, and SOURCE
-# must name each file.
-_copy-check dir message:
-    #!/usr/bin/env zsh
-    set -euo pipefail
-    cd {{quote(dir)}}
-    if ! shasum -a 256 -c --quiet SOURCE; then
-        print -u2 -- {{quote(message)}}
-        exit 1
-    fi
-    for file in **/*(.N); do
-        [[ "$file" == SOURCE || "${file:t}" == .DS_Store ]] && continue
-        if ! awk -v file="$file" '$2 == file { found = 1 } END { exit !found }' SOURCE; then
-            print -u2 -- "{{dir}}/$file is missing from SOURCE. {{message}}"
-            exit 1
-        fi
-    done
-
-# src/pictures and the fixtures of its tests are copies of the master copy of the picture module.
-pictures-check: (_copy-check "src/pictures" "src/pictures is a copy. Change the master copy of the picture module, then run its sync.") (_copy-check "tests/fixtures" "tests/fixtures is a copy. Change the fixtures of the master copy of the picture module, then run its sync.")
-
 # The full gate.
-check: fmt-check pictures-check lint test doc deny
+check: fmt-check lint test doc deny
 
 # Release build.
 build:

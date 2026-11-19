@@ -36,9 +36,6 @@ meta_variable_misuse = "warn"
 macro_use_extern_crate = "warn"
 missing_abi = "warn"
 non_ascii_idents = "warn"
-# The picture module gates its native decoders on `heic`, `jxl` and `turbo`. youtr has no such
-# feature (it links no native library), so rustc must know the names without a feature.
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("heic", "jxl", "turbo"))'] }
 
 [lints.rustdoc]
 broken_intra_doc_links = "warn"
@@ -122,21 +119,6 @@ cast_precision_loss = "allow"
 large_futures = "allow"
 assert_is_empty = "allow"
 
-[features]
-# The parts of the Kitty frame engine of the picture module that youtr calls: the flush, the
-# events and the overlay without pictures.
-default = ["kitty-flush", "kitty-events", "kitty-overlay"]
-kitty-flush = []
-kitty-events = []
-kitty-layers = []
-kitty-overlay = []
-kitty-placing = []
-kitty-pass-bytes = []
-kitty-store = []
-# The picture module gates its `sips` route on this feature. youtr decodes JPEG, PNG and WebP
-# thumbnails only, so the feature stays off.
-sips = ["dep:tempfile"]
-
 [dependencies]
 anyhow = "1"
 clap = { version = "4.6", features = ["derive"] }
@@ -156,29 +138,19 @@ toml = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-width = "0.2"
-# The shared screen frame of the sibling checkout `../tuilibr`: the split, the boxes, the entry,
-# the header, the status bar and the help box. Later the picture module too.
+# The shared screen frame and the picture module of the sibling checkout `../tuilibr`. youtr
+# turns no decoder feature on: it links no native library, and YouTube serves JPEG, WebP and PNG,
+# which the pure Rust decoders of the crate read.
 tuilibr = { path = "../tuilibr" }
-
-# The picture module (`src/pictures/`, a copy of a master module): the versions of the master.
-# youtr links no native library, so the HEIC, JPEG XL and libjpeg-turbo routes stay out.
-# The Kitty graphics commands send the pixels in base64.
-base64 = "0.23"
-fast_image_resize = "6.1"
-# Thumbnail decoding. YouTube serves JPEG and WebP, and avatars can be PNG. The other decoders are
-# pure Rust: the tests of the picture module encode and decode them.
-image = { version = "0.25.10", default-features = false, features = ["bmp", "exr", "gif", "hdr", "ico", "jpeg", "png", "qoi", "tga", "tiff", "webp"] }
-kamadak-exif = "0.6"
+# The LRU of the thumbnail cache.
 lru = "0.19"
-moxcms = "0.9.2"
-rayon = "1.12"
-# `poll` on the tty for the answer of the Kitty probe. crossterm uses the same version.
-rustix = { version = "1", features = ["event"] }
-# The temp TIFF of the `sips` route.
-tempfile = { version = "3.27", optional = true }
 
 [dev-dependencies]
+# The test images of the thumbnail cache.
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 tempfile = "3.27"
+# `test-support` builds the test-only items of the picture module, such as `Screen::self_checks`.
+tuilibr = { path = "../tuilibr", features = ["test-support"] }
 
 # Image decoding is slow without optimizations, also in debug builds and tests.
 [profile.dev.package."*"]

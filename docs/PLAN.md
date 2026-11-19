@@ -3,24 +3,24 @@
 ## Handoff
 
 - Date: 2026-11-19
-- Commit: 4e6234b
+- Commit: 6fea62a
 - Done: M15, the maximal layout (`layout`, key `B`, rounded pane boxes, a green box for the
   focus). The pictures of a pane without the focus are dimmed in both layouts.
 - Done: M16, jiff 1 replaces chrono (RUSTSEC-2026-0543). `deny.toml` ignores no advisory.
-- Done: the help box and the downloads window have the title after one line cell and one cell
-  of padding on every side. The fit tests moved from 80x24 to 80x26.
-- Done: M17, phase 1 of the crate plan. The frame comes from `../tuilibr` (path dependency).
-  `src/tui/frame/`, `just frame-check` and `unicode-segmentation` are gone. `deny.toml` allows
-  the wildcard path dependency. The symlink `~/.herdr/worktrees/youtr/tuilibr` exists for
-  workers. The orchestrating session of the crate plan has the youtr export list for phase 3.
-- Open (agent): phase 3 of the crate plan, the picture module. The steps are under "Open work".
-  The gate is the test matrix of the sibling that owns the module, and the named crate commit.
-- Open (user): `git init` and the first commit in `../tuilibr`, then the sibling app, then
-  youtr (M17). The path dependency builds against the working tree, so the order matters only
-  for the history.
-- Health: `just check` passes with 526 tests on 2026-11-19 (31 frame tests moved to the crate).
-  `cargo deny` warns about 5 duplicate crates. One process test of the download module failed
-  once under load and passed 3 reruns (`a_dropped_download_stops_the_children_of_yt_dlp`).
+- Done: M17, the crate `tuilibr` (`../tuilibr`, path dependency). Phase 1: the frame
+  (`7a7499c`). Phase 4a: the box of the help and the downloads window is `dialog_box`
+  (`6fea62a`). Phase 3, uncommitted: the picture module comes from the crate (tuilibr
+  `1840c09`). `src/pictures/`, `tests/fixtures/`, `just pictures-check`, the features and the
+  picture dependencies are gone. `main` sets the app name, so the cache key stays
+  `youtr-thumbnail-v22`. The dev-dependency turns on `test-support`.
+- Open (agent): none. Phases 4 and 5 of the crate plan come step by step from the orchestrating
+  session (`../tuilibr/docs/plan.md`).
+- Open (user): commit phase 3 after tuilibr `1840c09` is in. Run youtr once in Ghostty: the
+  thumbnails must come from the warm cache, and the pictures must look as before.
+- Health: `just check` passes with 288 tests on 2026-11-19 (238 module tests moved to the
+  crate). `cargo deny` warns about 5 duplicate crates. The download test
+  `a_dropped_download_stops_the_children_of_yt_dlp` fails under a machine load above 20 and
+  passes alone: its 5 second start wait is short.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
@@ -263,10 +263,8 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
                    window), mouse/ (handler, layout), draw/ (layout and pane boxes, channels,
                    header, grid, pictures and the frame adapter, downloads window, status bar),
                    keys, format, help
-../tuilibr/        the shared screen frame, a sibling crate (path dependency)
-src/pictures/      the shared picture module (decode, resize, shape, jobs, the Kitty layer), a
-                   copy of a master module (SOURCE holds the sha256 of each file)
-tests/fixtures/    the picture files of the tests of the picture module, a copy (SOURCE)
+../tuilibr/        the shared screen frame and the picture module, a sibling crate (path
+                   dependency)
 ```
 
 ## The screen
@@ -525,24 +523,22 @@ the help and the downloads window too.
   sibling checkout `../tuilibr` (path dependency, phase 1 of `../tuilibr/docs/plan.md`).
   `src/tui/frame/`, its `SOURCE`, `just frame-check` and `unicode-segmentation` are gone. No
   call site changed, because `pub(crate) use tuilibr::frame;` keeps the path. The 31 frame
-  tests run in the crate. youtr has 526 tests.
+  tests run in the crate. youtr has 526 tests. Phase 4a renamed the box of the help and the
+  downloads window to `dialog_box`. Phase 3 (2026-11-19, tuilibr `1840c09`): the picture module
+  comes from the crate too. `src/pictures/`, `tests/fixtures/`, `just pictures-check`, the
+  `kitty-*` and `sips` features, the `unexpected_cfgs` entry and the picture dependencies are
+  gone. `lru` stays for the thumbnail cache, `image` as a dev-dependency for the test images.
+  `pub(crate) use tuilibr::pictures;` keeps every path, and the first line of `main` sets the app
+  name, so the thumbnail cache key stays `youtr-thumbnail-v22`. The dev-dependency turns on
+  `test-support` for `Screen::self_checks`. youtr has 288 tests.
 
 ## Open work
 
 The maintainer tests youtr until the end of 2026.
 
-- **Phase 3 of the crate plan: the picture module.** When `../tuilibr` holds `pictures` and the
-  orchestrating session names the commit, youtr: adds the features of the crate that it needs
-  (none of `turbo`, `heic`, `jxl`, `sips`); replaces `mod pictures;` and its `#[expect]` with
-  `pub(crate) use tuilibr::pictures;`; deletes `src/pictures/`, `tests/fixtures/`,
-  `just pictures-check` and `_copy-check`, the `kitty-*` and `sips` features and the
-  `unexpected_cfgs` entry; moves `base64`, `fast_image_resize`, `image`, `kamadak-exif`, `lru`,
-  `moxcms`, `rayon`, `rustix` and `tempfile` out of `Cargo.toml`; runs `just check`. The items
-  that youtr imports from the module: `kitty::{KittyBackend, Pixels, Transfer}`,
-  `kitty::answers::{Answer, AnswerKeys, KeyRead, ANSWER_WAIT}`, `kitty::screen::{Placements,
-  Screen}`, `kitty::query::{LateAnswers, query_cell_size_and_probe, window_cell_pixel_size}`,
-  `shape::copies::{Bitmap, Kind}` and `decode::screen::load_for_screen`. The crate must export
-  them. The gate is the test matrix of the sibling that owns the module.
+- **Phases 4 and 5 of the crate plan.** The other shared parts (the terminal setup with the
+  Kitty probe and the late answers first) move one at a time, and the git dependency form comes
+  with the repository on codeberg. The orchestrating session of the crate names each step.
 - **Worker worktrees and the path dependency.** A herdr worker builds in
   `~/.herdr/worktrees/youtr/<branch>`, where `../tuilibr` does not resolve. Before the first
   worker, the orchestrator makes one symlink `~/.herdr/worktrees/youtr/tuilibr` to
@@ -550,4 +546,4 @@ The maintainer tests youtr until the end of 2026.
 
 The maintainer keeps the cap of 4 MB of new pixels per update (decision of 2026-11-11). A
 transfer stays silent (`q=2`), and a placement that the terminal drops without an answer
-stays gone until the picture moves. The master copy of the module owns that case.
+stays gone until the picture moves. The picture module of the crate owns that case.

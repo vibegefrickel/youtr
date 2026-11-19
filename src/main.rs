@@ -9,14 +9,7 @@ mod http;
 mod model;
 mod msg;
 mod paths;
-// The copy of the picture module. youtr calls a part of it. The sync of the master copy keeps
-// the files equal, so the module holds no lint level of its own.
-#[expect(
-    dead_code,
-    unused_imports,
-    reason = "youtr uses a part of the picture module"
-)]
-mod pictures;
+pub(crate) use tuilibr::pictures;
 mod player;
 mod store;
 mod thumbs;
@@ -61,6 +54,8 @@ pub(crate) fn install_tls_provider() {
 /// The tokio runtime wraps everything, so the channel lists, the thumbnail downloads and the
 /// yt-dlp processes share one executor with the TUI loop.
 fn main() -> anyhow::Result<()> {
+    // The cache key, the thread names and the temp files of the picture module carry the app name.
+    pictures::names::set_app_name(env!("CARGO_PKG_NAME"));
     let cli = Cli::parse();
     let paths = Paths::from_env()?;
     init_logging(&paths)?;
