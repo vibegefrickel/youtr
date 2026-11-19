@@ -3,32 +3,21 @@
 ## Handoff
 
 - Date: 2026-11-19
-- Commit: 3ec2f16
-- Done: M15, the maximal layout. M16, jiff replaces chrono. The details are in the milestones.
-- Done: M17, the crate `tuilibr` (`../tuilibr`, path dependency). Phase 1: the frame
-  (`7a7499c`). Phase 4a: `dialog_box` (`6fea62a`). Phase 3: the picture module (`4ef19f3`,
-  `dbf22b5`). Phase 4c, the highlights take `frame::accent()`, the bright white, and phase 4b,
-  the `Section` lifetime and `keep_end` (`1d2595e`). Phase 4 step 1, the terminal session, the
-  start queries and the late answer filter (`492536c`, tuilibr `ea4c8ad`); youtr takes the
-  detected transfer instead of direct data, the decision of the maintainer. The panic hook of
-  the crate with a log line for a background panic (`d11087d`, tuilibr `f00cbaf`).
-- Done: a lock update by a sibling worker (`c740bd3`). Rust 1.100 with `map_or_default`, the
-  lint union of the crate with the complexity threshold 25 (`ee7099a`). The skip list of
-  cargo deny (`66395af`). The shared pre-commit hook of the dotfiles replaces the local hook
-  and `just hooks` (`3ec2f16`).
-- Done, uncommitted: the stricter checks of the crate plan. `[lints.cargo] unused_dependencies`,
-  five rust lints, two rustdoc lints and ten clippy restriction lints; `CARGO_BUILD_WARNINGS=deny`
-  in the justfile; the `audit` recipe; the nextest `ci` profile. The lints found ten
-  `assert!(x.is_err())` in tests, now `unwrap_err()`, and five `name.rs` beside `name/`, now
-  `name/mod.rs`. `brew install taplo typos-cli cargo-shear` for `just audit`.
+- Commit: 6cec730
+- Done: M17, the crate `tuilibr` (`../tuilibr`, path dependency): the frame, `dialog_box`, the
+  picture module, the accent (the bright white), the `Section` lifetime and `keep_end`, the
+  terminal session with the start queries and the late answer filter, and the panic hook with
+  a log line for a background panic. youtr takes the detected transfer instead of direct data,
+  the decision of the maintainer. youtr builds against tuilibr `f00cbaf` or later.
+- Done: the checks of the crate plan: Rust 1.100, the restriction lints, the cargo deny skip
+  list, five modules as `name/mod.rs`, and the shared `audit` in `just check` (`6cec730`).
 - Open (agent): none. The next step of the crate plan comes from the orchestrating session.
 - Open (user): run youtr in Ghostty and in Ghostty inside herdr. The pictures use a temp file
-  transfer now, so they must stay on scroll, resize and focus change. The selection, the
-  focused box, the pill and the grid cursor must show the bright white. The log line
-  `the answers of the terminal` names the transfer.
-- Health: `just check` passes with 286 tests on 2026-11-19, with no cargo deny warning. The
-  download test `a_dropped_download_stops_the_children_of_yt_dlp` fails under a machine load
-  above 20 and passes alone: its 5 second start wait is short.
+  transfer now and must stay on scroll, resize and focus change. The highlights must show the
+  bright white, and the log line `the answers of the terminal` names the transfer.
+- Health: `just check` passes with 286 tests on 2026-11-19, the audit and cargo deny without a
+  warning. The download test `a_dropped_download_stops_the_children_of_yt_dlp` fails under a
+  machine load above 20 and passes alone: its 5 second start wait is short.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
@@ -308,8 +297,8 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
   alpha: the channel entries, or the header picture (`frame::draw_dimmed_header`) and the grid
   thumbnails. In the focused pane, the selected channel entry and the selected
   title of the downloads window get the accent ground, as the active herdr tab. The accent of the
-  frame (`frame::accent()`) colours everything active: the selected row, the focused pane box,
-  the pill and the cursor frame of the grid. It is the bright white of the palette, `Color::White`
+  frame (`frame::accent()`) colours everything active: the selected row, the focused pane box
+  and the cursor frame of the grid. It is the bright white of the palette, `Color::White`
   (slot 15), with `Color::Black` (slot 0) as the text on it. youtr uses the palette slots, not an
   RGB value, so every terminal theme keeps its own colours. A highlight of the active state goes
   through `frame::selection()`, `unfocused_selection()`, `pill()`, `selected_pill()` or
@@ -325,8 +314,8 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
   column after it. The pane has no padding. The picture takes the columns that come closest to a
   square for the font: 4 for a cell of 1:2 to 1:2.2, more for a taller cell.
 - The first row shows the name and the count of unwatched videos as a pill at the right edge: bold
-  black on the accent, and on the selected focused row the pill turns around, the accent on black
-  (`frame::selected_pill`). While the count is above zero, the name is bold. The name of the selected entry
+  black on the normal green of the palette (slot 2), on every row (`frame::pill`). A count is a
+  mark, not the active state, so it takes no accent. While the count is above zero, the name is bold. The name of the selected entry
   is always bold. youtr cuts a long name with `…`, but never the pill. The second row shows the age
   of the newest video.
 - The picture is the avatar. Until the channel page names it, and for the pinned entries, the
@@ -545,8 +534,8 @@ the help and the downloads window too.
   so the thumbnail cache key stays `youtr-thumbnail-v22`, also in the tests. The dev-dependency turns on
   `test-support` for `Screen::self_checks`. youtr has 288 tests. Phase 4c (2026-11-19): one
   accent for everything active, the bright white of the palette. The selected row and the
-  focused box take `frame::accent()` instead of `Gray` and `Green`, the pill turns around on the
-  selected row, and the cursor frame of the grid lost its yellow literal. The colour tests assert
+  focused box take `frame::accent()` instead of `Gray` and `Green`, and the cursor frame of the
+  grid lost its yellow literal. Later that day the unread pill became black on the normal green. The colour tests assert
   `frame::accent()`. Phase 4b (2026-11-19): `Section` carries a lifetime and `BarText` the field
   `keep_end`, two call sites in youtr. Phase 4, step 1 (2026-11-19): the terminal session, the
   start queries and the filter of the late answers come from the crate. `src/thumbs/terminal.rs`
@@ -556,7 +545,10 @@ the help and the downloads window too.
   filter closes a gap: a late OSC 10 answer of the start no longer reaches the keys. The panic
   hook is `install_panic_hook_with` of the crate: the UI thread gives the terminal back, and a
   panic of a background task goes to the log instead of a print on the screen. youtr has 286
-  tests.
+  tests. The checks of the crate plan (2026-11-19): Rust 1.100, the lint union with the
+  restriction lints, `CARGO_BUILD_WARNINGS=deny`, the skip list of cargo deny, and the shared
+  `audit` (taplo, the justfile format, typos, cargo-shear) at the end of `just check`. The
+  shared pre-commit hook of the dotfiles replaces the local hook.
 
 ## Open work
 
