@@ -3,21 +3,22 @@
 ## Handoff
 
 - Date: 2026-11-19
-- Commit: 6cec730
-- Done: M17, the crate `tuilibr` (`../tuilibr`, path dependency): the frame, `dialog_box`, the
-  picture module, the accent (the bright white), the `Section` lifetime and `keep_end`, the
-  terminal session with the start queries and the late answer filter, and the panic hook with
-  a log line for a background panic. youtr takes the detected transfer instead of direct data,
-  the decision of the maintainer. youtr builds against tuilibr `f00cbaf` or later.
-- Done: the checks of the crate plan: Rust 1.100, the restriction lints, the cargo deny skip
-  list, five modules as `name/mod.rs`, and the shared `audit` in `just check` (`6cec730`).
-- Open (agent): none. The next step of the crate plan comes from the orchestrating session.
-- Open (user): run youtr in Ghostty and in Ghostty inside herdr. The pictures use a temp file
-  transfer now and must stay on scroll, resize and focus change. The highlights must show the
-  bright white, and the log line `the answers of the terminal` names the transfer.
-- Health: `just check` passes with 286 tests on 2026-11-19, the audit and cargo deny without a
+- Commit: 7ffad30
+- Done: M17, the crate `tuilibr`: the frame, the pictures, the terminal session, the dialog
+  box, the white accent with a dim green unread pill, the omnibox with the question row and the
+  filter `TextField`, the shared `Layout` with maximal as default, and the time texts with the
+  minute clock. Three herdr workers with auto review (`da7afeb`, `fcdbb8a`, `3ad0212`).
+- Done: the checks of the crate plan, the shared `audit` in `just check`, the shared
+  pre-commit hook, and the audit line that skips a deleted script (`7ffad30`).
+- Open (agent): none. The next crate step comes from the orchestrating session.
+- Open (user): decide whether the bar hint of the `W` question goes, now that the question row
+  shows `y mark` and `esc keep`. Decide whether a short timer catches the minute after a Mac
+  wake when no focus event comes.
+- Open (user): run youtr in Ghostty and in herdr: the temp file transfer, the white highlights,
+  the green pill, the omnibox row with the filter cursor, the maximal default.
+- Health: `just check` passes with 293 tests on 2026-11-19, the audit and cargo deny without a
   warning. The download test `a_dropped_download_stops_the_children_of_yt_dlp` fails under a
-  machine load above 20 and passes alone: its 5 second start wait is short.
+  machine load above 20 and passes alone.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
