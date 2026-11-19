@@ -36,7 +36,6 @@ just test [FILTER]   # cargo nextest (falls back to cargo test)
 just test-online     # also the ignored tests that call youtube.com (YOUTR_TEST_ONLINE=1)
 just coverage        # line coverage summary (cargo-llvm-cov)
 just build | run | install | uninstall
-just hooks           # install the pre-commit hook (fmt + clippy). `git commit -n` skips it once
 just fmt | lint | doc | deny | outdated   # the single steps
 ```
 
@@ -155,7 +154,9 @@ docs/PLAN.md       the design, the milestones and the open questions
 ## Workflow for agents
 
 - Read `docs/PLAN.md` before a change. When a milestone closes, update `docs/PLAN.md`.
-- Run `just check` before you report. The pre-commit hook runs fmt and clippy only.
+- Run `just check` before you report. The shared pre-commit hook of the dotfiles
+  (`core.hooksPath`) runs `just check` on every commit. `SKIP_CHECK=1 git commit` or
+  `git commit -n` skips it once.
 - Workers of the herdr-worktrees skill follow `.claude/worker-rules.md`. They run no git and
   change no shared file.
 - The maintainer does all git work. Report the changed files and a Conventional Commits
