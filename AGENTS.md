@@ -30,7 +30,7 @@ It starts `yt-dlp` and `mpv` from PATH.
 ## Build, test, run
 
 ```sh
-just                 # = just check: fmt --check, clippy with denied warnings, nextest, rustdoc, cargo deny
+just                 # = just check: fmt --check, clippy with denied warnings, nextest, rustdoc, cargo deny, audit
 just fix             # clippy --fix + cargo fmt
 just test [FILTER]   # cargo nextest (falls back to cargo test)
 just test-online     # also the ignored tests that call youtube.com (YOUTR_TEST_ONLINE=1)

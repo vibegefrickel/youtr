@@ -1,0 +1,19 @@
+# The spelling check of typos-cli. The words below are names and domain terms, not typos.
+[default]
+# Escape sequences and git commit hashes are no words.
+extend-ignore-re = ["\\\\x1b\\[[0-9;?<>]*[a-zA-Z]", "\\b[0-9a-f]{7,40}\\b"]
+
+[default.extend-words]
+youtr = "youtr"
+tuilibr = "tuilibr"
+herdr = "herdr"
+ratatui = "ratatui"
+moxcms = "moxcms"
+flate = "flate"
+
+[default.extend-identifiers]
+# The tests write this misspelled config key on purpose: youtr must refuse an unknown key.
+grid_colums = "grid_colums"
+
+[files]
+extend-exclude = ["Cargo.lock", "target/**", "src/**/fixtures/**"]
