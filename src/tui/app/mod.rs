@@ -13,6 +13,8 @@ pub(crate) mod tests;
 
 use std::collections::HashSet;
 
+use tuilibr::text_field::TextField;
+
 use crate::{
     model::{ChannelFeed, ChannelId, VideoId},
     store::Store,
@@ -95,7 +97,7 @@ pub(crate) struct App {
     /// What takes the keys before the panes. `None` while the panes take them.
     pub(crate) overlay: Option<Overlay>,
     /// The `/` filter. The channel list shows only the names that contain it.
-    pub(crate) filter: String,
+    pub(crate) filter: TextField,
     /// Premieres, live streams and videos for members first. The grid hides them until the
     /// next start.
     pub(crate) not_out_yet: HashSet<VideoId>,
@@ -126,7 +128,7 @@ impl App {
             downloads: Downloads::default(),
             overlay: None,
             not_out_yet: HashSet::new(),
-            filter: String::new(),
+            filter: TextField::default(),
             mouse: MouseState::default(),
             layout: Layout::default(),
         };

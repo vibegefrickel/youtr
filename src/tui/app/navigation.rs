@@ -21,7 +21,7 @@ impl App {
                 return None;
             }
             Action::Back if !self.filter.is_empty() => {
-                self.set_filter(String::new());
+                self.set_filter("");
                 return None;
             }
             Action::Back => return Some(Command::Quit),

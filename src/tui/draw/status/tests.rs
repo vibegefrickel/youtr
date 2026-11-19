@@ -192,11 +192,17 @@ fn the_message_row_shows_an_error_in_red() {
     app.status.text = "refreshed".to_owned();
     let terminal = message(&app, 30);
     assert_eq!(row(&terminal).trim_end(), " refreshed");
-    assert_eq!(terminal.backend().buffer()[(1, 0)].fg, Color::Reset);
+    assert_eq!(
+        terminal.backend().buffer()[(1, 0)].fg,
+        frame::note().fg.unwrap_or_default()
+    );
     app.status.error = Some("download failed".to_owned());
     let terminal = message(&app, 30);
     assert_eq!(row(&terminal).trim_end(), " download failed");
-    assert_eq!(terminal.backend().buffer()[(1, 0)].fg, Color::Red);
+    assert_eq!(
+        terminal.backend().buffer()[(1, 0)].fg,
+        frame::alert().fg.unwrap_or_default()
+    );
 }
 
 #[test]
@@ -209,7 +215,10 @@ fn the_message_row_shows_the_filter_input() {
     }
     let terminal = message(&app, 30);
     assert_eq!(row(&terminal).trim_end(), " /ab");
-    assert_ne!(terminal.backend().buffer()[(1, 0)].fg, Color::Red);
+    assert_ne!(
+        terminal.backend().buffer()[(1, 0)].fg,
+        frame::alert().fg.unwrap_or_default()
+    );
     assert!(text(&bar(&app, 100)).starts_with(" FILTER "));
 }
 
@@ -217,5 +226,5 @@ fn the_message_row_shows_the_filter_input() {
 fn a_long_message_is_cut_with_an_ellipsis() {
     let mut app = App::new(Store::default(), 2);
     app.status.text = "one two three four five six".to_owned();
-    assert_eq!(row(&message(&app, 12)), " one two th…");
+    assert_eq!(row(&message(&app, 12)), " one two t… ");
 }

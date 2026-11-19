@@ -52,7 +52,7 @@ fn ctrl_c_quits_also_during_the_filter_input() {
     let mut session = session(dir.path(), true);
     press(&mut session, '/');
     press(&mut session, 'q');
-    assert_eq!(session.app.filter, "q", "q goes into the filter");
+    assert_eq!(session.app.filter.text(), "q", "q goes into the filter");
     let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
     assert!(session.on_event(&Event::Key(ctrl_c)));
 }
@@ -111,7 +111,7 @@ fn the_filter_input_takes_the_keys_until_enter() {
     session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
     press(&mut session, '/');
     press(&mut session, 'x');
-    assert_eq!(session.app.filter, "x");
+    assert_eq!(session.app.filter.text(), "x");
     let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
     assert!(!session.on_event(&Event::Key(enter)));
     assert!(!session.app.filtering());
@@ -154,7 +154,7 @@ fn b_toggles_the_layout_of_the_run_and_the_config_keeps_its_value() {
     press(&mut session, '/');
     press(&mut session, 'B');
     assert_eq!(
-        (session.app.layout, session.app.filter.as_str()),
+        (session.app.layout, session.app.filter.text()),
         (Layout::Maximal, "B")
     );
 }

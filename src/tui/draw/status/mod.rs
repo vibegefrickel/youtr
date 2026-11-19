@@ -8,14 +8,13 @@ use ratatui::{
     Frame,
     layout::Rect,
     style::{Color, Style},
-    text::{Line, Span},
-    widgets::Paragraph,
+    text::Span,
 };
 
 use super::channels;
 use crate::tui::{
     app::{App, Mode},
-    frame::{self, BarText, BarView, ModeView, truncate_width},
+    frame::{self, BarText, BarView, ModeView, OmniboxView, Tone, truncate_width},
 };
 
 /// How many cells of the entry name the right edge shows.
@@ -51,36 +50,43 @@ fn render_bar(frame: &mut Frame<'_>, app: &App, area: Rect, now: DateTime) {
     frame::draw_bar(frame, view, area, 0);
 }
 
-/// The message row shows the filter input or the question. Else it shows the download progress
-/// with the error or with the status text. An error is red. A notice has the default text color.
+/// The message row goes through the shared omnibox. It shows the question or the typed filter.
+/// Else it shows the download progress with the error or with the status text. An error is red.
 pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
-    if let Some(view) = app.question_view() {
-        let inset = Rect::new(
-            area.x + 1,
-            area.y,
-            area.width.saturating_sub(1),
-            area.height,
-        );
-        frame::draw_question(frame, inset, &view);
-        return;
-    }
-    let status = &app.status;
-    let style = if status.error.is_some() && status.question.is_none() {
-        Style::new().fg(Color::Red)
-    } else {
-        Style::new()
-    };
-    let text = status
+    let inset = Rect::new(
+        area.x + 1,
+        area.y,
+        area.width.saturating_sub(1),
+        area.height,
+    );
+    let text = app
+        .status
         .left(app.downloads.queue.len())
         .lines()
         .collect::<Vec<_>>()
         .join(" ");
-    let width = usize::from(area.width).saturating_sub(1);
-    let line = Line::from(vec![
-        Span::raw(" "),
-        Span::styled(truncate_width(&text, width), style),
-    ]);
-    frame.render_widget(Paragraph::new(line), area);
+    let view = if let Some(question) = app.question_view() {
+        OmniboxView::Question(question)
+    } else if app.filtering() {
+        OmniboxView::Typed {
+            prompt: Span::raw("/"),
+            field: &app.filter,
+            right: None,
+            cursor: true,
+        }
+    } else {
+        let tone = if app.status.error.is_some() {
+            Tone::Alert
+        } else {
+            Tone::Note
+        };
+        OmniboxView::Status {
+            text: &text,
+            tone,
+            keep_end: false,
+        }
+    };
+    frame::draw_omnibox(frame, inset, &view);
 }
 
 /// The color of the mode block names the mode without the text. NORMAL gets the accent, the

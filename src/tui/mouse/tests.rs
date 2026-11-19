@@ -170,7 +170,7 @@ fn a_click_closes_the_help_cancels_a_question_and_ends_the_filter() {
     app.filter_key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
     app.mouse(click(MouseButton::Left, at), now);
     assert!(!app.filtering());
-    assert_eq!(app.filter, "b");
+    assert_eq!(app.filter.text(), "b");
 }
 
 #[test]

@@ -32,8 +32,8 @@ fn mark_all_asks_first_and_any_other_key_cancels() {
     app.downloads.files.insert(VideoId::new("UC1-0"));
     assert_eq!(app.apply(Action::MarkAllWatched), None);
     assert_eq!(
-        app.status.left(0),
-        "mark 2 videos as watched and erase 1 file?"
+        app.status.question.as_deref(),
+        Some("mark 2 videos as watched and erase 1 file?")
     );
     assert_eq!(app.apply(Action::Quit), None);
     assert_eq!(app.status.question, None);
@@ -54,7 +54,10 @@ fn mark_all_skips_the_videos_that_are_not_out_yet() {
     let mut app = grid(3);
     app.not_out_yet.insert(VideoId::new("UC1-0"));
     app.apply(Action::MarkAllWatched);
-    assert_eq!(app.status.left(0), "mark 2 videos as watched?");
+    assert_eq!(
+        app.status.question.as_deref(),
+        Some("mark 2 videos as watched?")
+    );
     let Some(Command::MarkedAll(videos)) = app.apply(Action::Yes) else {
         panic!("`y` confirms the marks");
     };

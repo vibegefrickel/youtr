@@ -92,9 +92,16 @@ fn a_question_keeps_its_color_next_to_an_error() {
             .unwrap();
         terminal.backend().buffer()[(1, 23)].fg
     };
-    assert_eq!(status_color(&mut terminal, &mut app), Color::Red);
+    assert_eq!(
+        status_color(&mut terminal, &mut app),
+        frame::alert().fg.unwrap_or_default()
+    );
     app.status.question = Some("mark 2 videos as watched?".to_owned());
-    assert_ne!(status_color(&mut terminal, &mut app), Color::Red);
+    app.overlay = Some(Overlay::Confirm(Vec::new()));
+    assert_ne!(
+        status_color(&mut terminal, &mut app),
+        frame::alert().fg.unwrap_or_default()
+    );
 }
 
 #[test]
@@ -112,4 +119,19 @@ fn the_question_row_shows_the_text_and_the_answers() {
         row.contains("y mark") && row.contains("esc keep"),
         "{row:?}"
     );
+}
+
+#[test]
+fn the_typed_filter_row_shows_the_slash_the_text_and_the_cursor() {
+    let (mut terminal, mut app) = drawn_screen(80, 24);
+    app.apply(Action::Filter);
+    for character in "ab".chars() {
+        let key = crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Char(character));
+        app.filter_key(key);
+    }
+    redraw(&mut terminal, &mut app);
+    let row = row_of(&terminal, 23);
+    assert!(row.starts_with(" /ab"), "{row:?}");
+    let position = terminal.get_cursor_position().unwrap();
+    assert_eq!((position.x, position.y), (4, 23));
 }

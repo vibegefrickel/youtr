@@ -137,7 +137,7 @@ async fn a_key_between_two_answers_reaches_the_app_in_order() {
         &mut answer_keys,
         keys(&typed)
     ));
-    assert_eq!(session.app.filter, "xyz");
+    assert_eq!(session.app.filter.text(), "xyz");
     assert_eq!(answer_keys.wait(Instant::now()), None);
 }
 
@@ -165,7 +165,7 @@ async fn a_lone_alt_underscore_comes_back_after_the_hold() {
         session.on_input(&mut thumbs, read),
         ControlFlow::Continue(true)
     );
-    assert_eq!(session.app.filter, "_");
+    assert_eq!(session.app.filter.text(), "_");
     assert_eq!(answer_keys.wait(start + ANSWER_WAIT), None);
 }
 
@@ -182,7 +182,7 @@ async fn a_backspace_gives_the_held_key_back_first() {
     )));
     assert!(input(&mut session, &mut thumbs, &mut answer_keys, events));
     // The `_` goes into the filter first, and the Backspace takes it out again.
-    assert_eq!(session.app.filter, "");
+    assert_eq!(session.app.filter.text(), "");
     assert!(session.app.filtering());
 }
 
@@ -196,7 +196,11 @@ async fn a_resize_inside_an_answer_lets_no_letter_through() {
     events.insert(5, Event::Resize(100, 40));
     events.insert(9, Event::FocusGained);
     assert!(input(&mut session, &mut thumbs, &mut answer_keys, events));
-    assert_eq!(session.app.filter, "", "the letters of the answer stay out");
+    assert_eq!(
+        session.app.filter.text(),
+        "",
+        "the letters of the answer stay out"
+    );
     assert_eq!(answer_keys.wait(Instant::now()), None, "the answer ended");
 }
 

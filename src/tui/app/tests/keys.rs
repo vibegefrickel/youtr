@@ -45,7 +45,7 @@ fn the_filter_narrows_the_channel_list_and_esc_clears_it() {
     for character in "ST".chars() {
         app.filter_key(key(KeyCode::Char(character)));
     }
-    assert_eq!(app.status.left(0), "/ST");
+    assert_eq!(app.filter.text(), "ST");
     let names = |app: &App| -> Vec<String> {
         app.order
             .iter()
@@ -63,7 +63,6 @@ fn the_filter_narrows_the_channel_list_and_esc_clears_it() {
     app.filter_key(key(KeyCode::Backspace));
     app.filter_key(key(KeyCode::Enter));
     assert!(!app.filtering());
-    assert_eq!(app.status.question, None);
     assert_eq!(app.status.text, "filter: S · Esc clears");
     assert_eq!(app.apply(Action::Back), None);
     assert_eq!(names(&app).len(), 3);
@@ -111,4 +110,23 @@ fn the_config_columns_stay_within_the_limits() {
         (MAX_COLUMNS, MAX_COLUMNS)
     );
     assert_eq!(App::new(Store::default(), 0).columns, 1);
+}
+
+#[test]
+fn a_word_delete_in_the_filter_narrows_the_list_again() {
+    let mut store = Store::default();
+    store.merge(feed("a", "Rick Beato", 1, 1));
+    store.merge(feed("b", "Steve Wallis", 1, 2));
+    let mut app = App::new(store, 2);
+    app.apply(Action::Filter);
+    for character in "steve x".chars() {
+        app.filter_key(KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE));
+    }
+    assert!(app.order.is_empty());
+    app.filter_key(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::CONTROL));
+    assert_eq!(app.filter.text(), "steve ");
+    assert_eq!(app.order.len(), 1);
+    app.filter_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+    assert_eq!(app.filter.text(), "");
+    assert_eq!(app.order.len(), 2);
 }

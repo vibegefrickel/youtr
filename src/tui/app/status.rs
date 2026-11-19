@@ -2,11 +2,11 @@
 
 use crate::{model::VideoId, tui::app::WindowCursor};
 
-/// A question wins over everything. The download progress shares the line with the error.
+/// The download progress shares the line with the error.
 /// When there is no error, the progress shares the line with the text.
 #[derive(Debug, Default)]
 pub(crate) struct Status {
-    /// A question that waits for `y`, or the filter while the user types it.
+    /// The `W` question that waits for `y`.
     pub(crate) question: Option<String>,
     pub(crate) text: String,
     pub(crate) error: Option<String>,
@@ -16,9 +16,6 @@ pub(crate) struct Status {
 impl Status {
     /// The line for the screen. `queued` is the length of the download queue.
     pub(crate) fn left(&self, queued: usize) -> String {
-        if let Some(question) = &self.question {
-            return question.clone();
-        }
         let progress = self.progress.as_ref().map(|progress| match queued {
             0 => progress.clone(),
             _ => format!("{progress} · {queued} queued"),
