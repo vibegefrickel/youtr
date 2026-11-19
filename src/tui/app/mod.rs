@@ -14,10 +14,9 @@ pub(crate) mod tests;
 use std::collections::HashSet;
 
 use crate::{
-    config::Layout,
     model::{ChannelFeed, ChannelId, VideoId},
     store::Store,
-    tui::{keys::Action, mouse::MouseState},
+    tui::{frame::Layout, keys::Action, mouse::MouseState},
 };
 
 pub(crate) use download_window::WindowCursor;
@@ -129,7 +128,7 @@ impl App {
             not_out_yet: HashSet::new(),
             filter: String::new(),
             mouse: MouseState::default(),
-            layout: Layout::Minimal,
+            layout: Layout::default(),
         };
         app.refresh_order();
         app
@@ -180,10 +179,7 @@ impl App {
 
     /// `B` switches between the two layouts. The config file keeps its own value.
     fn toggle_layout(&mut self) {
-        self.layout = match self.layout {
-            Layout::Minimal => Layout::Maximal,
-            Layout::Maximal => Layout::Minimal,
-        };
+        self.layout = self.layout.toggled();
     }
 
     /// Gives the action its meaning in the current pane.
@@ -197,17 +193,9 @@ impl App {
             Some(Overlay::Downloads(_)) => return self.apply_download_window(action),
             _ => {}
         }
-        // A question takes the next key: `y` confirms it, every other key cancels it.
-        if let Some(Overlay::Confirm(videos)) = self
-            .overlay
-            .take_if(|overlay| matches!(overlay, Overlay::Confirm(_)))
-        {
-            self.status.question = None;
-            if action == Action::Yes {
-                return Some(self.mark_all(videos));
-            }
-            "nothing marked".clone_into(&mut self.status.text);
-            return None;
+        // A mouse click reaches this branch as `Action::Back`: only `y` confirms, the rest cancels.
+        if matches!(self.overlay, Some(Overlay::Confirm(_))) {
+            return self.answer_question(action == Action::Yes);
         }
         match action {
             Action::Help => {

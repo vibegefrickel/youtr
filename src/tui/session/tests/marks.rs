@@ -14,7 +14,7 @@ fn shift_w_then_y_marks_the_entry_and_erases_only_its_files() {
     press(&mut session, 'W');
     assert_eq!(
         session.app.status.question.as_deref(),
-        Some("mark 2 videos as watched and erase 1 file? y/n")
+        Some("mark 2 videos as watched and erase 1 file?")
     );
     press(&mut session, 'y');
     assert_eq!(session.app.status.question, None);
@@ -26,6 +26,31 @@ fn shift_w_then_y_marks_the_entry_and_erases_only_its_files() {
             .iter()
             .all(|id| watched.contains(&VideoId::new(*id)))
     );
+}
+
+#[test]
+fn an_unmapped_key_cancels_the_question() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    press(&mut session, 'W');
+    assert!(session.app.question_view().is_some());
+    press(&mut session, 'x');
+    assert_eq!(session.app.question_view().map(|view| view.text), None);
+    assert_eq!(session.app.status.text, "nothing marked");
+    assert!(session.app.store.watched.is_empty());
+}
+
+#[test]
+fn an_answer_clears_the_old_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    session.app.status.error = Some("download failed".to_owned());
+    press(&mut session, 'W');
+    press(&mut session, 'x');
+    assert_eq!(session.app.status.error, None);
+    assert_eq!(session.app.status.left(0), "nothing marked");
 }
 
 #[test]

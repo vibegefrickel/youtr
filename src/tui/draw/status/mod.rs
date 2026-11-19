@@ -54,6 +54,16 @@ fn render_bar(frame: &mut Frame<'_>, app: &App, area: Rect, now: DateTime) {
 /// The message row shows the filter input or the question. Else it shows the download progress
 /// with the error or with the status text. An error is red. A notice has the default text color.
 pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
+    if let Some(view) = app.question_view() {
+        let inset = Rect::new(
+            area.x + 1,
+            area.y,
+            area.width.saturating_sub(1),
+            area.height,
+        );
+        frame::draw_question(frame, inset, &view);
+        return;
+    }
     let status = &app.status;
     let style = if status.error.is_some() && status.question.is_none() {
         Style::new().fg(Color::Red)

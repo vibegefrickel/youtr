@@ -117,6 +117,7 @@ fn drawn_screen(width: u16, height: u16) -> (Terminal<TestBackend>, App) {
     store.merge(feed("UC1", "Alpha", 4, 1));
     store.merge(feed("UC2", "Beta", 2, 3));
     let mut app = App::new(store, 3);
+    app.layout = frame::Layout::Minimal;
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     redraw(&mut terminal, &mut app);
     (terminal, app)

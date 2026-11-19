@@ -9,6 +9,7 @@ fn the_age_line_shows_the_length_when_the_cell_has_room() {
     alpha.videos[0].duration = Some(1365);
     store.merge(alpha);
     let mut app = App::new(store, 1);
+    app.layout = frame::Layout::Minimal;
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
     redraw(&mut terminal, &mut app);
     let text = screen(&terminal);
@@ -24,6 +25,7 @@ fn the_screen_shows_channels_titles_and_status() {
     store.merge(beta);
     store.watched.insert(VideoId::new("UC1-1"));
     let mut app = App::new(store, 3);
+    app.layout = frame::Layout::Minimal;
     app.downloads.files.insert(VideoId::new("UC2-0"));
     app.status.text = "refreshed 12:00".to_owned();
     let mut pictures = FakePictures::with("UC1-0");
@@ -80,6 +82,7 @@ fn the_screen_shows_channels_titles_and_status() {
 #[test]
 fn a_question_keeps_its_color_next_to_an_error() {
     let mut app = App::new(Store::default(), 2);
+    app.layout = frame::Layout::Minimal;
     app.status.error = Some("download failed".to_owned());
     let mut pictures = FakePictures::with("");
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
@@ -90,6 +93,23 @@ fn a_question_keeps_its_color_next_to_an_error() {
         terminal.backend().buffer()[(1, 23)].fg
     };
     assert_eq!(status_color(&mut terminal, &mut app), Color::Red);
-    app.status.question = Some("mark 2 videos as watched? y/n".to_owned());
+    app.status.question = Some("mark 2 videos as watched?".to_owned());
     assert_ne!(status_color(&mut terminal, &mut app), Color::Red);
+}
+
+#[test]
+fn the_question_row_shows_the_text_and_the_answers() {
+    let (mut terminal, mut app) = drawn_screen(80, 24);
+    app.apply(Action::MarkAllWatched);
+    redraw(&mut terminal, &mut app);
+    let row = row_of(&terminal, 23);
+    assert!(
+        row.starts_with(" mark "),
+        "the text starts at x = 1 in {row:?}"
+    );
+    assert!(row.contains("videos as watched?"), "{row:?}");
+    assert!(
+        row.contains("y mark") && row.contains("esc keep"),
+        "{row:?}"
+    );
 }

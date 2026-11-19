@@ -2,7 +2,10 @@
 
 use crate::{
     model::{ChannelFeed, VideoId},
-    tui::app::{App, Command, Overlay},
+    tui::{
+        app::{App, Command, Overlay},
+        frame,
+    },
 };
 
 impl App {
@@ -53,11 +56,37 @@ impl App {
             _ => format!(" and erase {files} file{}", plural(files)),
         };
         self.status.question = Some(format!(
-            "mark {} video{} as watched{erase}? y/n",
+            "mark {} video{} as watched{erase}?",
             videos.len(),
             plural(videos.len())
         ));
         self.overlay = Some(Overlay::Confirm(videos));
+    }
+
+    /// The view of the `W` question while it waits, so the draw and the answer share one view.
+    pub(crate) fn question_view(&self) -> Option<frame::QuestionView<'_>> {
+        let text = self.status.question.as_deref()?;
+        matches!(self.overlay, Some(Overlay::Confirm(_))).then_some(frame::QuestionView {
+            text,
+            answers: &[('y', "mark")],
+            cancel: "keep",
+        })
+    }
+
+    /// Ends the `W` question: the videos get the mark when `confirmed`, else nothing changes.
+    pub(crate) fn answer_question(&mut self, confirmed: bool) -> Option<Command> {
+        let Some(Overlay::Confirm(videos)) = self
+            .overlay
+            .take_if(|overlay| matches!(overlay, Overlay::Confirm(_)))
+        else {
+            return None;
+        };
+        self.status.question = None;
+        if confirmed {
+            return Some(self.mark_all(videos));
+        }
+        "nothing marked".clone_into(&mut self.status.text);
+        None
     }
 
     /// `w` for every video of the question.

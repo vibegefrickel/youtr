@@ -222,6 +222,15 @@ impl Session {
             self.app.filter_key(*key);
             return false;
         }
+        if let Some(view) = self.app.question_view() {
+            if key.kind == KeyEventKind::Release {
+                return false;
+            }
+            let confirmed = frame::question_answer(key, &view) == Some(frame::Choice::Picked(0));
+            self.app.status.error = None;
+            let command = self.app.answer_question(confirmed);
+            return self.run(command);
+        }
         let Some(action) = self.keys.action(*key) else {
             return false;
         };

@@ -9,6 +9,7 @@ fn a_long_name_never_cuts_the_unwatched_pill() {
     // The store keeps 100 videos per channel, so the count is 100.
     store.merge(feed("UC1", "Alpha Bravo Charlie Delta Echo", 120, 330));
     let mut app = App::new(store, 2);
+    app.layout = frame::Layout::Minimal;
     app.channel_cursor = PINNED;
     let mut pictures = FakePictures::with("");
     // A narrow screen stacks the panes, so the channel pane is 24 columns wide.
@@ -39,6 +40,7 @@ fn an_entry_without_unwatched_videos_has_no_pill_and_a_plain_name() {
     let mut store = Store::default();
     store.merge(feed("UC1", "Alpha", 2, 3));
     let mut app = App::new(store, 2);
+    app.layout = frame::Layout::Minimal;
     for video in app
         .videos()
         .iter()
@@ -75,6 +77,7 @@ fn the_pinned_entries_skip_a_video_that_is_not_out_yet() {
     let mut store = Store::default();
     store.merge(feed("UC1", "Alpha", 2, 1));
     let mut app = App::new(store, 2);
+    app.layout = frame::Layout::Minimal;
     let mut pictures = FakePictures::with(&boxed_key("UC1-0", (32, 32)));
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
     terminal
@@ -103,6 +106,7 @@ fn a_short_channel_pane_scrolls_the_pinned_entries_with_the_channels() {
             store.merge(feed(&format!("UC{index}"), name, 2, 1));
         }
         let mut app = App::new(store, 3);
+        app.layout = frame::Layout::Minimal;
         let mut terminal = Terminal::new(TestBackend::new(40, height)).unwrap();
         let last = app.order.len() + PINNED - 1;
         for cursor in (0..=last).chain((0..last).rev()) {
@@ -146,6 +150,7 @@ fn the_channel_pane_without_the_focus_places_the_dimmed_pictures() {
     let mut store = Store::default();
     store.merge(feed("UC1", "Alpha", 2, 1));
     let mut app = App::new(store, 2);
+    app.layout = frame::Layout::Minimal;
     let bright = boxed_key("UC1-0", (32, 32));
     let dark = boxed_key(&dimmed_key("UC1-0"), (32, 32));
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
@@ -172,6 +177,7 @@ fn a_terminal_without_the_kitty_protocol_gets_no_picture_box() {
     let mut store = Store::default();
     store.merge(feed("UC1", "Alpha", 4, 1));
     let mut app = App::new(store, 3);
+    app.layout = frame::Layout::Minimal;
     let (mut terminal, mut pictures) = (
         Terminal::new(TestBackend::new(120, 30)).unwrap(),
         FakePictures::without_protocol(),

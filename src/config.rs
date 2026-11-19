@@ -4,7 +4,9 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
+
+use tuilibr::frame::Layout;
 
 use crate::{model::Channel, paths::Paths};
 
@@ -29,18 +31,15 @@ pub(crate) struct Config {
     /// How many days back youtr downloads unwatched videos on its own. 0 turns it off.
     pub(crate) auto_download_days: u32,
     /// How the TUI frames its two panes. `B` switches it for one run.
+    #[serde(deserialize_with = "layout_from_text")]
     pub(crate) layout: Layout,
 }
 
-/// The frame of the channel pane and the video pane.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Layout {
-    /// One line between the panes, no boxes.
-    #[default]
-    Minimal,
-    /// Each pane in a rounded box with its title in the top border.
-    Maximal,
+/// Reads the layout through `FromStr`, so an unknown value stays an error.
+fn layout_from_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Layout, D::Error> {
+    String::deserialize(deserializer)?
+        .parse()
+        .map_err(serde::de::Error::custom)
 }
 
 impl Default for Config {
@@ -55,7 +54,7 @@ impl Default for Config {
             parallel_downloads: 4,
             grid_columns: 2,
             auto_download_days: 7,
-            layout: Layout::Minimal,
+            layout: Layout::default(),
         }
     }
 }
@@ -129,9 +128,9 @@ mod tests {
     }
 
     #[test]
-    fn layout_is_minimal_or_maximal() {
+    fn layout_is_maximal_by_default_or_minimal_or_maximal() {
         let parse = |text: &str| toml::from_str::<Config>(text).map(|config| config.layout);
-        assert_eq!(parse("").unwrap(), Layout::Minimal);
+        assert_eq!(parse("").unwrap(), Layout::Maximal);
         assert_eq!(parse("layout = \"minimal\"").unwrap(), Layout::Minimal);
         assert_eq!(parse("layout = \"maximal\"").unwrap(), Layout::Maximal);
         parse("layout = \"boxed\"").unwrap_err();

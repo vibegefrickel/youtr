@@ -8,6 +8,7 @@ fn the_help_screen_covers_the_panes_and_hides_the_pictures() {
     let mut store = Store::default();
     store.merge(feed("UC1", "Alpha", 2, 1));
     let mut app = App::new(store, 2);
+    app.layout = frame::Layout::Minimal;
     app.overlay = Some(Overlay::Help);
     let mut pictures = FakePictures::with("UC1-0");
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();

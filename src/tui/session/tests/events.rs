@@ -131,7 +131,7 @@ fn a_thumbnail_message_changes_no_state() {
 
 #[test]
 fn b_toggles_the_layout_of_the_run_and_the_config_keeps_its_value() {
-    use crate::config::Layout;
+    use crate::tui::frame::Layout;
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::below(dir.path(), dir.path().to_path_buf());
     let (tx, _messages) = mpsc::unbounded_channel();

@@ -7,6 +7,7 @@ fn a_tiny_terminal_draws_without_a_panic() {
     let mut store = Store::default();
     store.merge(feed("UC1", "Alpha", 4, 1));
     let mut app = App::new(store, 6);
+    app.layout = frame::Layout::Minimal;
     let mut pictures = FakePictures::with("UC1-0");
     for (width, height) in [(1, 1), (10, 3), (26, 8), (30, 12), (40, 6)] {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();

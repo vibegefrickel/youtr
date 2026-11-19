@@ -18,14 +18,11 @@ use ratatui::{
 
 pub(crate) use pictures::Pictures;
 
-use crate::{
-    config,
-    tui::{
-        app::{App, Mode, PINNED, Pane},
-        frame::{self, lines::rule},
-        help,
-        mouse::ScreenLayout,
-    },
+use crate::tui::{
+    app::{App, Mode, PINNED, Pane},
+    frame::{self, lines::rule},
+    help,
+    mouse::ScreenLayout,
 };
 
 /// The rows of the pinned entries and of the line under them.
@@ -107,12 +104,12 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
 /// the titled boxes of the maximal layout. The box of the pane with the focus is green.
 pub(super) fn draw_panes(
     buffer: &mut Buffer,
-    layout: config::Layout,
+    layout: frame::Layout,
     focus: Pane,
     area: Rect,
     list_shown: bool,
 ) -> Panes {
-    if layout == config::Layout::Minimal {
+    if layout == frame::Layout::Minimal {
         let (channels, split, videos) = frame::split(area, list_shown);
         frame::divider(buffer, split);
         return Panes {
