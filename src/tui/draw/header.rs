@@ -115,8 +115,7 @@ fn name_and_handle(entry: &Entry<'_>, feed: &ChannelFeed, width: usize) -> Vec<S
         .about
         .as_ref()
         .and_then(|about| about.handle.as_deref())
-        .map(|handle| format::cut(handle, room))
-        .unwrap_or_default();
+        .map_or_default(|handle| format::cut(handle, room));
     let mut spans = vec![name];
     if !handle.is_empty() {
         spans.extend([Span::raw("  "), handle.dim()]);

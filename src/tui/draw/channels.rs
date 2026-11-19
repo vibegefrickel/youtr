@@ -32,8 +32,7 @@ impl Entry<'_> {
     /// The age of the newest video, empty before the first video.
     pub(super) fn age(&self, now: Timestamp) -> String {
         self.latest
-            .map(|video| format::age(video.published, now))
-            .unwrap_or_default()
+            .map_or_default(|video| format::age(video.published, now))
     }
 
     /// The cache key and the URL of the picture. When the channel page names the avatar, the

@@ -34,8 +34,7 @@ impl App {
                 .collect(),
             Some(channel) => self
                 .feed(channel)
-                .map(|feed| feed.full_length().collect())
-                .unwrap_or_default(),
+                .map_or_default(|feed| feed.full_length().collect()),
         };
         videos.retain(|video| !self.not_out_yet.contains(&video.id));
         videos.sort_by_key(|video| std::cmp::Reverse(video.published));

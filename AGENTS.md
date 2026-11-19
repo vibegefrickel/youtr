@@ -59,8 +59,8 @@ level.
 
 ### Code style
 
-- **Functions stay small.** The clippy threshold for lines is 150. Functions take fewer than 7
-  arguments. A dispatcher is a thin `match` over methods.
+- **Functions stay small.** The clippy thresholds are 150 lines and a cognitive complexity of
+  25, as in the shared crate. Functions take fewer than 7 arguments. A dispatcher is a thin `match` over methods.
 - **Pure code motion stays pure.** A refactor does not change behavior. Features come
   separately.
 - **Idiomatic, short Rust.** Use `let else`, `is_some_and`, iterators and small functions. Give
