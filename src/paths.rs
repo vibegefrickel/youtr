@@ -215,7 +215,7 @@ mod tests {
     fn a_missing_or_empty_home_is_an_error() {
         let missing = Paths::from_vars(lookup(&[("YOUTR_HOME", "/tmp/x")])).unwrap_err();
         assert_eq!(missing.to_string(), "HOME is not set or empty");
-        assert!(Paths::from_vars(lookup(&[("HOME", "")])).is_err());
+        Paths::from_vars(lookup(&[("HOME", "")])).unwrap_err();
     }
 
     #[test]

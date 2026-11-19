@@ -25,7 +25,7 @@ async fn broken_cached_file_fails_and_is_deleted() {
     for _ in 0..10 {
         tokio::task::yield_now().await;
     }
-    assert!(rx.try_recv().is_err());
+    rx.try_recv().unwrap_err();
 }
 
 #[tokio::test]

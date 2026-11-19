@@ -125,7 +125,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
         std::fs::write(&path, "grid_colums = 3\n").unwrap();
-        assert!(read_toml::<Config>(&path).is_err());
+        read_toml::<Config>(&path).unwrap_err();
     }
 
     #[test]
@@ -134,7 +134,7 @@ mod tests {
         assert_eq!(parse("").unwrap(), Layout::Minimal);
         assert_eq!(parse("layout = \"minimal\"").unwrap(), Layout::Minimal);
         assert_eq!(parse("layout = \"maximal\"").unwrap(), Layout::Maximal);
-        assert!(parse("layout = \"boxed\"").is_err());
+        parse("layout = \"boxed\"").unwrap_err();
     }
 
     #[test]
@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn a_directory_in_place_of_the_file_is_a_read_error() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(read_toml::<Config>(dir.path()).is_err());
+        read_toml::<Config>(dir.path()).unwrap_err();
     }
 
     #[test]

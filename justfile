@@ -17,18 +17,21 @@ fmt:
 fmt-check:
     cargo fmt --check
 
-# Clippy over all targets. Every warning is an error. The lint table is in Cargo.toml.
+# Clippy over all targets. Every warning is an error here through `CARGO_BUILD_WARNINGS=deny`,
+# which changes no compiler flag, so rust-analyzer and the gate share their artifacts. The lint
+# table is in Cargo.toml.
 lint:
-    cargo clippy --release --all-targets -- -D warnings
+    CARGO_BUILD_WARNINGS=deny cargo clippy --release --all-targets
 
 # Apply the lint and formatting fixes that clippy and rustfmt can do on their own.
 fix:
     cargo clippy --release --all-targets --fix --allow-dirty --allow-staged
     cargo fmt
 
-# Tests through nextest, one process per test. Without nextest, `cargo test` runs.
+# Tests through nextest, one process per test. Without nextest, `cargo test` runs. The test
+# builds deny warnings too. youtr is a binary crate, so it has no doc tests to run.
 test *ARGS:
-    if command -v cargo-nextest >/dev/null; then cargo nextest run --release {{ARGS}}; else cargo test --release {{ARGS}}; fi
+    if command -v cargo-nextest >/dev/null; then CARGO_BUILD_WARNINGS=deny cargo nextest run --release {{ARGS}}; else CARGO_BUILD_WARNINGS=deny cargo test --release {{ARGS}}; fi
 
 # Also the ignored tests that talk to youtube.com (`YOUTR_TEST_ONLINE=1`).
 test-online *FILTER:
@@ -56,6 +59,15 @@ outdated:
 
 # The full gate.
 check: fmt-check lint test doc deny
+
+# The checks outside cargo: the TOML format, the justfile format, the spelling, the unused
+# dev-dependencies. `brew install taplo typos-cli cargo-shear` once. The recipe joins `check`
+# when it is clean in every repository.
+audit:
+    taplo fmt --check
+    just --fmt --check --unstable
+    typos
+    cargo shear
 
 # Release build.
 build:

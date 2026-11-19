@@ -164,6 +164,6 @@ mod tests {
     fn a_second_tls_provider_install_is_harmless() {
         install_tls_provider();
         install_tls_provider();
-        assert!(http::http_client(std::time::Duration::from_secs(1)).is_ok());
+        http::http_client(std::time::Duration::from_secs(1)).unwrap();
     }
 }

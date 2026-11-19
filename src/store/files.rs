@@ -63,7 +63,7 @@ mod tests {
     #[test]
     fn a_directory_in_place_of_the_file_is_a_read_error() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(read_json::<Vec<u8>>(dir.path()).is_err());
+        read_json::<Vec<u8>>(dir.path()).unwrap_err();
     }
 
     #[test]

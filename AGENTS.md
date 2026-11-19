@@ -30,13 +30,14 @@ It starts `yt-dlp` and `mpv` from PATH.
 ## Build, test, run
 
 ```sh
-just                 # = just check: fmt --check, the copy checks, clippy -D warnings, nextest, rustdoc, cargo deny
+just                 # = just check: fmt --check, clippy with denied warnings, nextest, rustdoc, cargo deny
 just fix             # clippy --fix + cargo fmt
 just test [FILTER]   # cargo nextest (falls back to cargo test)
 just test-online     # also the ignored tests that call youtube.com (YOUTR_TEST_ONLINE=1)
 just coverage        # line coverage summary (cargo-llvm-cov)
 just build | run | install | uninstall
 just fmt | lint | doc | deny | outdated   # the single steps
+just audit           # TOML and justfile format, spelling, unused dev-dependencies (taplo, typos, cargo-shear)
 ```
 
 Plain cargo works too. Homebrew's rustup is keg-only. Before you run cargo, run
@@ -81,10 +82,12 @@ level.
 
 ### Tests
 
-- Unit tests sit next to the code in a `tests` module. A large `tests` module goes into a sibling
-  `tests.rs` file (`#[cfg(test)] mod tests;`). If that file grows past about 300 lines, split it
-  into a `tests/` directory: `mod.rs` holds the shared helpers, and each topic gets one file.
-  Fixture files sit in a `fixtures/` directory of the module.
+- Unit tests sit next to the code in a `tests` module. A large `tests` module goes into its own
+  file `tests.rs` (`#[cfg(test)] mod tests;`), and the module becomes a directory: `name/mod.rs`
+  holds the code and `name/tests.rs` the tests. clippy (`self_named_module_files`) rejects a
+  `name.rs` next to a `name/` directory. If the tests grow past about 300 lines, split them into
+  a `tests/` directory: `mod.rs` holds the shared helpers, and each topic gets one file. Fixture
+  files sit in a `fixtures/` directory of the module.
 - No test calls youtube.com. A test that needs the network is `#[ignore]` and runs only with
   `just test-online`.
 - A test writes files only below a `tempfile::tempdir()`.
@@ -98,9 +101,9 @@ src/paths.rs       the XDG directories and the file names
 src/config.rs      config.toml (Config, Layout) and channels.toml (Channels)
 src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed
 src/msg.rs         Msg: what the background tasks send to the TUI loop
-src/http.rs        the HTTP client of avatars and thumbnails, and its test server (http/server.rs)
-src/feed/          the yt-dlp list (listing.rs), the refresh round (refresh.rs), the channel
-                   pages (avatar.rs), the Takeout import (import.rs)
+src/http/          the HTTP client of avatars and thumbnails (mod.rs), and its test server (server.rs)
+src/feed/          the yt-dlp list (listing/), the refresh round (refresh.rs), the channel
+                   pages (avatar/), the Takeout import (import.rs)
 src/store/         the store and the channel order (mod.rs), the merge (merge.rs), view.json
                    (view.rs), the JSON files (files.rs)
 src/thumbs/        the cache and its LRU (mod.rs), the download and the decode (load.rs)
@@ -122,9 +125,8 @@ docs/PLAN.md       the design, the milestones and the open questions
 - The Atom feeds of YouTube fail for most channels since 2026-11-07, so youtr does not use
   them. yt-dlp lists the `/videos` tab. That list holds 15 entries, and the store keeps older
   videos after a merge. The module `feed/` and the type `ChannelFeed` keep their old names.
-- `unused_crate_dependencies` is a warning, and `just check` makes it an error. The module
-  stubs hold `use crate_name as _;` lines for crates that no code uses yet. When your code uses
-  the crate, remove the line.
+- cargo denies a dependency that no target uses (`[lints.cargo] unused_dependencies`). It never
+  checks `[dev-dependencies]`; `just audit` runs cargo-shear for those.
 - The TUI owns stdout. Never print. Use `tracing`.
 - The frame, the picture module and the terminal session are the crate `tuilibr`
   (`pub(crate) use tuilibr::frame;` in `src/tui/mod.rs`, `pub(crate) use tuilibr::{pictures,

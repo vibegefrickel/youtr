@@ -1,5 +1,12 @@
-# nextest settings for `just test`.
+# The nextest profiles for `just test`. The default profile stops a hanging test; the `ci` profile
+# runs every test and writes a junit report: `cargo nextest run --profile ci`.
 
 [profile.default]
 # A test that hangs is a failure, not a stuck gate.
 slow-timeout = { period = "30s", terminate-after = 4 }
+
+[profile.ci]
+fail-fast = false
+
+[profile.ci.junit]
+path = "junit.xml"

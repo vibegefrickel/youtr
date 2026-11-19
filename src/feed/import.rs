@@ -105,12 +105,12 @@ mod tests {
 
     #[test]
     fn a_missing_id_column_is_an_error() {
-        assert!(read_rows("Channel Url,Channel Title\nhttp://x,One\n").is_err());
+        read_rows("Channel Url,Channel Title\nhttp://x,One\n").unwrap_err();
     }
 
     #[test]
     fn a_csv_without_rows_is_an_error() {
-        assert!(read_rows("Channel Id,Channel Url,Channel Title\n").is_err());
+        read_rows("Channel Id,Channel Url,Channel Title\n").unwrap_err();
     }
 
     #[test]

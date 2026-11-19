@@ -204,7 +204,7 @@ async fn a_resize_inside_an_answer_lets_no_letter_through() {
 async fn the_hold_ends_after_its_wait_and_no_hold_never_ends() {
     let quick = Duration::from_millis(5);
     let ended = tokio::time::timeout(Duration::from_secs(5), hold_end(Some(quick))).await;
-    assert!(ended.is_ok());
+    ended.unwrap();
     let ended = tokio::time::timeout(Duration::from_millis(50), hold_end(None)).await;
     assert!(ended.is_err(), "without a hold the branch stays quiet");
 }
