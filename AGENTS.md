@@ -135,6 +135,10 @@ docs/PLAN.md       the design, the milestones and the open questions
   `sips`. youtr turns none of them on. The dev-dependency turns on `test-support`, which builds
   the test-only items of the module such as `Screen::self_checks`. A `#[cfg(test)]` item of the
   crate is invisible to the tests of youtr.
+- `frame::accent()` is the one colour of everything active: the bright white of the palette.
+  A highlight of the active state goes through `frame::selection()`, `unfocused_selection()`,
+  `pill()`, `selected_pill()` or `accent()`, never through an own colour literal. A test asserts
+  `frame::accent()`, never a colour name.
 - `ThumbCache::new` sets the app name of the picture module, because every part of the module
   that reads the name runs behind the cache. The thumbnail cache key, the thread names and the
   temp files carry it, also in the tests. Without the call, the key says `tuilibr`.

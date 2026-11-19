@@ -66,8 +66,8 @@ fn the_pane_without_the_focus_dims_and_the_selected_channel_stays_marked() {
     let selected = cell(&terminal, 5, 0);
     assert_eq!(
         (selected.bg, selected.fg),
-        (Color::Gray, Color::Black),
-        "the accent ground of herdr in the focused pane"
+        (frame::accent(), Color::Black),
+        "the accent ground in the focused pane, as the active tab of herdr"
     );
     assert!(!selected.modifier.contains(Modifier::REVERSED));
     assert!(!selected.modifier.contains(Modifier::DIM));
@@ -103,7 +103,7 @@ fn the_pane_without_the_focus_dims_and_the_selected_channel_stays_marked() {
     );
     assert_eq!(
         cell(&terminal, videos.x + 1, 5).fg,
-        Color::Yellow,
+        frame::accent(),
         "the cursor frame"
     );
     for (x, y) in [(36, 0), (36, 4), (36, 27)] {

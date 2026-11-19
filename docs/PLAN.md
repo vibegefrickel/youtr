@@ -3,24 +3,23 @@
 ## Handoff
 
 - Date: 2026-11-19
-- Commit: 6fea62a
-- Done: M15, the maximal layout (`layout`, key `B`, rounded pane boxes, a green box for the
-  focus). The pictures of a pane without the focus are dimmed in both layouts.
+- Commit: c740bd3
+- Done: M15, the maximal layout (`layout`, key `B`, rounded pane boxes, the accent on the box
+  with the focus). The pictures of a pane without the focus are dimmed in both layouts.
 - Done: M16, jiff 1 replaces chrono (RUSTSEC-2026-0543). `deny.toml` ignores no advisory.
 - Done: M17, the crate `tuilibr` (`../tuilibr`, path dependency). Phase 1: the frame
   (`7a7499c`). Phase 4a: the box of the help and the downloads window is `dialog_box`
-  (`6fea62a`). Phase 3, uncommitted: the picture module comes from the crate (tuilibr
-  `1840c09`). `src/pictures/`, `tests/fixtures/`, `just pictures-check`, the features and the
-  picture dependencies are gone. `ThumbCache::new` sets the app name, so the cache key stays
-  `youtr-thumbnail-v22`. The dev-dependency turns on `test-support`.
-- Open (agent): none. Phases 4 and 5 of the crate plan come step by step from the orchestrating
-  session (`../tuilibr/docs/plan.md`).
-- Open (user): commit phase 3 after tuilibr `1840c09` is in. Run youtr once in Ghostty: the
+  (`6fea62a`). Phase 3: the picture module comes from the crate (`4ef19f3`, tuilibr `1840c09`).
+  `ThumbCache::new` sets the app name, so the cache key stays `youtr-thumbnail-v22`
+  (`dbf22b5`). The dev-dependency turns on `test-support`.
+- Done: a dependency worker of the sibling session updated `Cargo.lock` (`c740bd3`, 17
+  packages, `atomic` removed). Every root dependency and `rust-version = "1.99"` were current.
+- Open (agent): none. The next step of the crate plan comes from the orchestrating session.
+- Open (user): commit this handoff. Run youtr once in Ghostty after the module switch: the
   thumbnails must come from the warm cache, and the pictures must look as before.
-- Health: `just check` passes with 288 tests on 2026-11-19 (238 module tests moved to the
-  crate). `cargo deny` warns about 5 duplicate crates. The download test
-  `a_dropped_download_stops_the_children_of_yt_dlp` fails under a machine load above 20 and
-  passes alone: its 5 second start wait is short.
+- Health: `just check` passes with 288 tests on 2026-11-19. `cargo deny` warns about 5
+  duplicate crates. The download test `a_dropped_download_stops_the_children_of_yt_dlp`
+  fails under a machine load above 20 and passes alone: its 5 second start wait is short.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
@@ -287,8 +286,8 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
   from the grid and ends at the status bar. Every line is plain dark grey and has no joints.
 - The layout `maximal` puts the channel pane and the video pane in rounded boxes
   (`frame::split_boxed`, `frame::pane_box`). The title sits in the top border: "Channels" and
-  "Videos". The draw code gives the titles. The box with the focus is green, and the other box
-  and its title are `DarkGray`. The content of the box without the focus stays dimmed. The line
+  "Videos". The draw code gives the titles. The box with the focus takes the accent of the frame,
+  and the other box and its title are `DarkGray`. The content of the box without the focus stays dimmed. The line
   under the pinned entries and the rule under the header join the sides of their box with T
   pieces (`frame::join_rule`, `├────┤`) in the color of the box. `draw::draw` draws them after
   the dim. The boxes touch, with no divider column. The channel box keeps the width of
@@ -299,11 +298,15 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
   cannot reach a Kitty picture, so the pane without the focus places dimmed copies with half
   alpha: the channel entries, or the header picture (`frame::draw_dimmed_header`) and the grid
   thumbnails. In the focused pane, the selected channel entry and the selected
-  title of the downloads window get the accent ground of the active herdr tab. This ground is
-  `Color::Gray` (palette slot 7) with `Color::Black` (slot 0) as text. youtr uses the palette slots,
-  not an RGB value, so every terminal theme keeps its own colors. In the other pane, the entry keeps
-  a dark grey ground, so the entry of the grid stays visible. The yellow frame of the selected video
-  shows only in the focused grid.
+  title of the downloads window get the accent ground, as the active herdr tab. The accent of the
+  frame (`frame::accent()`) colours everything active: the selected row, the focused pane box,
+  the pill and the cursor frame of the grid. It is the bright white of the palette, `Color::White`
+  (slot 15), with `Color::Black` (slot 0) as the text on it. youtr uses the palette slots, not an
+  RGB value, so every terminal theme keeps its own colours. A highlight of the active state goes
+  through `frame::selection()`, `unfocused_selection()`, `pill()`, `selected_pill()` or
+  `accent()`, never through an own colour literal. The help headings stay yellow: they are no
+  highlight. In the other pane, the entry keeps a dark grey ground, so the entry of the grid stays
+  visible. The accent frame of the selected video shows only in the focused grid.
 - `All` and `Unwatched` stay at the top of the channel pane, with a line under them. Only the
   channels under that line scroll. If the pane has fewer than 7 rows, the pinned entries
   scroll with the channels and the line goes away. `All` shows the newest 200 full-length
@@ -313,7 +316,8 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
   column after it. The pane has no padding. The picture takes the columns that come closest to a
   square for the font: 4 for a cell of 1:2 to 1:2.2, more for a taller cell.
 - The first row shows the name and the count of unwatched videos as a pill at the right edge: bold
-  black on yellow. While the count is above zero, the name is bold. The name of the selected entry
+  black on the accent, and on the selected focused row the pill turns around, the accent on black
+  (`frame::selected_pill`). While the count is above zero, the name is bold. The name of the selected entry
   is always bold. youtr cuts a long name with `…`, but never the pill. The second row shows the age
   of the newest video.
 - The picture is the avatar. Until the channel page names it, and for the pinned entries, the
@@ -530,7 +534,12 @@ the help and the downloads window too.
   gone. `lru` stays for the thumbnail cache, `image` as a dev-dependency for the test images.
   `pub(crate) use tuilibr::pictures;` keeps every path, and `ThumbCache::new` sets the app name,
   so the thumbnail cache key stays `youtr-thumbnail-v22`, also in the tests. The dev-dependency turns on
-  `test-support` for `Screen::self_checks`. youtr has 288 tests.
+  `test-support` for `Screen::self_checks`. youtr has 288 tests. Phase 4c (2026-11-19): one
+  accent for everything active, the bright white of the palette. The selected row and the
+  focused box take `frame::accent()` instead of `Gray` and `Green`, the pill turns around on the
+  selected row, and the cursor frame of the grid lost its yellow literal. The colour tests assert
+  `frame::accent()`. Phase 4b (2026-11-19): `Section` carries a lifetime and `BarText` the field
+  `keep_end`, two call sites in youtr.
 
 ## Open work
 

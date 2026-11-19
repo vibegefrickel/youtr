@@ -1,4 +1,5 @@
-//! The maximal layout: each pane in a rounded box with its title, the box with the focus green.
+//! The maximal layout: each pane in a rounded box with its title, the accent on the box with the
+//! focus.
 
 use std::time::Instant;
 
@@ -67,12 +68,12 @@ fn the_maximal_layout_with_the_channels_focused_boxes_both_panes() {
 }
 
 #[test]
-fn the_maximal_layout_with_the_videos_focused_turns_the_video_box_green() {
+fn the_maximal_layout_with_the_videos_focused_gives_the_video_box_the_accent() {
     let (terminal, _app) = maximal_screen(100, 30, Pane::Videos);
     assert_eq!(cell(&terminal, 0, 0).fg, Color::DarkGray);
     assert_eq!(cell(&terminal, 3, 0).fg, Color::DarkGray, "the title");
-    assert_eq!(cell(&terminal, 36, 0).fg, Color::Green);
-    assert_eq!(cell(&terminal, 39, 0).fg, Color::Green, "the title");
+    assert_eq!(cell(&terminal, 36, 0).fg, frame::accent());
+    assert_eq!(cell(&terminal, 39, 0).fg, frame::accent(), "the title");
     assert_eq!(cells(&terminal, 39, 0, 6), "Videos");
     // The channel pane is dimmed, the video pane is not.
     assert!(cell(&terminal, 5, 1).modifier.contains(Modifier::DIM));
@@ -80,10 +81,10 @@ fn the_maximal_layout_with_the_videos_focused_turns_the_video_box_green() {
 }
 
 #[test]
-fn the_box_with_the_focus_is_green_and_the_joined_rule_keeps_the_box_color() {
+fn the_box_with_the_focus_has_the_accent_and_the_joined_rule_keeps_the_box_color() {
     for (pane, channels, videos) in [
-        (Pane::Channels, Color::Green, Color::DarkGray),
-        (Pane::Videos, Color::DarkGray, Color::Green),
+        (Pane::Channels, frame::accent(), Color::DarkGray),
+        (Pane::Videos, Color::DarkGray, frame::accent()),
     ] {
         let (terminal, _app) = maximal_screen(100, 30, pane);
         for (area, color) in [(CHANNEL_BOX, channels), (VIDEO_BOX, videos)] {
@@ -150,7 +151,7 @@ fn a_narrow_maximal_screen_stacks_the_boxes() {
 }
 
 #[test]
-fn without_the_list_the_video_box_takes_the_area_and_is_green() {
+fn without_the_list_the_video_box_takes_the_area_and_has_the_accent() {
     let area = Rect::new(0, 0, 100, 28);
     let mut buffer = Buffer::empty(area);
     let panes = draw_panes(
@@ -166,14 +167,14 @@ fn without_the_list_the_video_box_takes_the_area_and_is_green() {
     assert_eq!(buffer[(99, 27)].symbol(), "╯");
     assert_eq!(
         buffer[(0, 0)].fg,
-        Color::Green,
+        frame::accent(),
         "the only box has the focus"
     );
     // No pinned line, so only the header rule joins.
     join_rules(&mut buffer, &panes, Pane::Channels, None, Some(RULE_ROW));
     assert_eq!(buffer[(0, RULE_ROW)].symbol(), "├");
     assert_eq!(buffer[(99, RULE_ROW)].symbol(), "┤");
-    assert_eq!(buffer[(0, RULE_ROW)].fg, Color::Green);
+    assert_eq!(buffer[(0, RULE_ROW)].fg, frame::accent());
 }
 
 #[test]

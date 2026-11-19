@@ -68,7 +68,10 @@ fn the_downloads_window_has_the_size_of_the_help_and_shows_bars() {
         .map(|x| &buffer[(x, title_row)])
         .find(|cell| cell.symbol() == "A")
         .unwrap();
-    assert_eq!((title_cell.bg, title_cell.fg), (Color::Gray, Color::Black));
+    assert_eq!(
+        (title_cell.bg, title_cell.fg),
+        (frame::accent(), Color::Black)
+    );
     assert!(
         title_cell.modifier.contains(Modifier::BOLD),
         "the title stays bold"

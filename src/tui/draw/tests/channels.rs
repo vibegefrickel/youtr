@@ -25,8 +25,9 @@ fn a_long_name_never_cuts_the_unwatched_pill() {
     let buffer = terminal.backend().buffer();
     let pill = &buffer[(22, 5)];
     assert_eq!(pill.symbol(), "0");
-    assert_eq!(pill.bg, Color::Yellow);
-    assert_eq!(pill.fg, Color::Black);
+    // The row is selected and focused, so the pill turns around: the accent on the dark.
+    assert_eq!(pill.bg, Color::Black);
+    assert_eq!(pill.fg, frame::accent());
     assert!(
         row_of(&terminal, 6).contains("months ago"),
         "the age is missing in\n{text}"
@@ -57,7 +58,7 @@ fn an_entry_without_unwatched_videos_has_no_pill_and_a_plain_name() {
     assert_eq!(name_row.trim_end(), "░░░░ Alpha", "{}", screen(&terminal));
     let buffer = terminal.backend().buffer();
     assert!(!buffer[(5, 5)].modifier.contains(Modifier::BOLD));
-    assert_ne!(buffer[(23, 5)].bg, Color::Yellow);
+    assert_ne!(buffer[(23, 5)].bg, Color::Black, "no pill");
 }
 
 #[test]

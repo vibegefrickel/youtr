@@ -42,6 +42,7 @@ fn render_bar(frame: &mut Frame<'_>, app: &App, area: Rect, now: DateTime) {
         middle: vec![BarText {
             parts: hint(mode).iter().map(|part| (*part).to_owned()).collect(),
             style: Style::new(),
+            keep_end: false,
         }],
         right,
         time,

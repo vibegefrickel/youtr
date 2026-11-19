@@ -5,7 +5,7 @@ use ratatui::{Frame, layout::Rect};
 use crate::tui::frame::{self, COLUMN_GAP, HelpView, Section};
 
 /// Two columns of sections. The whole help fits the box that an 80x26 terminal gives it.
-const COLUMNS: [&[Section]; 2] = [
+const COLUMNS: [&[Section<'static>]; 2] = [
     &[
         (
             "Move",
