@@ -103,26 +103,11 @@ fn query_terminal() -> Start {
 
 /// A panic of the UI thread gives the terminal back before its message. A panic of a background
 /// task goes to the log only, because tokio catches it and the TUI goes on. A message on stderr
-/// breaks the screen, so the hook of the crate, which prints every panic, is not used.
+/// breaks the screen.
 fn install_panic_hook() {
-    let ui_thread = std::thread::current().id();
-    let hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        if std::thread::current().id() == ui_thread {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the terminal is in a panic, a failed release cannot be reported"
-            )]
-            let _ = crate::terminal::release_terminal_to(
-                &mut io::stdout(),
-                MODES,
-                crossterm::terminal::disable_raw_mode,
-            );
-            hook(info);
-        } else {
-            tracing::error!(%info, "a background task panicked");
-        }
-    }));
+    crate::terminal::install_panic_hook_with(MODES, |info| {
+        tracing::error!(%info, "a background task panicked");
+    });
 }
 
 /// A thread reads the terminal, because crossterm's `EventStream` needs a `futures` crate. The

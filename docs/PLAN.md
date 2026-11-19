@@ -3,18 +3,19 @@
 ## Handoff
 
 - Date: 2026-11-19
-- Commit: 1d2595e
+- Commit: 492536c
 - Done: M15, the maximal layout. M16, jiff replaces chrono. The details are in the milestones.
 - Done: M17, the crate `tuilibr` (`../tuilibr`, path dependency). Phase 1: the frame
   (`7a7499c`). Phase 4a: `dialog_box` (`6fea62a`). Phase 3: the picture module (`4ef19f3`,
   `dbf22b5`). A lock update by a sibling worker (`c740bd3`). Phase 4c, the highlights take
   `frame::accent()`, the bright white, and phase 4b, the `Section` lifetime and `keep_end`
-  (`1d2595e`).
-- Done, uncommitted: phase 4 step 1, the terminal session, the start queries and the late
-  answer filter come from the crate (tuilibr `ea4c8ad`); youtr takes the detected transfer
+  (`1d2595e`). Phase 4 step 1, the terminal session, the start queries and the late answer
+  filter come from the crate (`492536c`, tuilibr `ea4c8ad`); youtr takes the detected transfer
   instead of direct data, the decision of the maintainer.
+- Done, uncommitted: the panic hook is `install_panic_hook_with` of the crate (tuilibr
+  `f00cbaf`), with a log line for a panic of a background task.
 - Open (agent): none. The next step of the crate plan comes from the orchestrating session.
-- Open (user): commit the terminal step after tuilibr `ea4c8ad`. Then run youtr in
+- Open (user): commit the hook change after tuilibr `f00cbaf`. Then run youtr in
   Ghostty and in Ghostty inside herdr: the pictures use a temp file transfer now, so they must
   stay on scroll, resize and focus change; the selection, the focused box, the pill and the
   grid cursor must show the bright white; the log names the transfer.
@@ -545,9 +546,10 @@ the help and the downloads window too.
   is gone. The start holds the cell size, the Kitty answer, the transfer medium that the probe
   found and the owed answers. youtr takes the detected transfer (a temp file in a local
   terminal) instead of its constant direct data; the maintainer decided this on 2026-11-19. The
-  filter closes a gap: a late OSC 10 answer of the start no longer reaches the keys. youtr keeps
-  its panic hook, which logs a panic of a background task instead of a print on the screen, and
-  releases the terminal through the crate. youtr has 286 tests.
+  filter closes a gap: a late OSC 10 answer of the start no longer reaches the keys. The panic
+  hook is `install_panic_hook_with` of the crate: the UI thread gives the terminal back, and a
+  panic of a background task goes to the log instead of a print on the screen. youtr has 286
+  tests.
 
 ## Open work
 
