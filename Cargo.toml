@@ -146,7 +146,8 @@ tuilibr = { path = "../tuilibr" }
 lru = "0.19"
 
 [dev-dependencies]
-# The test images of the thumbnail cache.
+# The test images of the thumbnail cache. `png` is the one decoder that the youtr tests name.
+# cargo adds the decoders of the picture module to it (feature unification).
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 tempfile = "3.27"
 # `test-support` builds the test-only items of the picture module, such as `Screen::self_checks`.

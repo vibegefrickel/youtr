@@ -135,8 +135,9 @@ docs/PLAN.md       the design, the milestones and the open questions
   `sips`. youtr turns none of them on. The dev-dependency turns on `test-support`, which builds
   the test-only items of the module such as `Screen::self_checks`. A `#[cfg(test)]` item of the
   crate is invisible to the tests of youtr.
-- The first line of `main` sets the app name of the picture module. The thumbnail cache key,
-  the thread names and the temp files carry it. Without the call, the key says `tuilibr`.
+- `ThumbCache::new` sets the app name of the picture module, because every part of the module
+  that reads the name runs behind the cache. The thumbnail cache key, the thread names and the
+  temp files carry it, also in the tests. Without the call, the key says `tuilibr`.
 - crossterm reads an answer of the terminal as key presses. The event loop sends each event
   through the answer reader of the module first. A key that can start an answer (Alt+`_`)
   reaches the app up to 50 ms later. The reader lets a resize and a focus change pass at once,

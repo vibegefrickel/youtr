@@ -11,7 +11,7 @@
   (`7a7499c`). Phase 4a: the box of the help and the downloads window is `dialog_box`
   (`6fea62a`). Phase 3, uncommitted: the picture module comes from the crate (tuilibr
   `1840c09`). `src/pictures/`, `tests/fixtures/`, `just pictures-check`, the features and the
-  picture dependencies are gone. `main` sets the app name, so the cache key stays
+  picture dependencies are gone. `ThumbCache::new` sets the app name, so the cache key stays
   `youtr-thumbnail-v22`. The dev-dependency turns on `test-support`.
 - Open (agent): none. Phases 4 and 5 of the crate plan come step by step from the orchestrating
   session (`../tuilibr/docs/plan.md`).
@@ -528,8 +528,8 @@ the help and the downloads window too.
   comes from the crate too. `src/pictures/`, `tests/fixtures/`, `just pictures-check`, the
   `kitty-*` and `sips` features, the `unexpected_cfgs` entry and the picture dependencies are
   gone. `lru` stays for the thumbnail cache, `image` as a dev-dependency for the test images.
-  `pub(crate) use tuilibr::pictures;` keeps every path, and the first line of `main` sets the app
-  name, so the thumbnail cache key stays `youtr-thumbnail-v22`. The dev-dependency turns on
+  `pub(crate) use tuilibr::pictures;` keeps every path, and `ThumbCache::new` sets the app name,
+  so the thumbnail cache key stays `youtr-thumbnail-v22`, also in the tests. The dev-dependency turns on
   `test-support` for `Screen::self_checks`. youtr has 288 tests.
 
 ## Open work

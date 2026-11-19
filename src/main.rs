@@ -54,8 +54,6 @@ pub(crate) fn install_tls_provider() {
 /// The tokio runtime wraps everything, so the channel lists, the thumbnail downloads and the
 /// yt-dlp processes share one executor with the TUI loop.
 fn main() -> anyhow::Result<()> {
-    // The cache key, the thread names and the temp files of the picture module carry the app name.
-    pictures::names::set_app_name(env!("CARGO_PKG_NAME"));
     let cli = Cli::parse();
     let paths = Paths::from_env()?;
     init_logging(&paths)?;

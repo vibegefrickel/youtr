@@ -114,6 +114,10 @@ impl ThumbCache {
         capacity: NonZeroUsize,
         self_check: bool,
     ) -> Self {
+        // The cache key, the thread names and the temp files of the picture module carry the app
+        // name. Every reader of the name runs behind this cache, so the call sits here and not
+        // in `main`, and the tests get the name too. A second call changes nothing.
+        crate::pictures::names::set_app_name(env!("CARGO_PKG_NAME"));
         let self_check = self_check && terminal.kitty;
         let client = crate::http::http_client(REQUEST_TIMEOUT)
             .inspect_err(|error| {
