@@ -27,7 +27,10 @@ fn checked_cache(
 ) -> (ThumbCache, mpsc::UnboundedReceiver<Msg>) {
     crate::install_tls_provider();
     let (tx, rx) = mpsc::unbounded_channel();
-    let terminal = TerminalAnswers::kitty((8, 16));
+    let terminal = Start::for_kitty(CellSize {
+        width: 8,
+        height: 16,
+    });
     let capacity = NonZeroUsize::new(capacity).unwrap();
     (
         ThumbCache::with_capacity(terminal, dir.to_path_buf(), tx, capacity, self_check),

@@ -3,21 +3,22 @@
 ## Handoff
 
 - Date: 2026-11-19
-- Commit: c740bd3
-- Done: M15, the maximal layout (`layout`, key `B`, rounded pane boxes, the accent on the box
-  with the focus). The pictures of a pane without the focus are dimmed in both layouts.
-- Done: M16, jiff 1 replaces chrono (RUSTSEC-2026-0543). `deny.toml` ignores no advisory.
+- Commit: 1d2595e
+- Done: M15, the maximal layout. M16, jiff replaces chrono. The details are in the milestones.
 - Done: M17, the crate `tuilibr` (`../tuilibr`, path dependency). Phase 1: the frame
-  (`7a7499c`). Phase 4a: the box of the help and the downloads window is `dialog_box`
-  (`6fea62a`). Phase 3: the picture module comes from the crate (`4ef19f3`, tuilibr `1840c09`).
-  `ThumbCache::new` sets the app name, so the cache key stays `youtr-thumbnail-v22`
-  (`dbf22b5`). The dev-dependency turns on `test-support`.
-- Done: a dependency worker of the sibling session updated `Cargo.lock` (`c740bd3`, 17
-  packages, `atomic` removed). Every root dependency and `rust-version = "1.99"` were current.
+  (`7a7499c`). Phase 4a: `dialog_box` (`6fea62a`). Phase 3: the picture module (`4ef19f3`,
+  `dbf22b5`). A lock update by a sibling worker (`c740bd3`). Phase 4c, the highlights take
+  `frame::accent()`, the bright white, and phase 4b, the `Section` lifetime and `keep_end`
+  (`1d2595e`).
+- Done, uncommitted: phase 4 step 1, the terminal session, the start queries and the late
+  answer filter come from the crate (tuilibr `ea4c8ad`); youtr takes the detected transfer
+  instead of direct data, the decision of the maintainer.
 - Open (agent): none. The next step of the crate plan comes from the orchestrating session.
-- Open (user): commit this handoff. Run youtr once in Ghostty after the module switch: the
-  thumbnails must come from the warm cache, and the pictures must look as before.
-- Health: `just check` passes with 288 tests on 2026-11-19. `cargo deny` warns about 5
+- Open (user): commit the terminal step after tuilibr `ea4c8ad`. Then run youtr in
+  Ghostty and in Ghostty inside herdr: the pictures use a temp file transfer now, so they must
+  stay on scroll, resize and focus change; the selection, the focused box, the pill and the
+  grid cursor must show the bright white; the log names the transfer.
+- Health: `just check` passes with 286 tests on 2026-11-19. `cargo deny` warns about 5
   duplicate crates. The download test `a_dropped_download_stops_the_children_of_yt_dlp`
   fails under a machine load above 20 and passes alone: its 5 second start wait is short.
 
@@ -539,7 +540,14 @@ the help and the downloads window too.
   focused box take `frame::accent()` instead of `Gray` and `Green`, the pill turns around on the
   selected row, and the cursor frame of the grid lost its yellow literal. The colour tests assert
   `frame::accent()`. Phase 4b (2026-11-19): `Section` carries a lifetime and `BarText` the field
-  `keep_end`, two call sites in youtr.
+  `keep_end`, two call sites in youtr. Phase 4, step 1 (2026-11-19): the terminal session, the
+  start queries and the filter of the late answers come from the crate. `src/thumbs/terminal.rs`
+  is gone. The start holds the cell size, the Kitty answer, the transfer medium that the probe
+  found and the owed answers. youtr takes the detected transfer (a temp file in a local
+  terminal) instead of its constant direct data; the maintainer decided this on 2026-11-19. The
+  filter closes a gap: a late OSC 10 answer of the start no longer reaches the keys. youtr keeps
+  its panic hook, which logs a panic of a background task instead of a print on the screen, and
+  releases the terminal through the crate. youtr has 286 tests.
 
 ## Open work
 

@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     model::{ChannelAbout, ChannelPage},
-    thumbs::TerminalAnswers,
+    terminal::start::Start,
 };
 
 #[test]
@@ -181,11 +181,7 @@ async fn a_terminal_without_the_kitty_protocol_says_so_beside_the_first_round() 
     crate::install_tls_provider();
     let dir = tempfile::tempdir().unwrap();
     let (tx, _messages) = mpsc::unbounded_channel();
-    let answers = TerminalAnswers {
-        kitty: false,
-        ..TerminalAnswers::kitty((8, 16))
-    };
-    let thumbs = ThumbCache::new(answers, dir.path().join("thumbs"), tx, true);
+    let thumbs = ThumbCache::new(Start::without_kitty(), dir.path().join("thumbs"), tx, true);
     let (mut session, _session_messages) = wired(dir.path(), true);
     assert!(session.start_round());
     session.note_no_pictures(&thumbs);
@@ -200,7 +196,10 @@ async fn a_terminal_without_the_kitty_protocol_says_so_beside_the_first_round() 
         format!("{NO_PICTURES} · {NO_CHANNELS}")
     );
     let kitty = ThumbCache::new(
-        TerminalAnswers::kitty((8, 16)),
+        Start::for_kitty(frame::CellSize {
+            width: 8,
+            height: 16,
+        }),
         dir.path().join("thumbs"),
         mpsc::unbounded_channel().0,
         true,

@@ -25,8 +25,9 @@ use crate::{
     model::{Channel, VideoId, YOUTUBE_URL},
     msg::Msg,
     paths::Paths,
-    pictures::kitty::answers::{AnswerKeys, KeyRead},
+    pictures::kitty::query::LateAnswers,
     store::{Store, View},
+    terminal::answers::{Filtered, LateAnswerFilter},
     thumbs::ThumbCache,
     tui::{
         app::{App, Command, MAX_COLUMNS},
@@ -104,20 +105,21 @@ impl Session {
     /// Runs until the user quits. The loop draws after each event that can change the screen. It
     /// draws at each full minute for the clock of the status bar. It also draws while pictures
     /// wait for a flush, and after the terminal lost a picture. The answers of the terminal come
-    /// in as keys, so each event goes through `AnswerKeys` first. A held key comes back after
-    /// its wait.
+    /// in as keys, so each event goes through the filter of the late answers first, which also
+    /// swallows the answers that the start still `owed`. A held key comes back after its wait.
     pub(crate) async fn event_loop(
         &mut self,
         terminal: &mut DefaultTerminal,
         thumbs: &mut ThumbCache,
         mut messages: mpsc::UnboundedReceiver<Msg>,
+        owed: LateAnswers,
     ) -> anyhow::Result<()> {
         let mut events = terminal_events()?;
         self.scan_downloads();
         self.start_round();
         self.note_no_pictures(thumbs);
         self.fetch_channel_pages(self.app.store.channels_without_page());
-        let mut answer_keys = AnswerKeys::default();
+        let mut answer_keys = LateAnswerFilter::new(owed);
         let mut changed = true;
         loop {
             changed |= self.start_next_download();
@@ -137,8 +139,7 @@ impl Session {
                     None => return Ok(()),
                 },
                 () = hold_end(hold) => {
-                    let events = answer_keys.release_stale(Instant::now());
-                    self.on_input(thumbs, KeyRead { events, ..KeyRead::default() })
+                    self.on_input(thumbs, answer_keys.release_stale(Instant::now()))
                 }
                 Some(message) = messages.recv() => {
                     ControlFlow::Continue(self.drain_messages(message, &mut messages))
@@ -180,7 +181,7 @@ impl Session {
 
     /// Hands the answers of the terminal to the pictures and the other events to the app, in
     /// their order. A lost picture needs a draw, so the next flush sends it again. `Break` quits.
-    fn on_input(&mut self, thumbs: &mut ThumbCache, read: KeyRead) -> ControlFlow<(), bool> {
+    fn on_input(&mut self, thumbs: &mut ThumbCache, read: Filtered) -> ControlFlow<(), bool> {
         for answer in &read.answers {
             thumbs.answer(answer);
         }

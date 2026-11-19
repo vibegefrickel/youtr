@@ -9,7 +9,7 @@ mod http;
 mod model;
 mod msg;
 mod paths;
-pub(crate) use tuilibr::pictures;
+pub(crate) use tuilibr::{pictures, terminal};
 mod player;
 mod store;
 mod thumbs;

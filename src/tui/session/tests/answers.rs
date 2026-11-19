@@ -4,7 +4,7 @@
 use ratatui::layout::Rect;
 
 use super::*;
-use crate::{pictures::kitty::answers::ANSWER_WAIT, thumbs::TerminalAnswers};
+use crate::{pictures::kitty::answers::ANSWER_WAIT, terminal::start::Start};
 
 const FIXTURE: &[u8] = include_bytes!("../../../thumbs/fixtures/thumbnail.jpg");
 const NEVER: &str = "http://127.0.0.1:1/never";
@@ -19,7 +19,15 @@ fn thumbs(dir: &Path) -> (ThumbCache, mpsc::UnboundedReceiver<Msg>) {
     crate::install_tls_provider();
     let (tx, messages) = mpsc::unbounded_channel();
     (
-        ThumbCache::new(TerminalAnswers::kitty((8, 16)), dir.to_path_buf(), tx, true),
+        ThumbCache::new(
+            Start::for_kitty(frame::CellSize {
+                width: 8,
+                height: 16,
+            }),
+            dir.to_path_buf(),
+            tx,
+            true,
+        ),
         messages,
     )
 }
@@ -51,7 +59,7 @@ fn keys(bytes: &str) -> Vec<Event> {
 fn input(
     session: &mut Session,
     thumbs: &mut ThumbCache,
-    answer_keys: &mut AnswerKeys,
+    answer_keys: &mut LateAnswerFilter,
     events: Vec<Event>,
 ) -> bool {
     let now = Instant::now();
@@ -93,7 +101,7 @@ async fn an_answer_marks_a_picture_lost_and_the_next_flush_sends_it_again() {
     // The terminal keeps the placement, so the same frame sends nothing.
     assert_eq!(flush(&mut thumbs), "");
 
-    let mut answer_keys = AnswerKeys::default();
+    let mut answer_keys = LateAnswerFilter::new(LateAnswers::default());
     let draw = input(&mut session, &mut thumbs, &mut answer_keys, keys(LOST_ONE));
     assert!(draw, "a lost picture needs a draw");
     assert!(thumbs.has_lost());
@@ -110,7 +118,7 @@ async fn an_answer_for_an_unknown_picture_needs_no_draw() {
     let dir = tempfile::tempdir().unwrap();
     let mut session = session(dir.path(), true);
     let (mut thumbs, _messages) = thumbs(dir.path());
-    let mut answer_keys = AnswerKeys::default();
+    let mut answer_keys = LateAnswerFilter::new(LateAnswers::default());
     let draw = input(&mut session, &mut thumbs, &mut answer_keys, keys(LOST_NINE));
     assert!(!draw);
     assert!(!thumbs.has_lost());
@@ -121,7 +129,7 @@ async fn a_key_between_two_answers_reaches_the_app_in_order() {
     let dir = tempfile::tempdir().unwrap();
     let mut session = filtering(dir.path());
     let (mut thumbs, _messages) = thumbs(dir.path());
-    let mut answer_keys = AnswerKeys::default();
+    let mut answer_keys = LateAnswerFilter::new(LateAnswers::default());
     let typed = format!("x{LOST_NINE}y{LOST_ONE}z");
     assert!(input(
         &mut session,
@@ -138,7 +146,7 @@ async fn a_lone_alt_underscore_comes_back_after_the_hold() {
     let dir = tempfile::tempdir().unwrap();
     let mut session = filtering(dir.path());
     let (mut thumbs, _messages) = thumbs(dir.path());
-    let mut answer_keys = AnswerKeys::default();
+    let mut answer_keys = LateAnswerFilter::new(LateAnswers::default());
     let start = Instant::now();
     let read = answer_keys.read(keys("\x1b_").remove(0), start);
     assert!(read.events.is_empty(), "the key can start an answer");
@@ -146,15 +154,13 @@ async fn a_lone_alt_underscore_comes_back_after_the_hold() {
     assert!(
         answer_keys
             .release_stale(start + Duration::from_millis(10))
+            .events
             .is_empty()
     );
 
-    let events = answer_keys.release_stale(start + ANSWER_WAIT);
-    assert_eq!(events, keys("\x1b_"));
-    let read = KeyRead {
-        events,
-        ..KeyRead::default()
-    };
+    let read = answer_keys.release_stale(start + ANSWER_WAIT);
+    assert_eq!(read.events, keys("\x1b_"));
+    assert!(read.answers.is_empty());
     assert_eq!(
         session.on_input(&mut thumbs, read),
         ControlFlow::Continue(true)
@@ -168,7 +174,7 @@ async fn a_backspace_gives_the_held_key_back_first() {
     let dir = tempfile::tempdir().unwrap();
     let mut session = filtering(dir.path());
     let (mut thumbs, _messages) = thumbs(dir.path());
-    let mut answer_keys = AnswerKeys::default();
+    let mut answer_keys = LateAnswerFilter::new(LateAnswers::default());
     let mut events = keys("\x1b_");
     events.push(Event::Key(KeyEvent::new(
         KeyCode::Backspace,
@@ -185,7 +191,7 @@ async fn a_resize_inside_an_answer_lets_no_letter_through() {
     let dir = tempfile::tempdir().unwrap();
     let mut session = filtering(dir.path());
     let (mut thumbs, _messages) = thumbs(dir.path());
-    let mut answer_keys = AnswerKeys::default();
+    let mut answer_keys = LateAnswerFilter::new(LateAnswers::default());
     let mut events = keys(LOST_NINE);
     events.insert(5, Event::Resize(100, 40));
     events.insert(9, Event::FocusGained);

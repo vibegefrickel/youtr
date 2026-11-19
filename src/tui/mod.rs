@@ -14,18 +14,30 @@ mod session;
 use std::{ffi::OsString, io};
 
 use anyhow::Context;
-use crossterm::event::{
-    DisableFocusChange, DisableMouseCapture, EnableFocusChange, EnableMouseCapture, Event,
-};
-use ratatui::{DefaultTerminal, Terminal, backend::CrosstermBackend};
+use crossterm::event::Event;
+use ratatui::{Terminal, backend::CrosstermBackend};
 use tokio::sync::mpsc;
 
 use crate::{
     config::{Channels, Config},
     paths::Paths,
+    pictures::kitty::{Loops, protocol, query::LateAnswers},
     store::Store,
-    thumbs::{TerminalAnswers, ThumbCache},
+    terminal::{
+        Modes,
+        start::{Start, StartOptions},
+    },
+    thumbs::ThumbCache,
     tui::session::Session,
+};
+
+/// The modes of the terminal for the run: the mouse for the clicks and the wheel, the focus
+/// reports so the loop sends the pictures again when youtr gets the focus back.
+const MODES: Modes = Modes {
+    mouse: true,
+    focus_reports: true,
+    bracketed_paste: false,
+    keyboard_enhancement: None,
 };
 
 /// The environment variable that turns the self check of the picture placements off with `0`.
@@ -41,64 +53,71 @@ pub(crate) async fn run(config: Config, paths: Paths) -> anyhow::Result<()> {
     let channels = Channels::load(&paths)?.channels;
     let mut store = Store::load(&paths)?;
     store.sync_channels(&channels);
-    let mut terminal = init_terminal().inspect_err(|_| restore_terminal())?;
-    // The queries read the tty themselves, so they run in raw mode and before the reader of
-    // the keys starts.
-    let answers = TerminalAnswers::query();
-    if !answers.kitty {
-        tracing::warn!("the terminal answers no Kitty probe, youtr shows no pictures");
-    }
+    install_panic_hook();
+    let mut terminal_session = crate::terminal::Session::enter(MODES).context("enter raw mode")?;
+    let mut terminal =
+        Terminal::new(CrosstermBackend::new(io::stdout())).context("start the terminal")?;
+    let start = query_terminal();
     let (tx, messages) = mpsc::unbounded_channel();
     let self_check = self_check(std::env::var_os(SELF_CHECK_VARIABLE));
     tracing::info!(self_check, "the self check of the picture placements");
-    let mut thumbs = ThumbCache::new(answers, paths.thumbs_dir(), tx.clone(), self_check);
+    let mut thumbs = ThumbCache::new(start, paths.thumbs_dir(), tx.clone(), self_check);
     let mut session = Session::new(config, paths, channels, store, tx);
     let result = session
-        .event_loop(&mut terminal, &mut thumbs, messages)
+        .event_loop(&mut terminal, &mut thumbs, messages, start.owed)
         .await;
     // The terminal keeps each picture until a delete. The next program must not inherit the
     // pictures.
     if let Err(error) = thumbs.delete_all(terminal.backend_mut()) {
         tracing::warn!(%error, "delete the pictures at the end");
     }
-    restore_terminal();
+    if let Err(error) = terminal_session.restore() {
+        tracing::warn!(%error, "give the terminal back");
+    }
     result
 }
 
-/// Raw mode, the alternate screen, the mouse capture and the focus reports, as
-/// `ratatui::try_init` does it. The difference is the panic hook of youtr. When youtr gets the
-/// focus back, the focus report tells the loop to send the pictures again.
-fn init_terminal() -> anyhow::Result<DefaultTerminal> {
-    install_panic_hook();
-    crossterm::terminal::enable_raw_mode().context("enable raw mode")?;
-    crossterm::execute!(
-        io::stdout(),
-        crossterm::terminal::EnterAlternateScreen,
-        EnableMouseCapture,
-        EnableFocusChange
-    )
-    .context("enter the alternate screen")?;
-    Terminal::new(CrosstermBackend::new(io::stdout())).context("start the terminal")
-}
-
-/// Every exit path calls this. The mouse capture and the focus reports go off first, so the
-/// shell never receives such reports.
-fn restore_terminal() {
-    if let Err(error) = crossterm::execute!(io::stdout(), DisableMouseCapture, DisableFocusChange) {
-        tracing::warn!(%error, "disable the mouse capture and the focus reports");
+/// The start queries read the tty themselves, so they run in raw mode and before the reader of
+/// the keys starts. The probe picks the transfer medium: a temp file in a local terminal, direct
+/// data when the terminal reads no file. youtr runs no SSH detection and fixes no loop path.
+fn query_terminal() -> Start {
+    let start = crate::terminal::start::query(StartOptions {
+        transfer_override: None,
+        loops: Some(Loops::Ticks),
+        ssh: false,
+    });
+    if start.owed != LateAnswers::default() {
+        tracing::debug!(owed = ?start.owed, "the terminal owes answers of the start queries");
     }
-    ratatui::restore();
+    if !start.shows_pictures() {
+        tracing::warn!("the terminal answers no Kitty probe, youtr shows no pictures");
+    }
+    tracing::info!(
+        kitty = start.shows_pictures(),
+        cell = ?start.cell,
+        transfer = protocol::describe(start.backend.transfer()),
+        "the answers of the terminal"
+    );
+    start
 }
 
-/// A panic of the UI thread restores the terminal before its message. A panic of a background
+/// A panic of the UI thread gives the terminal back before its message. A panic of a background
 /// task goes to the log only, because tokio catches it and the TUI goes on. A message on stderr
-/// breaks the screen.
+/// breaks the screen, so the hook of the crate, which prints every panic, is not used.
 fn install_panic_hook() {
     let ui_thread = std::thread::current().id();
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         if std::thread::current().id() == ui_thread {
-            restore_terminal();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the terminal is in a panic, a failed release cannot be reported"
+            )]
+            let _ = crate::terminal::release_terminal_to(
+                &mut io::stdout(),
+                MODES,
+                crossterm::terminal::disable_raw_mode,
+            );
             hook(info);
         } else {
             tracing::error!(%info, "a background task panicked");
@@ -143,7 +162,10 @@ mod tests {
         for (value, on) in [(None, true), (Some("0"), false)] {
             let (tx, _messages) = mpsc::unbounded_channel();
             let thumbs = ThumbCache::new(
-                TerminalAnswers::kitty((8, 16)),
+                Start::for_kitty(frame::CellSize {
+                    width: 8,
+                    height: 16,
+                }),
                 dir.path().to_path_buf(),
                 tx,
                 self_check(value.map(OsString::from)),
@@ -157,11 +179,7 @@ mod tests {
         crate::install_tls_provider();
         let dir = tempfile::tempdir().unwrap();
         let (tx, _messages) = mpsc::unbounded_channel();
-        let answers = TerminalAnswers {
-            kitty: false,
-            ..TerminalAnswers::kitty((8, 16))
-        };
-        let thumbs = ThumbCache::new(answers, dir.path().to_path_buf(), tx, true);
+        let thumbs = ThumbCache::new(Start::without_kitty(), dir.path().to_path_buf(), tx, true);
         assert!(!thumbs.self_checks());
     }
 }

@@ -127,8 +127,13 @@ docs/PLAN.md       the design, the milestones and the open questions
   stubs hold `use crate_name as _;` lines for crates that no code uses yet. When your code uses
   the crate, remove the line.
 - The TUI owns stdout. Never print. Use `tracing`.
-- The frame and the picture module are the crate `tuilibr` (`pub(crate) use tuilibr::frame;`
-  in `src/tui/mod.rs`, `pub(crate) use tuilibr::pictures;` in `src/main.rs`). A change of a
+- The frame, the picture module and the terminal session are the crate `tuilibr`
+  (`pub(crate) use tuilibr::frame;` in `src/tui/mod.rs`, `pub(crate) use tuilibr::{pictures,
+  terminal};` in `src/main.rs`). `terminal::Session` enters and restores the terminal,
+  `terminal::start::query` asks the terminal at the start, and
+  `terminal::answers::LateAnswerFilter` reads the late answers out of the key events. The probe
+  of the start picks the transfer medium of the pictures: a temp file in a local terminal,
+  direct data when the terminal reads no file. A change of a
   shared part goes into `../tuilibr`. Run `just check` there, then `just check` here. The plan
   of the crate is `../tuilibr/docs/plan.md`. The maintainer commits the crate before the app.
 - The picture module gates its native decoders on the features `turbo`, `heic`, `jxl` and
@@ -143,7 +148,7 @@ docs/PLAN.md       the design, the milestones and the open questions
   that reads the name runs behind the cache. The thumbnail cache key, the thread names and the
   temp files carry it, also in the tests. Without the call, the key says `tuilibr`.
 - crossterm reads an answer of the terminal as key presses. The event loop sends each event
-  through the answer reader of the module first. A key that can start an answer (Alt+`_`)
+  through the filter of the late answers first. A key that can start an answer (Alt+`_`)
   reaches the app up to 50 ms later. The reader lets a resize and a focus change pass at once,
   and it keeps the held keys of an answer.
 

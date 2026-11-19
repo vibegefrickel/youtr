@@ -3,7 +3,6 @@
 //! module places it.
 
 mod load;
-mod terminal;
 #[cfg(test)]
 mod tests;
 
@@ -20,18 +19,18 @@ use ratatui::layout::Rect;
 use tokio::sync::mpsc;
 
 pub(crate) use load::{boxed_key, dimmed_key};
-pub(crate) use terminal::TerminalAnswers;
 
 use crate::{
     msg::Msg,
     pictures::{
         kitty::{
-            KittyBackend, Pixels, Transfer,
+            Pixels,
             answers::Answer,
             screen::{Placements, Screen},
         },
         shape::copies::{self, Bitmap},
     },
+    terminal::start::Start,
     tui::frame::CellSize,
 };
 
@@ -44,8 +43,6 @@ const DEFAULT_CAPACITY: NonZeroUsize = NonZeroUsize::new(256).unwrap();
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 /// A failed picture loads again after this time, so a start without a network recovers.
 const RETRY_AFTER: Duration = Duration::from_secs(60);
-/// The pixels go out as base64 in the command, which every Kitty terminal and multiplexer reads.
-const BACKEND: KittyBackend = KittyBackend::new(Transfer::Direct);
 
 /// The finished loads by key, `None` for a failure. The tasks fill it, and `get` drains it.
 type Results = Arc<Mutex<HashMap<String, Option<Bitmap>>>>;
@@ -62,8 +59,9 @@ struct Ready {
 
 /// The pictures that the TUI can draw now, plus the downloads and decodes in flight.
 pub(crate) struct ThumbCache {
-    /// The answers of the terminal at the start: the cell size and the Kitty protocol.
-    terminal: TerminalAnswers,
+    /// The answers of the terminal at the start: the cell size, the Kitty protocol and the
+    /// transfer medium that the probe found.
+    terminal: Start,
     /// One file per key.
     dir: PathBuf,
     tx: mpsc::UnboundedSender<Msg>,
@@ -98,7 +96,7 @@ impl ThumbCache {
     /// `dir` is `Paths::thumbs_dir()`. With `self_check`, each placement asks the terminal for
     /// its errors. A terminal without the Kitty protocol gets no pictures and no self check.
     pub(crate) fn new(
-        terminal: TerminalAnswers,
+        terminal: Start,
         dir: PathBuf,
         tx: mpsc::UnboundedSender<Msg>,
         self_check: bool,
@@ -108,7 +106,7 @@ impl ThumbCache {
 
     /// A test uses a small LRU to see the eviction.
     fn with_capacity(
-        terminal: TerminalAnswers,
+        terminal: Start,
         dir: PathBuf,
         tx: mpsc::UnboundedSender<Msg>,
         capacity: NonZeroUsize,
@@ -118,7 +116,7 @@ impl ThumbCache {
         // name. Every reader of the name runs behind this cache, so the call sits here and not
         // in `main`, and the tests get the name too. A second call changes nothing.
         crate::pictures::names::set_app_name(env!("CARGO_PKG_NAME"));
-        let self_check = self_check && terminal.kitty;
+        let self_check = self_check && terminal.shows_pictures();
         let client = crate::http::http_client(REQUEST_TIMEOUT)
             .inspect_err(|error| {
                 tracing::error!(error = format!("{error:#}"), "no thumbnail downloads");
@@ -150,7 +148,7 @@ impl ThumbCache {
 
     /// A terminal without the Kitty protocol gets no pictures, so the TUI draws no picture box.
     pub(crate) const fn kitty_protocol(&self) -> bool {
-        self.terminal.kitty
+        self.terminal.shows_pictures()
     }
 
     /// The pixel size of the decoded picture. If the picture is not decoded yet, the load starts
@@ -273,6 +271,7 @@ impl ThumbCache {
             frame,
             evicted,
             screen,
+            terminal,
             ..
         } = self;
         let pixels = |id: u32| {
@@ -282,7 +281,7 @@ impl ThumbCache {
                 .map(|(_, ready)| Pixels::from(&ready.bitmap))
         };
         // The flush empties `frame`.
-        let result = screen.flush(out, BACKEND, frame, evicted, pixels);
+        let result = screen.flush(out, terminal.backend, frame, evicted, pixels);
         evicted.clear();
         result
     }
