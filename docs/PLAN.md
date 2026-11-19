@@ -354,7 +354,9 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
   center, it shows the hint of the mode, for example `j k select  c cancels  esc closes`. At the
   right, it shows the entry of the grid, the unwatched total and the local date and time. If the
   hint does not fit whole, the right edge removes its groups from the left, and the time stays. The
-  loop redraws at each full minute, so the clock stays current.
+  loop redraws at each full minute, so the clock stays current. `tuilibr::time::MinuteClock`
+  compares the wall clock, so a Mac wake, a wall clock that goes back or a draw across a minute
+  also gives a new draw.
 - The second row is the message row, the shared omnibox of the crate (`frame::draw_omnibox`),
   one cell in: the question, the filter input, or the status text. The question shows the text,
   then `y mark` and `esc keep`. The filter shows `/` and a text field with a cursor. The status
@@ -559,7 +561,8 @@ the help and the downloads window too.
   other than `y` cancels it, an unmapped key too. `frame::Layout` replaces `config::Layout`,
   and the default is maximal in every app with a split view. youtr has 289 tests. The message
   row is the shared omnibox, and the filter a `TextField` of the crate (`fcdbb8a`, tuilibr
-  `80054da`). youtr has 291 tests.
+  `80054da`). youtr has 291 tests. The age, the video length, the bar time and the minute clock
+  come from `tuilibr::time` (`3ad0212`, tuilibr `fd9b703`). youtr has 293 tests.
 
 ## Open work
 

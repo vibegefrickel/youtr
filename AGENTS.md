@@ -128,9 +128,12 @@ docs/PLAN.md       the design, the milestones and the open questions
 - cargo denies a dependency that no target uses (`[lints.cargo] unused_dependencies`). It never
   checks `[dev-dependencies]`; `just audit` runs cargo-shear for those.
 - The TUI owns stdout. Never print. Use `tracing`.
-- The frame, the picture module and the terminal session are the crate `tuilibr`
+- The frame, the picture module, the terminal session, the text field and the time texts are the
+  crate `tuilibr`
   (`pub(crate) use tuilibr::frame;` in `src/tui/mod.rs`, `pub(crate) use tuilibr::{pictures,
-  terminal};` in `src/main.rs`). `terminal::Session` enters and restores the terminal,
+  terminal};` in `src/main.rs`). `tuilibr::time` gives the age, the video length, the bar time
+  and the minute clock; `src/tui/format.rs` keeps only the rhythm and the cut title.
+  `terminal::Session` enters and restores the terminal,
   `terminal::start::query` asks the terminal at the start, and
   `terminal::answers::LateAnswerFilter` reads the late answers out of the key events. The probe
   of the start picks the transfer medium of the pictures: a temp file in a local terminal,
