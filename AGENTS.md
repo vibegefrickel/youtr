@@ -98,7 +98,7 @@ level.
 src/main.rs        clap: `youtr`, `youtr import <csv>`, `youtr refresh`, `youtr paths`, logging, tokio,
                    the app name of the picture module
 src/paths.rs       the XDG directories and the file names
-src/config.rs      config.toml (Config, Layout) and channels.toml (Channels)
+src/config.rs      config.toml (Config with a frame::Layout) and channels.toml (Channels)
 src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed
 src/msg.rs         Msg: what the background tasks send to the TUI loop
 src/http/          the HTTP client of avatars and thumbnails (mod.rs), and its test server (server.rs)

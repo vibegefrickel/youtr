@@ -278,8 +278,9 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
  Downloading "Title" 42% · 5 queued
 ```
 
-- youtr has two layouts. The config key `layout` sets the start value (`minimal` by default, or
-  `maximal`). `B` toggles the layout for the run, and the config file keeps its value.
+- youtr has two layouts, `frame::Layout` of the shared crate. The config key `layout` sets the
+  start value (`maximal` by default, or `minimal`). `B` toggles the layout for the run, and the
+  config file keeps its value.
 - The layout `minimal` has no pane frames and no pane titles. One line divides the channel pane
   from the grid and ends at the status bar. Every line is plain dark grey and has no joints.
 - The layout `maximal` puts the channel pane and the video pane in rounded boxes
@@ -354,7 +355,9 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
   right, it shows the entry of the grid, the unwatched total and the local date and time. If the
   hint does not fit whole, the right edge removes its groups from the left, and the time stays. The
   loop redraws at each full minute, so the clock stays current.
-- The second row is the message row: the filter input or a question. Otherwise, it shows the
+- The second row is the message row: the filter input or a question. The question is the shared
+  row of the crate (`frame::draw_question`): the text, then `y mark` and `esc keep`, one cell
+  in. Otherwise, it shows the
   download progress with the last error in red, or with the status text. The automatic queue
   downloads most of the time, so a notice such as `cancelled` shows beside the progress.
 - `?` opens a help box with every key, in two columns. When two columns do not fit the width
@@ -548,7 +551,10 @@ the help and the downloads window too.
   tests. The checks of the crate plan (2026-11-19): Rust 1.100, the lint union with the
   restriction lints, `CARGO_BUILD_WARNINGS=deny`, the skip list of cargo deny, and the shared
   `audit` (taplo, the justfile format, typos, cargo-shear) at the end of `just check`. The
-  shared pre-commit hook of the dotfiles replaces the local hook.
+  shared pre-commit hook of the dotfiles replaces the local hook. Phase 4, step 3 (2026-11-19,
+  `da7afeb`, tuilibr `31cbd7b`): the `W` question uses the shared question row, and every key
+  other than `y` cancels it, an unmapped key too. `frame::Layout` replaces `config::Layout`,
+  and the default is maximal in every app with a split view. youtr has 289 tests.
 
 ## Open work
 
