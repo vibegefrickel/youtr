@@ -32,7 +32,7 @@ pub(super) fn draw_downloads(frame: &mut Frame<'_>, app: &mut App) {
         app.downloads.queue.len()
     );
     // Any key closes the help, but not this window, so the box has no hint.
-    let inner = frame::help_box(frame, area, &title, help::size(area), None);
+    let inner = frame::dialog_box(frame, area, &title, help::size(area), None);
     if count == 0 {
         frame.render_widget(Paragraph::new("No downloads.".dark_gray()), inner);
         return;
