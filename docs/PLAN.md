@@ -355,11 +355,12 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
   right, it shows the entry of the grid, the unwatched total and the local date and time. If the
   hint does not fit whole, the right edge removes its groups from the left, and the time stays. The
   loop redraws at each full minute, so the clock stays current.
-- The second row is the message row: the filter input or a question. The question is the shared
-  row of the crate (`frame::draw_question`): the text, then `y mark` and `esc keep`, one cell
-  in. Otherwise, it shows the
-  download progress with the last error in red, or with the status text. The automatic queue
-  downloads most of the time, so a notice such as `cancelled` shows beside the progress.
+- The second row is the message row, the shared omnibox of the crate (`frame::draw_omnibox`),
+  one cell in: the question, the filter input, or the status text. The question shows the text,
+  then `y mark` and `esc keep`. The filter shows `/` and a text field with a cursor. The status
+  text is the download progress with the last error in the alert red, or with the status text
+  in the note gray. The automatic queue downloads most of the time, so a notice such as
+  `cancelled` shows beside the progress.
 - `?` opens a help box with every key, in two columns. When two columns do not fit the width
   and one column fits the height, the help shows one column. The whole help fits the box on an
   80x26 terminal: 76x24 cells, because the box keeps a margin of 4 columns and 2 rows and one
@@ -409,7 +410,9 @@ the terminal or herdr can drop stored pictures while another app has the focus.
 | `q`, `Esc`, `Ctrl-c` | quits. With a filter, `Esc` clears it. | `Esc` returns to the channels, `q` quits |
 
 During a question, every key other than `y` cancels it. During the filter input, the letters
-go into the filter, Enter keeps it and Esc clears it. A question also takes `?`, `+`, `-` and
+go into the filter, Enter keeps it and Esc clears it. The filter is a text field of the crate
+with the readline edits: Left, Right, Home, End, Alt-B, Alt-F, Backspace, Delete, Ctrl-W,
+Ctrl-U and Ctrl-K. An Alt letter without an edit types the letter. A question also takes `?`, `+`, `-` and
 `0` as an answer and cancels. `Ctrl-c` quits in every mode: in the filter input, a question,
 the help and the downloads window too.
 
@@ -554,7 +557,9 @@ the help and the downloads window too.
   shared pre-commit hook of the dotfiles replaces the local hook. Phase 4, step 3 (2026-11-19,
   `da7afeb`, tuilibr `31cbd7b`): the `W` question uses the shared question row, and every key
   other than `y` cancels it, an unmapped key too. `frame::Layout` replaces `config::Layout`,
-  and the default is maximal in every app with a split view. youtr has 289 tests.
+  and the default is maximal in every app with a split view. youtr has 289 tests. The message
+  row is the shared omnibox, and the filter a `TextField` of the crate (`fcdbb8a`, tuilibr
+  `80054da`). youtr has 291 tests.
 
 ## Open work
 

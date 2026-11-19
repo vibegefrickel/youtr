@@ -59,7 +59,7 @@ terminal has 60 columns or more, the channel list sits left of the grid.
 | `W` | Mark all unwatched videos of the selected entry as watched. youtr asks first. |
 | `o` | Open the video or the channel in the browser |
 | `y` | Copy the URL of the video or the channel |
-| `/` | Filter the channel list by name. `Esc` clears the filter. |
+| `/` | Filter the channel list by name. `Esc` clears the filter. The readline keys edit it. |
 | `+` / `-` | Larger / smaller thumbnails. youtr keeps the size. |
 | `0` | Reset the thumbnail size to `grid_columns` |
 | `B` | Toggle the maximal (default) and the minimal layout for this run |
