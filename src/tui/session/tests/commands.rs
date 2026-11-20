@@ -85,7 +85,7 @@ fn a_failing_helper_shows_the_error() {
             .error
             .as_deref()
             .unwrap()
-            .contains("failed")
+            .contains("exited with status 1")
     );
     session.run(Some(Command::Copy("https://a/c".into())));
     assert!(

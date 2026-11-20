@@ -92,8 +92,6 @@ fn remove_stale_temps(paths: &Paths) {
 /// Logs go to a file in the state directory, because the TUI owns the terminal. `YOUTR_LOG`
 /// sets the filter, for example `YOUTR_LOG=debug` or `YOUTR_LOG=youtr::feed=trace`.
 fn init_logging(paths: &Paths) -> anyhow::Result<()> {
-    std::fs::create_dir_all(&paths.state_dir)
-        .with_context(|| format!("create {}", paths.state_dir.display()))?;
     let log_file = CappedLog::open(paths.log_file(), log_file::DEFAULT_CAP)
         .with_context(|| format!("open {}", paths.log_file().display()))?;
     let filter = EnvFilter::try_from_env("YOUTR_LOG").unwrap_or_else(|_| EnvFilter::new("info"));

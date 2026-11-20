@@ -105,10 +105,6 @@ fn query_terminal() -> Start {
 /// breaks the screen.
 fn install_panic_hook() {
     crate::terminal::install_panic_hook_with(MODES, |info| {
-        // A panic inside the log writer holds the lock of the log, so a log call would hang.
-        if tuilibr::log_file::writing() {
-            return;
-        }
         tracing::error!(%info, "a background task panicked");
     });
 }

@@ -40,12 +40,12 @@ impl Session {
             Some(Command::Marked { video, watched }) => self.marked(&video, watched),
             Some(Command::MarkedAll(videos)) => self.marked_all(&videos),
             Some(Command::Browse(url)) => {
-                let program = self.helpers.open.clone();
-                self.report(programs::open(&program, &url), &program, "opened", &url);
+                let result = programs::open(&self.helpers.open, &url);
+                self.report(result, "opened", &url);
             }
             Some(Command::Copy(url)) => {
-                let program = self.helpers.copy.clone();
-                self.report(programs::copy(&program, &url), &program, "copied", &url);
+                let result = programs::copy(&self.helpers.copy, &url);
+                self.report(result, "copied", &url);
             }
             None => {}
         }
@@ -107,12 +107,13 @@ impl Session {
         }
     }
 
-    fn report(&mut self, result: io::Result<()>, program: &str, done: &str, url: &str) {
+    /// The status of a hand-over to macOS. The error of `programs` names the program.
+    fn report(&mut self, result: io::Result<()>, done: &str, url: &str) {
         match result {
             Ok(()) => self.app.status.text = format!("{done} {url}"),
             Err(error) => {
                 tracing::warn!(error = %error, url, "hand the URL to macOS");
-                self.app.status.error = Some(format!("{program}: {error}"));
+                self.app.status.error = Some(error.to_string());
             }
         }
     }
