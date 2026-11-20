@@ -15,13 +15,20 @@ mod store;
 mod thumbs;
 mod tui;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
+use tuilibr::{
+    files,
+    log_file::{self, CappedLog},
+};
 
 use crate::{config::Config, paths::Paths};
+
+/// A younger temp file can belong to a second youtr process that still writes.
+const STALE_TEMP_AGE: Duration = Duration::from_hours(1);
 
 #[derive(Parser)]
 #[command(name = "youtr", version, about)]
@@ -57,6 +64,7 @@ fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     let paths = Paths::from_env()?;
     init_logging(&paths)?;
+    remove_stale_temps(&paths);
     install_tls_provider();
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "youtr starts");
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -66,20 +74,32 @@ fn main() -> anyhow::Result<()> {
     runtime.block_on(run(cli, paths))
 }
 
+/// A crash between the create and the rename of an atomic write leaves a temp file. A missing
+/// folder is no error: the first write makes it.
+fn remove_stale_temps(paths: &Paths) {
+    for dir in [&paths.config_dir, &paths.cache_dir, &paths.state_dir] {
+        match files::remove_stale_temps(dir, STALE_TEMP_AGE) {
+            Ok(0) => {}
+            Ok(count) => tracing::info!(count, dir = %dir.display(), "removed stale temp files"),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                tracing::warn!(%error, dir = %dir.display(), "sweep of temp files failed");
+            }
+        }
+    }
+}
+
 /// Logs go to a file in the state directory, because the TUI owns the terminal. `YOUTR_LOG`
 /// sets the filter, for example `YOUTR_LOG=debug` or `YOUTR_LOG=youtr::feed=trace`.
 fn init_logging(paths: &Paths) -> anyhow::Result<()> {
     std::fs::create_dir_all(&paths.state_dir)
         .with_context(|| format!("create {}", paths.state_dir.display()))?;
-    let log_file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(paths.log_file())
+    let log_file = CappedLog::open(paths.log_file(), log_file::DEFAULT_CAP)
         .with_context(|| format!("open {}", paths.log_file().display()))?;
     let filter = EnvFilter::try_from_env("YOUTR_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::fmt()
         .with_env_filter(filter)
-        .with_writer(log_file)
+        .with_writer(Arc::new(log_file))
         .with_ansi(false)
         .init();
     Ok(())
@@ -164,6 +184,6 @@ mod tests {
     fn a_second_tls_provider_install_is_harmless() {
         install_tls_provider();
         install_tls_provider();
-        http::http_client(std::time::Duration::from_secs(1)).unwrap();
+        http::http_client(Duration::from_secs(1)).unwrap();
     }
 }

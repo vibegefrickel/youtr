@@ -19,15 +19,10 @@ pub(super) fn read_json<T: DeserializeOwned>(path: &Path) -> anyhow::Result<Opti
 
 /// Writes through a temporary file, so a crash leaves the old file intact.
 pub(super) fn write_json<T: Serialize>(path: &Path, value: &T) -> anyhow::Result<()> {
-    let parent = path
-        .parent()
-        .with_context(|| format!("{} has no parent directory", path.display()))?;
-    std::fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
     let text =
         serde_json::to_vec(value).with_context(|| format!("serialize {}", path.display()))?;
-    let temporary = path.with_extension("json.tmp");
-    std::fs::write(&temporary, text).with_context(|| format!("write {}", temporary.display()))?;
-    std::fs::rename(&temporary, path).with_context(|| format!("rename to {}", path.display()))
+    tuilibr::files::write_atomic(path, &text, None)
+        .with_context(|| format!("write {}", path.display()))
 }
 
 /// The `feeds.json` of the Atom feeds holds live streams. It is a cache of public data, so an

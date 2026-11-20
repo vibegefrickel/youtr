@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::Context;
+use tuilibr::dirs::{self, AppDirs};
 
 use crate::config::Config;
 
@@ -30,33 +30,26 @@ impl Paths {
     }
 
     /// `YOUTR_HOME` puts all three directories below one root, for tests and for a second
-    /// profile. An XDG variable that is empty counts as unset, as the specification says.
+    /// profile. An XDG variable that is empty or relative counts as unset, as the specification
+    /// says.
     pub(crate) fn from_vars(lookup: impl Fn(&str) -> Option<OsString>) -> anyhow::Result<Self> {
-        let value = |name: &str| lookup(name).filter(|value| !value.is_empty());
-        let home = PathBuf::from(value("HOME").context("HOME is not set or empty")?);
-        if let Some(root) = value("YOUTR_HOME") {
-            return Ok(Self::below(Path::new(&root), home));
-        }
-        let xdg = |variable: &str, fallback: &str| {
-            value(variable)
-                .map_or_else(|| home.join(fallback), PathBuf::from)
-                .join("youtr")
-        };
-        Ok(Self {
-            config_dir: xdg("XDG_CONFIG_HOME", ".config"),
-            cache_dir: xdg("XDG_CACHE_HOME", ".cache"),
-            state_dir: xdg("XDG_STATE_HOME", ".local/state"),
-            home,
-        })
+        let dirs = AppDirs::from_vars("youtr", Some("YOUTR_HOME"), lookup)?;
+        Ok(Self::from_dirs(dirs))
     }
 
-    /// All three directories below one root.
+    /// All three directories below one root, for the tests.
+    #[cfg(test)]
     pub(crate) fn below(root: &Path, home: PathBuf) -> Self {
+        Self::from_dirs(AppDirs::below(root, home))
+    }
+
+    /// youtr has no folder for data that it cannot fetch again, so it drops that folder.
+    fn from_dirs(dirs: AppDirs) -> Self {
         Self {
-            config_dir: root.join("config"),
-            cache_dir: root.join("cache"),
-            state_dir: root.join("state"),
-            home,
+            config_dir: dirs.config,
+            cache_dir: dirs.cache,
+            state_dir: dirs.state,
+            home: dirs.home,
         }
     }
 
@@ -100,10 +93,7 @@ impl Paths {
 
     /// `~/x` becomes `$HOME/x`. Other paths stay as they are.
     pub(crate) fn expand_home(&self, path: &Path) -> PathBuf {
-        match path.strip_prefix("~") {
-            Ok(rest) => self.home.join(rest),
-            Err(_) => path.to_path_buf(),
-        }
+        dirs::expand_home(&self.home, path)
     }
 
     /// The output of `youtr paths`.
@@ -195,6 +185,19 @@ mod tests {
         let paths =
             Paths::from_vars(lookup(&[("HOME", "/Users/me"), ("XDG_CACHE_HOME", "")])).unwrap();
         assert_eq!(paths.cache_dir, PathBuf::from("/Users/me/.cache/youtr"));
+    }
+
+    #[test]
+    fn a_relative_xdg_variable_counts_as_unset() {
+        let paths = Paths::from_vars(lookup(&[
+            ("HOME", "/Users/me"),
+            ("XDG_STATE_HOME", "relative/state"),
+        ]))
+        .unwrap();
+        assert_eq!(
+            paths.state_dir,
+            PathBuf::from("/Users/me/.local/state/youtr")
+        );
     }
 
     #[test]

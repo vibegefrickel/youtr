@@ -94,15 +94,9 @@ impl Channels {
     /// directory does not exist, the save creates it.
     pub(crate) fn save(&self, paths: &Paths) -> anyhow::Result<()> {
         let path = paths.channels_file();
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)
-                .with_context(|| format!("create {}", parent.display()))?;
-        }
         let text = toml::to_string_pretty(self).context("serialize channels.toml")?;
-        let temporary = path.with_extension("toml.tmp");
-        std::fs::write(&temporary, text)
-            .with_context(|| format!("write {}", temporary.display()))?;
-        std::fs::rename(&temporary, &path).with_context(|| format!("rename to {}", path.display()))
+        tuilibr::files::write_atomic(&path, text.as_bytes(), None)
+            .with_context(|| format!("write {}", path.display()))
     }
 }
 
@@ -180,6 +174,6 @@ mod tests {
         };
         channels.save(&paths).unwrap();
         assert_eq!(Channels::load(&paths).unwrap().channels[0].name, "One");
-        assert!(!paths.config_dir.join("channels.toml.tmp").exists());
+        assert_eq!(std::fs::read_dir(&paths.config_dir).unwrap().count(), 1);
     }
 }
