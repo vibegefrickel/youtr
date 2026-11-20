@@ -99,7 +99,7 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
 /// filter gets the selection blue, a question gets the error red and the windows get the hint
 /// cyan. The colors come only from the normal palette, so the theme of the terminal picks the
 /// shades.
-fn mode_color(mode: Mode) -> Color {
+const fn mode_color(mode: Mode) -> Color {
     match mode {
         Mode::Normal => Color::Red,
         Mode::Filter => Color::Blue,
@@ -109,7 +109,7 @@ fn mode_color(mode: Mode) -> Color {
 }
 
 /// The parts of the hint: the keys of the mode and what they do.
-fn hint(mode: Mode) -> &'static [&'static str] {
+const fn hint(mode: Mode) -> &'static [&'static str] {
     match mode {
         Mode::Normal => &[],
         Mode::Filter => &["enter keeps", "esc clears"],

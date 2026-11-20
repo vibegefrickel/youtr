@@ -47,7 +47,7 @@ pub(crate) enum Mode {
 
 impl Mode {
     /// The name in the long block.
-    pub(crate) fn name(self) -> &'static str {
+    pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::Normal => "NORMAL",
             Self::Filter => "FILTER",
@@ -82,7 +82,7 @@ pub(crate) enum Overlay {
 
 impl super::App {
     /// The mode of the status bar follows the overlay.
-    pub(crate) fn mode(&self) -> Mode {
+    pub(crate) const fn mode(&self) -> Mode {
         match &self.overlay {
             None => Mode::Normal,
             Some(Overlay::Filter) => Mode::Filter,
@@ -99,7 +99,7 @@ impl super::App {
 
     /// `true` while the help, the downloads window or a question waits. Then a click counts as
     /// a key, and the wheel does nothing.
-    pub(crate) fn waits_for_a_key(&self) -> bool {
+    pub(crate) const fn waits_for_a_key(&self) -> bool {
         matches!(
             self.overlay,
             Some(Overlay::Help | Overlay::Confirm(_) | Overlay::Downloads(_))

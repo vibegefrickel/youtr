@@ -142,7 +142,7 @@ pub(crate) struct ChannelPage {
 }
 
 impl ChannelFeed {
-    pub(crate) fn new(channel: Channel) -> Self {
+    pub(crate) const fn new(channel: Channel) -> Self {
         Self {
             channel,
             videos: Vec::new(),

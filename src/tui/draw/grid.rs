@@ -7,7 +7,10 @@ use ratatui::{
     style::{Color, Modifier, Style, Stylize},
     widgets::{Block, Paragraph},
 };
-use tuilibr::time::{self, AgeStyle, LengthStyle};
+use tuilibr::{
+    cells::to_u16,
+    time::{self, AgeStyle, LengthStyle},
+};
 use unicode_width::UnicodeWidthStr as _;
 
 use crate::{
@@ -67,8 +70,8 @@ impl Grid {
     /// The cell without the empty column that separates it from the next one.
     fn cell(&self, row: usize, column: usize) -> Rect {
         Rect {
-            x: self.area.x + column as u16 * self.column_width,
-            y: self.area.y + row as u16 * self.cell_height,
+            x: self.area.x + to_u16(column) * self.column_width,
+            y: self.area.y + to_u16(row) * self.cell_height,
             width: self.column_width.saturating_sub(1),
             height: self.cell_height,
         }

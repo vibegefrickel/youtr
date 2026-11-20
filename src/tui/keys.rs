@@ -102,7 +102,7 @@ impl KeyMap {
 }
 
 /// `Ctrl-c` quits as well, because raw mode turns it into a plain key.
-fn control_action(code: KeyCode) -> Option<Action> {
+const fn control_action(code: KeyCode) -> Option<Action> {
     match code {
         KeyCode::Char('d') => Some(Action::HalfPageDown),
         KeyCode::Char('u') => Some(Action::HalfPageUp),

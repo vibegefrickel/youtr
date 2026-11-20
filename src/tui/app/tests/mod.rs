@@ -23,7 +23,7 @@ pub(crate) fn feed(channel: &str, name: &str, count: usize, days_ago: i64) -> Ch
             channel: ChannelId::new(channel),
             title: format!("{name} video {index}"),
             published: Timestamp::now()
-                - SignedDuration::from_hours(24 * (days_ago + index as i64)),
+                - SignedDuration::from_hours(24 * (days_ago + i64::try_from(index).unwrap())),
             is_short: false,
             duration: None,
         })

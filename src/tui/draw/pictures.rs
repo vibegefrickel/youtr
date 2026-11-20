@@ -139,7 +139,7 @@ impl<'a> EntryPicture<'a> {
     }
 
     /// The frame cannot draw the stand-in, so the caller draws it when this is `false`.
-    pub(super) fn placed(&self) -> bool {
+    pub(super) const fn placed(&self) -> bool {
         self.placed
     }
 }

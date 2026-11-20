@@ -180,7 +180,7 @@ impl App {
     }
 
     /// `B` switches between the two layouts. The config file keeps its own value.
-    fn toggle_layout(&mut self) {
+    const fn toggle_layout(&mut self) {
         self.layout = self.layout.toggled();
     }
 

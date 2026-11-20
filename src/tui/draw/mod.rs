@@ -26,6 +26,10 @@ use crate::tui::{
 };
 
 /// The rows of the pinned entries and of the line under them.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "PINNED is 2, and a const context has no try_from"
+)]
 const PINNED_ROWS: u16 = PINNED as u16 * 2 + 1;
 
 /// The channel pane and the video pane, and what frames them.

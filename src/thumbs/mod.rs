@@ -98,7 +98,7 @@ impl ThumbCache {
     }
 
     /// The pixel size of one terminal cell, so the TUI can size a 16:9 box.
-    pub(crate) fn cell_pixels(&self) -> CellSize {
+    pub(crate) const fn cell_pixels(&self) -> CellSize {
         self.terminal.cell
     }
 

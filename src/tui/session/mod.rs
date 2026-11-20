@@ -264,7 +264,7 @@ impl Session {
 }
 
 /// The mouse events that `App::mouse` acts on.
-fn mouse_acts(kind: MouseEventKind) -> bool {
+const fn mouse_acts(kind: MouseEventKind) -> bool {
     matches!(
         kind,
         MouseEventKind::Down(_) | MouseEventKind::ScrollUp | MouseEventKind::ScrollDown

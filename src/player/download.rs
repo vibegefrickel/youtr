@@ -96,7 +96,7 @@ pub(super) struct ProcessGroup(pub(super) Option<u32>);
 
 impl ProcessGroup {
     /// yt-dlp ended by itself, so its group needs no kill.
-    pub(super) fn disarm(&mut self) {
+    pub(super) const fn disarm(&mut self) {
         self.0 = None;
     }
 }

@@ -3,7 +3,10 @@
 
 use jiff::Timestamp;
 use ratatui::{Frame, layout::Rect, text::Span};
-use tuilibr::time::{self, AgeStyle};
+use tuilibr::{
+    cells::to_u16,
+    time::{self, AgeStyle},
+};
 
 use crate::{
     model::{ChannelFeed, Video},
@@ -75,7 +78,7 @@ pub(super) fn draw_channels(
 }
 
 /// A pane without room for the pinned entries, the line and one channel shows one scrolling list.
-pub(super) fn is_compact(height: u16) -> bool {
+pub(super) const fn is_compact(height: u16) -> bool {
     height < PINNED_ROWS + 2
 }
 
@@ -95,7 +98,7 @@ fn draw_entries(
             .enumerate()
         {
             let rect = Rect {
-                y: inner.y + slot as u16 * 2,
+                y: inner.y + to_u16(slot) * 2,
                 height: 2,
                 ..inner
             }
@@ -107,7 +110,7 @@ fn draw_entries(
     }
     for index in 0..PINNED {
         let rect = Rect {
-            y: inner.y + index as u16 * 2,
+            y: inner.y + to_u16(index) * 2,
             height: 2,
             ..inner
         }
@@ -118,7 +121,7 @@ fn draw_entries(
     let visible = (app.channel_scroll..app.order.len()).take(app.channel_rows);
     for (slot, index) in visible.enumerate() {
         let rect = Rect {
-            y: inner.y + PINNED_ROWS + slot as u16 * 2,
+            y: inner.y + PINNED_ROWS + to_u16(slot) * 2,
             height: 2,
             ..inner
         }

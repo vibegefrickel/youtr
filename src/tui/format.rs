@@ -44,7 +44,7 @@ fn every(count: i64, unit: &str) -> String {
 }
 
 /// The quotient of two positive numbers, rounded half up.
-fn round_div(dividend: i64, divisor: i64) -> i64 {
+const fn round_div(dividend: i64, divisor: i64) -> i64 {
     (2 * dividend + divisor) / (2 * divisor)
 }
 
