@@ -107,10 +107,10 @@ src/feed/          the yt-dlp list (listing/), the refresh round (refresh.rs), t
                    pages (avatar/), the Takeout import (import.rs)
 src/store/         the store and the channel order (mod.rs), the merge (merge.rs), view.json
                    (view.rs), the JSON files (files.rs)
-src/thumbs/        the cache and its LRU (mod.rs), the download and the decode (load.rs)
+src/thumbs/        the cache on `PictureStore` (mod.rs), the download and the decode (load.rs)
 src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the video files (files.rs), mpv (mpv.rs)
 src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
-                   desktop), app/ (state, lists, navigation, marks, filter, queue, downloads
+                   the helper programs), app/ (state, lists, navigation, marks, filter, queue, downloads
                    window), mouse/ (handler, layout), draw/ (layout and pane boxes, channels,
                    header, grid, pictures and the frame adapter, downloads window, status bar),
                    keys, format, help
@@ -136,7 +136,8 @@ docs/PLAN.md       the design, the milestones and the open questions
   and the minute clock; `src/tui/format.rs` keeps only the rhythm and the cut title.
   `terminal::Session` enters and restores the terminal,
   `terminal::start::query` asks the terminal at the start, and
-  `terminal::answers::LateAnswerFilter` reads the late answers out of the key events. The probe
+  `terminal::spawn_filtered_reader` reads the events on its own thread and filters the late
+  answers of the terminal out of the key events. The probe
   of the start picks the transfer medium of the pictures: a temp file in a local terminal,
   direct data when the terminal reads no file. A change of a
   shared part goes into `../tuilibr`. Run `just check` there, then `just check` here. The plan
@@ -152,8 +153,9 @@ docs/PLAN.md       the design, the milestones and the open questions
 - `ThumbCache::new` sets the app name of the picture module, because every part of the module
   that reads the name runs behind the cache. The thumbnail cache key, the thread names and the
   temp files carry it, also in the tests. Without the call, the key says `tuilibr`.
-- crossterm reads an answer of the terminal as key presses. The event loop sends each event
-  through the filter of the late answers first. A key that can start an answer (Alt+`_`)
+- crossterm reads an answer of the terminal as key presses. The reader thread of
+  `terminal::spawn_filtered_reader` sends each event through the filter of the late answers,
+  and the event loop gets the filtered events. A key that can start an answer (Alt+`_`)
   reaches the app up to 50 ms later. The reader lets a resize and a focus change pass at once,
   and it keeps the held keys of an answer.
 
