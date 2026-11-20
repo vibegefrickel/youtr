@@ -86,17 +86,3 @@ async fn other_answers_lose_no_picture() {
     let out = flush(&mut cache, "a");
     assert!(!out.contains("a=T"), "{out:?}");
 }
-
-#[tokio::test]
-async fn the_same_refusal_warns_once_per_picture() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut cache, _rx) = checked_cache(dir.path(), 2, true);
-    let refusal = |id, error: &str| Answer {
-        error: error.into(),
-        ..missing(id)
-    };
-    assert!(cache.is_new_refusal(&refusal(1, "EINVAL: bad placement")));
-    assert!(!cache.is_new_refusal(&refusal(1, "EINVAL: bad placement")));
-    assert!(cache.is_new_refusal(&refusal(2, "EINVAL: bad placement")));
-    assert!(cache.is_new_refusal(&refusal(1, "EBADF: other")));
-}

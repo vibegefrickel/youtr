@@ -18,7 +18,7 @@ async fn watched_key_shares_the_file_and_has_its_own_grey_decode() {
     let (mut cache, mut rx) = cache(dir.path(), 4);
     load(&mut cache, &mut rx, "abc:watched").await;
     load(&mut cache, &mut rx, "abc").await;
-    let watched = &cache.ready.peek("abc:watched").unwrap().bitmap;
+    let watched = cache.pictures.get("abc:watched").unwrap();
     assert!(!watched.has_alpha(), "the grid sends RGB");
     let [red, green, blue, _] = watched.to_rgba8().get_pixel(160, 90).0;
     assert!(red == green && green == blue, "grey: {red} {green} {blue}");
@@ -30,7 +30,7 @@ async fn box_keys_share_the_file_and_take_the_size_and_the_corners_of_their_box(
     std::fs::write(dir.path().join("abc.jpg"), FIXTURE).unwrap();
     let (mut cache, mut rx) = cache(dir.path(), 4);
     load(&mut cache, &mut rx, "abc").await;
-    assert!(!cache.ready.peek("abc").unwrap().bitmap.has_alpha());
+    assert!(!cache.pictures.get("abc").unwrap().has_alpha());
     // A square box of 4 x 2 cells of 8 x 16 pixels, and the same box with a cell of 9 x 20.
     for cell_box in [(32, 32), (36, 40)] {
         let key = boxed_key("abc", cell_box);
@@ -38,11 +38,23 @@ async fn box_keys_share_the_file_and_take_the_size_and_the_corners_of_their_box(
         assert_eq!(cache.get(&key, NEVER), Some(cell_box), "{key}");
         assert!(!dir.path().join(format!("{key}.jpg")).exists());
         let (right, bottom) = (cell_box.0 - 1, cell_box.1 - 1);
-        assert_eq!(alpha(&cache, &key, (16, 0)), 0, "the inset of {key}");
-        assert_eq!(alpha(&cache, &key, (1, 1)), 0, "a rounded corner of {key}");
-        assert_eq!(alpha(&cache, &key, (right, bottom)), 0, "{key}");
-        assert_eq!(alpha(&cache, &key, (16, 1)), 255, "the picture of {key}");
-        assert_eq!(alpha(&cache, &key, (16, 16)), 255, "the middle of {key}");
+        assert_eq!(alpha(&mut cache, &key, (16, 0)), 0, "the inset of {key}");
+        assert_eq!(
+            alpha(&mut cache, &key, (1, 1)),
+            0,
+            "a rounded corner of {key}"
+        );
+        assert_eq!(alpha(&mut cache, &key, (right, bottom)), 0, "{key}");
+        assert_eq!(
+            alpha(&mut cache, &key, (16, 1)),
+            255,
+            "the picture of {key}"
+        );
+        assert_eq!(
+            alpha(&mut cache, &key, (16, 16)),
+            255,
+            "the middle of {key}"
+        );
     }
 }
 
@@ -59,11 +71,14 @@ async fn a_dimmed_box_comes_from_the_bright_box_without_a_load() {
         cache.get(&bright, NEVER),
         "the same size"
     );
-    assert!(cache.in_flight.is_empty(), "no second decode");
-    assert_eq!(alpha(&cache, &bright, (5, 5)), 255);
-    assert_eq!(alpha(&cache, &dark, (5, 5)), 128);
+    assert!(
+        cache.pictures.in_flight().next().is_none(),
+        "no second decode"
+    );
+    assert_eq!(alpha(&mut cache, &bright, (5, 5)), 255);
+    assert_eq!(alpha(&mut cache, &dark, (5, 5)), 128);
     assert_eq!(
-        alpha(&cache, &dark, (0, 0)),
+        alpha(&mut cache, &dark, (0, 0)),
         0,
         "the corner stays transparent"
     );
@@ -79,8 +94,8 @@ async fn a_dimmed_grid_picture_loads_its_bright_copy_and_halves_the_alpha() {
     // The load decodes the bright copy, so the first focus change decodes no file.
     assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc"));
     assert_eq!(cache.get(&dark, NEVER), Some((320, 180)));
-    assert!(cache.ready.contains("abc"), "the bright copy stays");
-    assert_eq!(alpha(&cache, &dark, (0, 0)), 128);
+    assert!(cache.pictures.get("abc").is_some(), "the bright copy stays");
+    assert_eq!(alpha(&mut cache, &dark, (0, 0)), 128);
 }
 
 #[tokio::test]
@@ -92,10 +107,9 @@ async fn a_dimmed_watched_picture_comes_from_the_grey_copy() {
     let dark = dimmed_key("abc:watched");
     assert_eq!(cache.get(&dark, NEVER), Some((320, 180)), "no second load");
     let [red, green, blue, alpha] = cache
-        .ready
-        .peek(&dark)
+        .pictures
+        .get(&dark)
         .unwrap()
-        .bitmap
         .to_rgba8()
         .get_pixel(160, 90)
         .0;
@@ -129,7 +143,7 @@ async fn a_wide_picture_shrinks_into_the_grid_box_and_a_box_copy_takes_its_box()
     let (mut cache, mut rx) = cache(dir.path(), 4);
     load(&mut cache, &mut rx, "wide").await;
     assert_eq!(cache.get("wide", NEVER), Some((360, 360)), "inside 640x360");
-    assert!(!cache.ready.peek("wide").unwrap().bitmap.has_alpha());
+    assert!(!cache.pictures.get("wide").unwrap().has_alpha());
     let key = boxed_key("wide", (48, 48));
     load(&mut cache, &mut rx, &key).await;
     assert_eq!(cache.get(&key, NEVER), Some((48, 48)));

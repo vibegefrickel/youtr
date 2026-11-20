@@ -39,9 +39,14 @@ fn checked_cache(
 }
 
 /// The alpha of one pixel of the ready picture of `key`.
-fn alpha(cache: &ThumbCache, key: &str, (x, y): (u32, u32)) -> u8 {
-    let bitmap = &cache.ready.peek(key).unwrap().bitmap;
+fn alpha(cache: &mut ThumbCache, key: &str, (x, y): (u32, u32)) -> u8 {
+    let bitmap = cache.pictures.get(key).unwrap();
     bitmap.to_rgba8().get_pixel(x, y).0[3]
+}
+
+/// A load of `key` runs now.
+fn loads(cache: &ThumbCache, key: &str) -> bool {
+    cache.pictures.in_flight().any(|other| other == key)
 }
 
 async fn next(rx: &mut mpsc::UnboundedReceiver<Msg>) -> Msg {

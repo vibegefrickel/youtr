@@ -180,7 +180,6 @@ unicode-width = "0.2"
 # which the pure Rust decoders of the crate read.
 tuilibr = { path = "../tuilibr" }
 # The LRU of the thumbnail cache.
-lru = "0.19"
 
 [dev-dependencies]
 # The test images of the thumbnail cache. `png` is the one decoder that the youtr tests name.

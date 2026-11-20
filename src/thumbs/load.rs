@@ -9,9 +9,9 @@ use crate::{
     msg::Msg,
     pictures::{
         decode::screen::load_for_screen,
+        kitty::store::Loader,
         shape::copies::{self, Bitmap, Kind},
     },
-    thumbs::Results,
 };
 
 /// A wider picture shrinks into this 16:9 box, so a large avatar does not cost a megabyte.
@@ -28,45 +28,46 @@ const DIM_SUFFIX: &str = ":dim";
 const BOX_SUFFIX: &str = ":box-";
 const WATCHED_BRIGHTNESS: i32 = -60;
 
-/// The task shares no state with the TUI except `results`.
+/// The task shares no state with the TUI except the `loader` of the picture store.
 pub(super) struct Task {
-    pub(super) key: String,
+    pub(super) loader: Loader<String>,
     pub(super) url: String,
     pub(super) dir: PathBuf,
     pub(super) client: Option<reqwest::Client>,
     pub(super) tx: mpsc::UnboundedSender<Msg>,
-    pub(super) results: Results,
 }
 
 impl Task {
-    /// Stores the result first, so the draw after the message finds it.
+    /// Hands the result to the store first, so the draw after the message finds it.
     pub(super) async fn run(self) {
+        let key = self.key().to_owned();
         let (image, message) = match self.load().await {
-            Ok(image) => (
-                Some(image),
-                Msg::ThumbReady {
-                    key: self.key.clone(),
-                },
-            ),
+            Ok(image) => (Some(image), Msg::ThumbReady { key: key.clone() }),
             Err(error) => {
                 let error = format!("{error:#}");
-                tracing::debug!(key = %self.key, %error, "load a thumbnail");
-                let key = self.key.clone();
-                (None, Msg::ThumbFailed { key, error })
+                tracing::debug!(%key, %error, "load a thumbnail");
+                let failed = Msg::ThumbFailed {
+                    key: key.clone(),
+                    error,
+                };
+                (None, failed)
             }
         };
-        if let Ok(mut results) = self.results.lock() {
-            results.insert(self.key.clone(), image);
-        }
+        self.loader.finish(image);
         if self.tx.send(message).is_err() {
-            tracing::debug!(key = %self.key, "the TUI quit before the thumbnail finished");
+            tracing::debug!(%key, "the TUI quit before the thumbnail finished");
         }
+    }
+
+    /// The key of the picture that this task loads.
+    fn key(&self) -> &str {
+        self.loader.key()
     }
 
     /// The cache file wins over the network. youtr erases a file that does not decode, so the
     /// next start downloads it again.
     async fn load(&self) -> Result<Bitmap> {
-        let (file_key, look) = parse_key(&self.key);
+        let (file_key, look) = parse_key(self.key());
         let path = self.dir.join(format!("{file_key}.jpg"));
         if tokio::fs::metadata(&path).await.is_err() {
             self.download(&path).await?;
@@ -102,7 +103,9 @@ impl Task {
             .await
             .with_context(|| format!("create {}", self.dir.display()))?;
         // One temporary name per key, so no two loads write the same temporary file.
-        let temporary = self.dir.join(format!("{}.tmp", self.key.replace(':', ".")));
+        let temporary = self
+            .dir
+            .join(format!("{}.tmp", self.key().replace(':', ".")));
         tokio::fs::write(&temporary, &bytes)
             .await
             .with_context(|| format!("write {}", temporary.display()))?;

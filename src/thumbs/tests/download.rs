@@ -21,7 +21,7 @@ async fn broken_cached_file_fails_and_is_deleted() {
     assert!(matches!(next(&mut rx).await, Msg::ThumbFailed { key, .. } if key == "bad"));
     assert!(!dir.path().join("bad.jpg").exists());
     assert!(cache.get("bad", NEVER).is_none());
-    assert!(!cache.in_flight.contains("bad"));
+    assert!(!loads(&cache, "bad"));
     for _ in 0..10 {
         tokio::task::yield_now().await;
     }
@@ -36,12 +36,12 @@ async fn failed_download_leaves_no_file() {
     assert!(matches!(next(&mut rx).await, Msg::ThumbFailed { key, .. } if key == "x"));
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     assert!(cache.get("x", "http://127.0.0.1:1/x.jpg").is_none());
-    assert!(cache.in_flight.is_empty(), "a recent failure waits");
-    // After `RETRY_AFTER`, the picture loads again.
-    let long_ago = Instant::now().checked_sub(RETRY_AFTER).unwrap();
-    cache.failed.insert("x".to_owned(), long_ago);
+    assert!(!loads(&cache, "x"), "a recent failure waits");
+    // After the retry time, the picture loads again.
+    let pictures = cache.pictures;
+    cache.pictures = pictures.with_retry_after(Duration::ZERO);
     assert!(cache.get("x", "http://127.0.0.1:1/x.jpg").is_none());
-    assert!(cache.in_flight.contains("x"));
+    assert!(loads(&cache, "x"));
 }
 
 #[tokio::test]
@@ -141,7 +141,11 @@ async fn the_copies_of_one_picture_download_its_file_once() {
     for key in [&bright, &dimmed, &header] {
         assert!(cache.get(key, &url).is_none());
     }
-    assert_eq!(cache.in_flight.len(), 1, "the other copies wait");
+    assert_eq!(
+        cache.pictures.in_flight().count(),
+        1,
+        "the other copies wait"
+    );
     assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == bright));
     assert!(
         cache.get(&dimmed, &url).is_some(),
