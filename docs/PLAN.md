@@ -574,9 +574,9 @@ the help and the downloads window too.
 
 The maintainer tests youtr until the end of 2026.
 
-- **Phases 4 and 5 of the crate plan.** The other shared parts (the terminal setup with the
-  Kitty probe and the late answers first) move one at a time, and the git dependency form comes
-  with the repository on codeberg. The orchestrating session of the crate names each step.
+- **The crate plan.** Phase 4 is done in youtr. The maintainer dropped phase 5 on 2026-11-20:
+  tuilibr stays a private repository, and youtr keeps the path dependency on `../tuilibr`. A
+  new shared part comes as a request of the crate session.
 - **Worker worktrees and the path dependency.** A herdr worker builds in
   `~/.herdr/worktrees/youtr/<branch>`, where `../tuilibr` does not resolve. Before the first
   worker, the orchestrator makes one symlink `~/.herdr/worktrees/youtr/tuilibr` to

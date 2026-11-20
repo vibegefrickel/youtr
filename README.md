@@ -24,6 +24,9 @@ cd youtr
 just install
 ```
 
+youtr builds against the library crate `tuilibr`, which must sit next to it as `../tuilibr`.
+The crate is not public today, so the build works only with access to it.
+
 `just install` builds a release binary and copies it to `~/.local/bin/youtr`. Set `PREFIX` to
 install into another prefix. `just uninstall` removes the binary again.
 
