@@ -2,7 +2,7 @@
 //! the dimmed copy, and the picture of a channel entry or of the header as the shared frame asks
 //! for it.
 
-use ratatui::{Frame, layout::Rect, style::Stylize as _, text::Line, widgets::Paragraph};
+use ratatui::{Frame, layout::Rect, text::Line, widgets::Paragraph};
 
 use crate::{
     thumbs::{ThumbCache, boxed_key, dimmed_key},
@@ -195,5 +195,5 @@ impl frame::Pictures for EntryPicture<'_> {
 pub(super) fn draw_stand_in(frame: &mut Frame<'_>, area: Rect) {
     let fill = Line::from("░".repeat(usize::from(area.width)));
     let lines = vec![fill; usize::from(area.height)];
-    frame.render_widget(Paragraph::new(lines).dark_gray(), area);
+    frame.render_widget(Paragraph::new(lines).style(frame::dim()), area);
 }

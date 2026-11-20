@@ -62,7 +62,7 @@ fn wired(root: &Path, with_channel: bool) -> (Session, mpsc::UnboundedReceiver<M
 }
 
 /// An executable shell script in `dir`. Returns its path for a config value.
-fn script(dir: &Path, name: &str, body: &str) -> String {
+pub(super) fn script(dir: &Path, name: &str, body: &str) -> String {
     use std::os::unix::fs::PermissionsExt;
     let path = dir.join(name);
     std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();

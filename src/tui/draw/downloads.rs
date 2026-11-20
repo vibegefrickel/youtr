@@ -4,10 +4,11 @@
 use ratatui::{
     Frame,
     layout::Rect,
-    style::{Color, Modifier, Style, Stylize},
+    style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::Paragraph,
 };
+use tuilibr::cells::to_u16;
 
 use crate::tui::{
     app::{App, Running},
@@ -34,14 +35,17 @@ pub(super) fn draw_downloads(frame: &mut Frame<'_>, app: &mut App) {
     // Any key closes the help, but not this window, so the box has no hint.
     let inner = frame::dialog_box(frame, area, &title, help::size(area), None);
     if count == 0 {
-        frame.render_widget(Paragraph::new("No downloads.".dark_gray()), inner);
+        frame.render_widget(
+            Paragraph::new(Span::styled("No downloads.", frame::dim())),
+            inner,
+        );
         return;
     }
     let per_page = usize::from((inner.height / ENTRY_ROWS).max(1));
     let offset = cursor.saturating_sub(per_page - 1);
     let entries = app.downloads.entries();
     for (slot, (video, running)) in entries.iter().enumerate().skip(offset).take(per_page) {
-        let y = inner.y + u16::try_from(slot - offset).unwrap_or(u16::MAX) * ENTRY_ROWS;
+        let y = inner.y + to_u16(slot - offset) * ENTRY_ROWS;
         let area = Rect {
             y,
             height: 2,
@@ -70,8 +74,8 @@ fn entry_lines(title: &str, running: Option<&Running>, width: usize) -> Vec<Line
         Style::new().add_modifier(Modifier::BOLD),
     ));
     let state = match running {
-        None => Line::from("queued".dark_gray()),
-        Some(Running { percent: None, .. }) => Line::from("starting…".dark_gray()),
+        None => Line::from(Span::styled("queued", frame::dim())),
+        Some(Running { percent: None, .. }) => Line::from(Span::styled("starting…", frame::dim())),
         Some(Running {
             percent: Some(percent),
             ..
@@ -93,10 +97,7 @@ fn progress_bar(percent: f32, width: usize) -> Line<'static> {
     let filled = ((percent / 100.0).clamp(0.0, 1.0) * bar_width as f32).round() as usize;
     Line::from(vec![
         Span::styled("█".repeat(filled), Style::new().fg(Color::Yellow)),
-        Span::styled(
-            "░".repeat(bar_width - filled),
-            Style::new().fg(Color::DarkGray),
-        ),
+        Span::styled("░".repeat(bar_width - filled), frame::dim()),
         Span::raw(label),
     ])
 }

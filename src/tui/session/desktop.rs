@@ -54,16 +54,10 @@ pub(super) fn copy_to_clipboard(program: &str, url: &str) -> anyhow::Result<()> 
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, os::unix::fs::PermissionsExt, path::Path};
+    use std::fs;
 
     use super::*;
-
-    fn script(dir: &Path, name: &str, body: &str) -> String {
-        let path = dir.join(name);
-        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-        path.display().to_string()
-    }
+    use crate::tui::session::tests::script;
 
     #[test]
     fn open_passes_the_url_as_the_only_argument() {

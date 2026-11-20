@@ -48,7 +48,7 @@ impl Grid {
     /// The picture is 16:9 in pixels. Its rows follow from the inner width and the pixel size
     /// of a terminal cell, at least 4.
     fn new(area: Rect, columns: usize, cell: CellSize) -> Self {
-        let column_width = area.width / u16::try_from(columns).unwrap_or(u16::MAX).max(1);
+        let column_width = area.width / to_u16(columns).max(1);
         let inner_width = u32::from(column_width.saturating_sub(3));
         let (cell_width, cell_height) =
             (u32::from(cell.width.max(1)), u32::from(cell.height.max(1)));

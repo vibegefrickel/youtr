@@ -1,6 +1,8 @@
 //! The commands of the app state: refresh rounds, the player, the grid size and the macOS
 //! helpers.
 
+use tuilibr::cells::to_u16;
+
 use crate::{
     feed,
     model::ChannelId,
@@ -104,8 +106,7 @@ impl Session {
     /// The size of the config needs no entry.
     fn remember_columns(&mut self, columns: usize) {
         let view = View {
-            grid_columns: (columns != self.app.default_columns)
-                .then(|| u16::try_from(columns).unwrap_or(u16::MAX)),
+            grid_columns: (columns != self.app.default_columns).then(|| to_u16(columns)),
         };
         if let Err(error) = view.save(&self.paths) {
             tracing::warn!(error = format!("{error:#}"), "save the grid size");
