@@ -2,7 +2,7 @@
 
 use ratatui::{Frame, layout::Rect};
 
-use crate::tui::frame::{self, COLUMN_GAP, HelpView, Section};
+use crate::tui::frame::{self, COLUMN_GAP, DIALOG_FRAME_COLUMNS, HelpView, Section};
 
 /// Two columns of sections. The whole help fits the box that an 80x26 terminal gives it.
 const COLUMNS: [&[Section<'static>]; 2] = [
@@ -30,11 +30,11 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             &[
                 ("+ -", "larger / smaller pictures"),
                 ("0", "the size of the config"),
-                ("B", "maximal (default), minimal"),
+                ("B", "maximal (default)/minimal"),
                 ("?", "this help"),
                 ("s", "downloads, c cancels"),
                 ("q ctrl+c", "quit"),
-                ("y", "confirm, other key cancels"),
+                ("y", "confirm, any key cancels"),
             ],
         ),
     ],
@@ -47,7 +47,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("w", "watched on / off"),
                 ("d", "download, no play"),
                 ("W", "mark all as watched"),
-                ("o y", "open in browser / copy URL"),
+                ("o y", "open in browser, copy URL"),
             ],
         ),
         (
@@ -73,11 +73,12 @@ const COLUMNS: [&[Section<'static>]; 2] = [
 ];
 /// The column of the keys, then of the descriptions.
 const KEY_WIDTH: u16 = 9;
-const TEXT_WIDTH: u16 = 26;
+const TEXT_WIDTH: u16 = 25;
 /// The help box keeps a margin of 4 columns and 2 rows, so on 80x26 it has 76x24 cells.
 const BOX_ON_80X26: (u16, u16) = (80 - 4, 26 - 2);
 // Both columns, the gap, the padding and the border fit the box on 80 columns.
-const _: () = assert!(2 * (KEY_WIDTH + TEXT_WIDTH) + COLUMN_GAP + 4 <= BOX_ON_80X26.0);
+const _: () =
+    assert!(2 * (KEY_WIDTH + TEXT_WIDTH) + COLUMN_GAP + DIALOG_FRAME_COLUMNS <= BOX_ON_80X26.0);
 
 /// The keys of the help for the frame.
 const VIEW: HelpView<'static> = HelpView {
