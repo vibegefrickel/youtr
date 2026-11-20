@@ -15,7 +15,7 @@ fn the_help_screen_covers_the_panes_and_hides_the_pictures() {
     terminal
         .draw(|frame| draw(frame, &mut app, &mut pictures))
         .unwrap();
-    let text = screen(&terminal);
+    let text = frame::buffer::text(terminal.backend().buffer());
     assert!(
         text.contains("youtr keys") && text.contains(" HELP ") && text.contains("any key closes"),
         "{text}"
@@ -37,7 +37,7 @@ fn the_downloads_window_has_the_size_of_the_help_and_shows_bars() {
     terminal
         .draw(|frame| draw(frame, &mut app, &mut pictures))
         .unwrap();
-    let text = screen(&terminal);
+    let text = frame::buffer::text(terminal.backend().buffer());
     assert!(pictures.placed.is_empty(), "the window hides the pictures");
     for expected in [
         "─ Downloads: 2 running, 1 queued ",
@@ -62,7 +62,7 @@ fn the_downloads_window_has_the_size_of_the_help_and_shows_bars() {
     );
     let buffer = terminal.backend().buffer();
     let title_row = (0..30)
-        .find(|&y| row_of(&terminal, y).contains("Alpha video 0"))
+        .find(|&y| frame::buffer::row(terminal.backend().buffer(), y).contains("Alpha video 0"))
         .unwrap();
     // The channel pane beside the window can show "Alpha" in the same row.
     let title_cell = (rect.x..rect.right())

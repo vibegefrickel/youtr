@@ -12,7 +12,7 @@ fn the_age_line_shows_the_length_when_the_cell_has_room() {
     app.layout = frame::Layout::Minimal;
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
     redraw(&mut terminal, &mut app);
-    let text = screen(&terminal);
+    let text = frame::buffer::text(terminal.backend().buffer());
     assert!(text.contains("3 days ago · 22:45"), "{text}");
 }
 
@@ -33,7 +33,7 @@ fn the_screen_shows_channels_titles_and_status() {
     terminal
         .draw(|frame| draw(frame, &mut app, &mut pictures))
         .unwrap();
-    let text = screen(&terminal);
+    let text = frame::buffer::text(terminal.backend().buffer());
     for expected in [
         "Alpha",
         "Beta",
@@ -109,7 +109,7 @@ fn the_question_row_shows_the_text_and_the_bar_the_keys() {
     let (mut terminal, mut app) = drawn_screen(80, 24);
     app.apply(Action::MarkAllWatched);
     redraw(&mut terminal, &mut app);
-    let row = row_of(&terminal, 23);
+    let row = frame::buffer::row(terminal.backend().buffer(), 23);
     assert!(
         row.starts_with(" mark "),
         "the text starts at x = 1 in {row:?}"
@@ -120,7 +120,7 @@ fn the_question_row_shows_the_text_and_the_bar_the_keys() {
         "the keys show once, in the bar: {row:?}"
     );
     assert!(
-        row_of(&terminal, 22).contains("y marks all"),
+        frame::buffer::row(terminal.backend().buffer(), 22).contains("y marks all"),
         "the hint of the bar"
     );
 }
@@ -134,7 +134,7 @@ fn the_typed_filter_row_shows_the_slash_the_text_and_the_cursor() {
         app.filter_key(key);
     }
     redraw(&mut terminal, &mut app);
-    let row = row_of(&terminal, 23);
+    let row = frame::buffer::row(terminal.backend().buffer(), 23);
     assert!(row.starts_with(" /ab"), "{row:?}");
     let position = terminal.get_cursor_position().unwrap();
     assert_eq!((position.x, position.y), (4, 23));

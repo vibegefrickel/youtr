@@ -1,23 +1,9 @@
 //! The `/` filter of the channel list and the channel order that it narrows.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use tuilibr::text_field::{Edit, TextField, edit_for_key};
+use crossterm::event::{KeyCode, KeyEvent};
+use tuilibr::text_field::{TextField, line_edit_for_key};
 
 use crate::tui::app::{App, Overlay, PINNED, Pane};
-
-/// The edit of a key in the filter. A letter with Alt that has no edit still types, so an Option
-/// letter of the terminal reaches the text.
-fn filter_edit(key: &KeyEvent) -> Option<Edit> {
-    match (edit_for_key(key), key.code) {
-        (None, KeyCode::Char(character))
-            if key.modifiers.contains(KeyModifiers::ALT)
-                && !key.modifiers.contains(KeyModifiers::CONTROL) =>
-        {
-            Some(Edit::Insert(character))
-        }
-        (edit, _) => edit,
-    }
-}
 
 impl App {
     /// Sorts the channels again. The filter ignores case.
@@ -65,17 +51,10 @@ impl App {
                 self.set_filter("");
             }
             _ => {
-                if let Some(edit) = filter_edit(&key)
-                    && !matches!(
-                        edit,
-                        Edit::OpenEditor | Edit::Newline | Edit::Up | Edit::Down
-                    )
+                if let Some(edit) = line_edit_for_key(&key)
+                    && self.filter.edit_text(edit)
                 {
-                    let before = self.filter.text().to_owned();
-                    self.filter.apply(edit);
-                    if self.filter.text() != before {
-                        self.filter_changed();
-                    }
+                    self.filter_changed();
                 }
             }
         }

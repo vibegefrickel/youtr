@@ -29,7 +29,7 @@ fn a_wide_screen_puts_the_panes_beside_each_other() {
         assert_eq!(layout.videos.right(), width, "{width}");
         // The divider ends at the status bar and crosses the lines without a joint.
         assert_eq!(terminal.backend().buffer()[(channels, 27)].symbol(), "│");
-        let line = row_of(&terminal, 4);
+        let line = frame::buffer::row(terminal.backend().buffer(), 4);
         assert_eq!(line.chars().nth(usize::from(channels)), Some('│'));
         assert_eq!(terminal.backend().buffer()[(channels, 0)].symbol(), "│");
     }
@@ -41,15 +41,15 @@ fn a_narrow_screen_puts_the_channel_pane_above_the_grid() {
     let layout = &app.mouse.layout;
     assert_eq!(layout.channels, Rect::new(0, 0, 59, 29 / 3));
     assert_eq!(layout.videos, Rect::new(0, 29 / 3 + 1, 59, 29 - 29 / 3 - 1));
-    let line = row_of(&terminal, 29 / 3);
+    let line = frame::buffer::row(terminal.backend().buffer(), 29 / 3);
     assert_eq!(line, "─".repeat(59));
     assert!(
-        row_of(&terminal, 29).starts_with(" N "),
+        frame::buffer::row(terminal.backend().buffer(), 29).starts_with(" N "),
         "the status bar is missing"
     );
-    let separator = row_of(&terminal, 4);
+    let separator = frame::buffer::row(terminal.backend().buffer(), 4);
     assert_eq!(separator, "─".repeat(59), "the separator has no joint");
-    let text = screen(&terminal);
+    let text = frame::buffer::text(terminal.backend().buffer());
     assert!(
         text.contains("Alpha video 0"),
         "the grid is empty in\n{text}"

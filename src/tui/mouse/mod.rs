@@ -6,7 +6,7 @@ mod layout;
 #[cfg(test)]
 mod tests;
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
@@ -17,12 +17,11 @@ use crate::{
     model::{ChannelId, VideoId},
     tui::{
         app::{App, Command, PINNED, Pane},
+        frame,
         keys::Action,
         mouse::layout::Target,
     },
 };
-
-const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
 /// What a click hit, by id and not by list index, because a refresh can reorder the lists
 /// between the two clicks of a double-click.
@@ -36,20 +35,7 @@ enum Identity {
 #[derive(Debug, Default, Clone)]
 pub(crate) struct MouseState {
     pub(crate) layout: ScreenLayout,
-    last_click: Option<(Instant, Identity)>,
-}
-
-impl MouseState {
-    /// A third click starts a new pair.
-    fn double_click(&mut self, target: Identity, now: Instant) -> bool {
-        let double = self.last_click.take().is_some_and(|(at, last)| {
-            last == target && now.saturating_duration_since(at) <= DOUBLE_CLICK
-        });
-        if !double {
-            self.last_click = Some((now, target));
-        }
-        double
-    }
+    clicks: frame::DoubleClick<Identity>,
 }
 
 impl App {
@@ -128,13 +114,13 @@ impl App {
                     .map(|video| Identity::Video(video.id.clone()))
             }
         };
-        if identity.is_some_and(|identity| self.mouse.double_click(identity, now)) {
+        if identity.is_some_and(|identity| self.mouse.clicks.click(identity, now)) {
             return self.apply(Action::Enter);
         }
         None
     }
 
-    fn select_video(&mut self, index: usize) {
+    const fn select_video(&mut self, index: usize) {
         self.pane = Pane::Videos;
         self.video_cursor = index;
         self.keep_video_visible();

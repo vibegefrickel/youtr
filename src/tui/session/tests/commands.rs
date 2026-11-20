@@ -60,7 +60,7 @@ fn the_browser_and_the_clipboard_get_the_url() {
     session.helpers.open = script(
         dir.path(),
         "open",
-        &format!("echo \"$1\" > {}", opened.display()),
+        &format!("echo \"$2\" > {}", opened.display()),
     );
     session.helpers.copy = script(dir.path(), "pbcopy", &format!("cat > {}", copied.display()));
     assert!(!session.run(Some(Command::Browse("https://a/b".into()))));
@@ -95,6 +95,6 @@ fn a_failing_helper_shows_the_error() {
             .error
             .as_deref()
             .unwrap()
-            .starts_with("run ")
+            .contains("none: No such file")
     );
 }

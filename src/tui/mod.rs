@@ -14,7 +14,6 @@ mod session;
 use std::{ffi::OsString, io};
 
 use anyhow::Context;
-use crossterm::event::Event;
 use ratatui::{Terminal, backend::CrosstermBackend};
 use tokio::sync::mpsc;
 
@@ -106,27 +105,12 @@ fn query_terminal() -> Start {
 /// breaks the screen.
 fn install_panic_hook() {
     crate::terminal::install_panic_hook_with(MODES, |info| {
+        // A panic inside the log writer holds the lock of the log, so a log call would hang.
+        if tuilibr::log_file::writing() {
+            return;
+        }
         tracing::error!(%info, "a background task panicked");
     });
-}
-
-/// A thread reads the terminal, because crossterm's `EventStream` needs a `futures` crate. The
-/// channel ends after the first read error.
-pub(crate) fn terminal_events() -> anyhow::Result<mpsc::UnboundedReceiver<io::Result<Event>>> {
-    let (tx, rx) = mpsc::unbounded_channel();
-    std::thread::Builder::new()
-        .name("terminal-events".to_owned())
-        .spawn(move || {
-            loop {
-                let event = crossterm::event::read();
-                let failed = event.is_err();
-                if tx.send(event).is_err() || failed {
-                    break;
-                }
-            }
-        })
-        .context("start the terminal reader")?;
-    Ok(rx)
 }
 
 #[cfg(test)]

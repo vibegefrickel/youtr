@@ -130,3 +130,24 @@ fn a_word_delete_in_the_filter_narrows_the_list_again() {
     assert_eq!(app.filter.text(), "");
     assert_eq!(app.order.len(), 2);
 }
+
+#[test]
+fn ctrl_u_clears_the_whole_filter_from_the_middle() {
+    let mut app = App::new(Store::default(), 2);
+    app.apply(Action::Filter);
+    for character in "steve".chars() {
+        app.filter_key(KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE));
+    }
+    app.filter_key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
+    app.filter_key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
+    app.filter_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+    assert_eq!(app.filter.text(), "");
+}
+
+#[test]
+fn alt_and_a_letter_types_the_letter() {
+    let mut app = App::new(Store::default(), 2);
+    app.apply(Action::Filter);
+    app.filter_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::ALT));
+    assert_eq!(app.filter.text(), "x");
+}

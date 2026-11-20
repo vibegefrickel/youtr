@@ -4,7 +4,10 @@
 use ratatui::layout::Rect;
 
 use super::*;
-use crate::{pictures::kitty::answers::ANSWER_WAIT, terminal::start::Start};
+use crate::{
+    pictures::kitty::answers::ANSWER_WAIT,
+    terminal::{answers::LateAnswerFilter, start::Start},
+};
 
 const FIXTURE: &[u8] = include_bytes!("../../../thumbs/fixtures/thumbnail.jpg");
 const NEVER: &str = "http://127.0.0.1:1/never";
@@ -202,13 +205,4 @@ async fn a_resize_inside_an_answer_lets_no_letter_through() {
         "the letters of the answer stay out"
     );
     assert_eq!(answer_keys.wait(Instant::now()), None, "the answer ended");
-}
-
-#[tokio::test]
-async fn the_hold_ends_after_its_wait_and_no_hold_never_ends() {
-    let quick = Duration::from_millis(5);
-    let ended = tokio::time::timeout(Duration::from_secs(5), hold_end(Some(quick))).await;
-    ended.unwrap();
-    let ended = tokio::time::timeout(Duration::from_millis(50), hold_end(None)).await;
-    assert!(ended.is_err(), "without a hold the branch stays quiet");
 }

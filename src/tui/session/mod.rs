@@ -10,9 +10,10 @@ mod tests;
 
 use std::{
     collections::HashMap,
+    io,
     ops::ControlFlow,
     path::PathBuf,
-    time::{Duration, Instant, SystemTime},
+    time::{Instant, SystemTime},
 };
 
 use anyhow::Context;
@@ -28,13 +29,12 @@ use crate::{
     paths::Paths,
     pictures::kitty::query::LateAnswers,
     store::{Store, View},
-    terminal::answers::{Filtered, LateAnswerFilter},
+    terminal::{self, answers::Filtered},
     thumbs::ThumbCache,
     tui::{
         app::{App, Command, MAX_COLUMNS},
         draw, frame,
         keys::KeyMap,
-        terminal_events,
     },
 };
 
@@ -112,8 +112,8 @@ impl Session {
     /// Runs until the user quits. The loop draws after each event that can change the screen. It
     /// draws at each full minute for the clock of the status bar. It also draws while pictures
     /// wait for a flush, and after the terminal lost a picture. The answers of the terminal come
-    /// in as keys, so each event goes through the filter of the late answers first, which also
-    /// swallows the answers that the start still `owed`. A held key comes back after its wait.
+    /// in as keys, so the reader thread filters the late answers first, which also swallows the
+    /// answers that the start still `owed`. A held key comes back after its wait.
     pub(crate) async fn event_loop(
         &mut self,
         terminal: &mut DefaultTerminal,
@@ -121,12 +121,11 @@ impl Session {
         mut messages: mpsc::UnboundedReceiver<Msg>,
         owed: LateAnswers,
     ) -> anyhow::Result<()> {
-        let mut events = terminal_events()?;
+        let mut events = spawn_events(owed)?;
         self.scan_downloads();
         self.start_round();
         self.note_no_pictures(thumbs);
         self.fetch_channel_pages(self.app.store.channels_without_page());
-        let mut answer_keys = LateAnswerFilter::new(owed);
         let mut changed = true;
         let mut clock = MinuteClock::drawn_at(SystemTime::now());
         loop {
@@ -140,18 +139,12 @@ impl Session {
             // A frame with more new pixels than one flush carries sends the rest with the next
             // draws. The events still get their turn between two draws.
             let waiting = thumbs.has_waiting();
-            let hold = answer_keys.wait(Instant::now());
             let flow = tokio::select! {
                 event = events.recv() => match event {
-                    Some(Ok(event)) => {
-                        self.on_input(thumbs, answer_keys.read(event, Instant::now()))
-                    }
+                    Some(Ok(read)) => self.on_input(thumbs, read),
                     Some(Err(error)) => return Err(error).context("read the terminal"),
                     None => return Ok(()),
                 },
-                () = hold_end(hold) => {
-                    self.on_input(thumbs, answer_keys.release_stale(Instant::now()))
-                }
                 Some(message) = messages.recv() => {
                     ControlFlow::Continue(self.drain_messages(message, &mut messages))
                 }
@@ -271,12 +264,16 @@ const fn mouse_acts(kind: MouseEventKind) -> bool {
     )
 }
 
-/// Ends after `hold`, the time until held keys come back. Without a hold, it never ends.
-async fn hold_end(hold: Option<Duration>) {
-    match hold {
-        Some(wait) => tokio::time::sleep(wait).await,
-        None => std::future::pending().await,
-    }
+/// A thread reads the terminal, because crossterm's `EventStream` needs a `futures` crate. The
+/// reader drops the late answers of the start queries and hands the rest to the loop. The channel
+/// ends after the first read error.
+fn spawn_events(
+    owed: LateAnswers,
+) -> anyhow::Result<mpsc::UnboundedReceiver<io::Result<Filtered>>> {
+    let (tx, rx) = mpsc::unbounded_channel();
+    terminal::spawn_filtered_reader(owed, None, move |read| tx.send(read).is_ok())
+        .context("start the terminal reader")?;
+    Ok(rx)
 }
 
 /// `false` for the events that `on_event` ignores. Mouse capture reports every pointer move,

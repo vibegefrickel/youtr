@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Margin, Rect},
-    style::{Color, Modifier, Style, Stylize},
+    style::{Modifier, Style, Stylize},
     widgets::{Block, Paragraph},
 };
 use tuilibr::{
@@ -137,11 +137,9 @@ fn draw_cell(
     // The cursor shows only in the focused grid, so only one pane shows a selection frame. The
     // frame takes the accent of the shared frame, like every highlight of the active state.
     let border = if state.focused {
-        Style::new()
-            .fg(crate::tui::frame::accent())
-            .add_modifier(Modifier::BOLD)
+        crate::tui::frame::accent_bold()
     } else {
-        Style::new().fg(Color::DarkGray)
+        Style::new().fg(crate::tui::frame::box_color(false))
     };
     let block = Block::bordered().border_style(border);
     let inner = block.inner(cell);

@@ -17,10 +17,10 @@ fn a_long_name_never_cuts_the_unwatched_pill() {
     terminal
         .draw(|frame| draw(frame, &mut app, &mut pictures))
         .unwrap();
-    let text = screen(&terminal);
+    let text = frame::buffer::text(terminal.backend().buffer());
     // The pinned entries take rows 0 to 3 and the line takes row 4, so the channel starts at
     // row 5.
-    let name_row = row_of(&terminal, 5);
+    let name_row = frame::buffer::row(terminal.backend().buffer(), 5);
     assert!(name_row.contains('…'), "the name is not cut in\n{text}");
     assert!(name_row.ends_with(" 100 "), "the pill is cut in\n{text}");
     let buffer = terminal.backend().buffer();
@@ -30,7 +30,7 @@ fn a_long_name_never_cuts_the_unwatched_pill() {
     assert_eq!(pill.bg, Color::Green);
     assert_eq!(pill.fg, Color::Black);
     assert!(
-        row_of(&terminal, 6).contains("months ago"),
+        frame::buffer::row(terminal.backend().buffer(), 6).contains("months ago"),
         "the age is missing in\n{text}"
     );
 }
@@ -56,8 +56,13 @@ fn an_entry_without_unwatched_videos_has_no_pill_and_a_plain_name() {
     terminal
         .draw(|frame| draw(frame, &mut app, &mut pictures))
         .unwrap();
-    let name_row = row_of(&terminal, 5);
-    assert_eq!(name_row.trim_end(), "░░░░ Alpha", "{}", screen(&terminal));
+    let name_row = frame::buffer::row(terminal.backend().buffer(), 5);
+    assert_eq!(
+        name_row.trim_end(),
+        "░░░░ Alpha",
+        "{}",
+        frame::buffer::text(terminal.backend().buffer())
+    );
     let buffer = terminal.backend().buffer();
     assert!(!buffer[(5, 5)].modifier.contains(Modifier::BOLD));
     assert_ne!(buffer[(23, 5)].bg, Color::Green, "no pill");
@@ -67,9 +72,14 @@ fn an_entry_without_unwatched_videos_has_no_pill_and_a_plain_name() {
 fn the_entry_text_starts_one_column_after_the_picture() {
     let (terminal, _) = drawn_screen(120, 30);
     // `All` takes rows 0 and 1: four picture columns, one gap, then the name.
-    let row = row_of(&terminal, 0);
+    let row = frame::buffer::row(terminal.backend().buffer(), 0);
     let start: String = row.chars().take(9).collect();
-    assert_eq!(start, "░░░░ All ", "{}", screen(&terminal));
+    assert_eq!(
+        start,
+        "░░░░ All ",
+        "{}",
+        frame::buffer::text(terminal.backend().buffer())
+    );
 }
 
 #[test]
@@ -90,7 +100,7 @@ fn the_pinned_entries_skip_a_video_that_is_not_out_yet() {
         .draw(|frame| draw(frame, &mut app, &mut pictures))
         .unwrap();
     assert!(pictures.placed.is_empty(), "a hidden video gets no picture");
-    let text = screen(&terminal);
+    let text = frame::buffer::text(terminal.backend().buffer());
     assert!(!text.contains("1 day ago"), "the hidden age is in\n{text}");
     assert!(
         text.contains("2 days ago"),
@@ -134,7 +144,7 @@ fn the_selected_name_stays_bold_without_unwatched_videos() {
     app.channel_cursor = PINNED + 1;
     app.pane = Pane::Channels;
     redraw(&mut terminal, &mut app);
-    let text = screen(&terminal);
+    let text = frame::buffer::text(terminal.backend().buffer());
     let buffer = terminal.backend().buffer();
     let pane = app.mouse.layout.channels;
     let cell = (pane.top()..pane.bottom())
@@ -185,12 +195,15 @@ fn a_terminal_without_the_kitty_protocol_gets_no_picture_box() {
     terminal
         .draw(|frame| draw(frame, &mut app, &mut pictures))
         .unwrap();
-    let text = screen(&terminal);
+    let text = frame::buffer::text(terminal.backend().buffer());
     assert!(!text.contains('░'), "no stand-in\n{text}");
-    assert!(row_of(&terminal, 0).starts_with("All "), "{text}");
+    assert!(
+        frame::buffer::row(terminal.backend().buffer(), 0).starts_with("All "),
+        "{text}"
+    );
     let videos = app.mouse.layout.videos;
     assert!(
-        row_of(&terminal, videos.y + 1).contains("────"),
+        frame::buffer::row(terminal.backend().buffer(), videos.y + 1).contains("────"),
         "the header has one row\n{text}"
     );
 }

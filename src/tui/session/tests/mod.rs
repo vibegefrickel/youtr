@@ -1,6 +1,6 @@
 //! Session tests: the shared helpers. Each topic has its own file.
 
-use std::{collections::HashSet, path::Path};
+use std::{collections::HashSet, path::Path, time::Duration};
 
 use crossterm::event::KeyEvent;
 use jiff::Timestamp;

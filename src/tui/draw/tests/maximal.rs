@@ -49,18 +49,18 @@ fn the_maximal_layout_with_the_channels_focused_boxes_both_panes() {
     assert_eq!(cells(&terminal, 98, RULE_ROW, 2), "─┤");
     // The status bar and the message row have no border.
     assert!(
-        row_of(&terminal, 28).starts_with(" NORMAL "),
+        frame::buffer::row(terminal.backend().buffer(), 28).starts_with(" NORMAL "),
         "{}",
-        row_of(&terminal, 28)
+        frame::buffer::row(terminal.backend().buffer(), 28)
     );
-    assert!(!row_of(&terminal, 29).contains('│'));
+    assert!(!frame::buffer::row(terminal.backend().buffer(), 29).contains('│'));
     // The content, the mouse and the scroll use the areas inside the boxes.
     let layout = &app.mouse.layout;
     assert_eq!(layout.channels, Rect::new(1, 1, 34, 26));
     assert_eq!(layout.videos, Rect::new(37, 1, 62, 26));
     assert_eq!(cells(&terminal, 6, 1, 3), "All");
     assert_eq!(app.channel_rows, usize::from((26 - PINNED_ROWS) / 2));
-    let text = screen(&terminal);
+    let text = frame::buffer::text(terminal.backend().buffer());
     assert!(
         text.contains("│ ┌───"),
         "the grid touches the border in\n{text}"
@@ -136,17 +136,29 @@ fn a_narrow_maximal_screen_stacks_the_boxes() {
     // The channel box takes a third of the 28 rows over the full width.
     assert_eq!(cells(&terminal, 0, 0, 13), "╭─ Channels ─");
     assert_eq!(cells(&terminal, 49, 0, 1), "╮");
-    assert_eq!(row_of(&terminal, 8), format!("╰{}╯", "─".repeat(48)));
+    assert_eq!(
+        frame::buffer::row(terminal.backend().buffer(), 8),
+        format!("╰{}╯", "─".repeat(48))
+    );
     assert_eq!(cells(&terminal, 0, 9, 11), "╭─ Videos ─");
-    assert_eq!(row_of(&terminal, 27), format!("╰{}╯", "─".repeat(48)));
+    assert_eq!(
+        frame::buffer::row(terminal.backend().buffer(), 27),
+        format!("╰{}╯", "─".repeat(48))
+    );
     // The pinned line and the header rule join their boxes.
-    assert_eq!(row_of(&terminal, RULE_ROW), format!("├{}┤", "─".repeat(48)));
-    assert_eq!(row_of(&terminal, 14), format!("├{}┤", "─".repeat(48)));
-    assert!(row_of(&terminal, 28).starts_with(" N "));
+    assert_eq!(
+        frame::buffer::row(terminal.backend().buffer(), RULE_ROW),
+        format!("├{}┤", "─".repeat(48))
+    );
+    assert_eq!(
+        frame::buffer::row(terminal.backend().buffer(), 14),
+        format!("├{}┤", "─".repeat(48))
+    );
+    assert!(frame::buffer::row(terminal.backend().buffer(), 28).starts_with(" N "));
     let layout = &app.mouse.layout;
     assert_eq!(layout.channels, Rect::new(1, 1, 48, 7));
     assert_eq!(layout.videos, Rect::new(1, 10, 48, 17));
-    let text = screen(&terminal);
+    let text = frame::buffer::text(terminal.backend().buffer());
     assert!(text.contains("Alpha vid"), "the grid is empty in\n{text}");
 }
 

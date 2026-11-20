@@ -2,6 +2,7 @@
 
 use crate::tui::{
     app::{App, ChannelList, Command, MAX_COLUMNS, PINNED, Pane},
+    frame,
     keys::Action,
 };
 
@@ -146,23 +147,11 @@ impl App {
         } else {
             self.channel_cursor.saturating_sub(PINNED)
         };
-        self.channel_scroll = visible_from(self.channel_scroll, line, self.channel_rows);
+        self.channel_scroll = frame::scroll_to_show(self.channel_scroll, line, self.channel_rows);
     }
 
-    pub(crate) fn keep_video_visible(&mut self) {
+    pub(crate) const fn keep_video_visible(&mut self) {
         let row = self.video_cursor / self.columns;
-        self.video_scroll = visible_from(self.video_scroll, row, self.grid_rows);
-    }
-}
-
-/// The first visible line. It moves as little as possible so that `line` is on the screen.
-fn visible_from(scroll: usize, line: usize, visible: usize) -> usize {
-    let visible = visible.max(1);
-    if line < scroll {
-        line
-    } else if line >= scroll + visible {
-        line + 1 - visible
-    } else {
-        scroll
+        self.video_scroll = frame::scroll_to_show(self.video_scroll, row, self.grid_rows);
     }
 }

@@ -1,17 +1,16 @@
 //! The commands of the app state: refresh rounds, the player, the grid size and the macOS
 //! helpers.
 
-use tuilibr::cells::to_u16;
+use std::io;
+
+use tuilibr::{cells::to_u16, programs};
 
 use crate::{
     feed,
     model::ChannelId,
     player,
     store::View,
-    tui::{
-        app::Command,
-        session::{Session, desktop},
-    },
+    tui::{app::Command, session::Session},
 };
 
 impl Session {
@@ -41,18 +40,12 @@ impl Session {
             Some(Command::Marked { video, watched }) => self.marked(&video, watched),
             Some(Command::MarkedAll(videos)) => self.marked_all(&videos),
             Some(Command::Browse(url)) => {
-                self.report(
-                    desktop::open_in_browser(&self.helpers.open, &url),
-                    "opened",
-                    &url,
-                );
+                let program = self.helpers.open.clone();
+                self.report(programs::open(&program, &url), &program, "opened", &url);
             }
             Some(Command::Copy(url)) => {
-                self.report(
-                    desktop::copy_to_clipboard(&self.helpers.copy, &url),
-                    "copied",
-                    &url,
-                );
+                let program = self.helpers.copy.clone();
+                self.report(programs::copy(&program, &url), &program, "copied", &url);
             }
             None => {}
         }
@@ -114,12 +107,12 @@ impl Session {
         }
     }
 
-    fn report(&mut self, result: anyhow::Result<()>, done: &str, url: &str) {
+    fn report(&mut self, result: io::Result<()>, program: &str, done: &str, url: &str) {
         match result {
             Ok(()) => self.app.status.text = format!("{done} {url}"),
             Err(error) => {
-                tracing::warn!(error = format!("{error:#}"), url, "hand the URL to macOS");
-                self.app.status.error = Some(format!("{error:#}"));
+                tracing::warn!(error = %error, url, "hand the URL to macOS");
+                self.app.status.error = Some(format!("{program}: {error}"));
             }
         }
     }

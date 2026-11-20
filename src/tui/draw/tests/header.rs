@@ -17,13 +17,13 @@ fn the_header_shows_the_facts_of_the_channel_above_a_rule() {
     app.downloads.files.insert(VideoId::new("UC1-2"));
     app.channel_cursor = PINNED;
     redraw(&mut terminal, &mut app);
-    let text = screen(&terminal);
+    let text = frame::buffer::text(terminal.backend().buffer());
     let videos = app.mouse.layout.videos;
     // The picture box sits one column in and is eight columns wide. The text follows after one
     // column of padding.
     let text_column = usize::from(videos.x + 1 + 8 + 2);
     let row = |y| {
-        row_of(&terminal, y)
+        frame::buffer::row(terminal.backend().buffer(), y)
             .chars()
             .skip(text_column)
             .collect::<String>()
@@ -38,7 +38,7 @@ fn the_header_shows_the_facts_of_the_channel_above_a_rule() {
         "{text}"
     );
     assert!(row(3).starts_with("Science & more. "), "{text}");
-    let rule = row_of(&terminal, 4);
+    let rule = frame::buffer::row(terminal.backend().buffer(), 4);
     assert!(
         rule.chars()
             .skip(usize::from(videos.x))
@@ -54,7 +54,7 @@ fn the_header_of_a_pinned_entry_shows_the_counts_of_the_grid() {
     let (mut terminal, mut app) = drawn_screen(120, 30);
     let text_column = usize::from(app.mouse.layout.videos.x + 1 + 8 + 2);
     let row = |terminal: &Terminal<TestBackend>, y| {
-        row_of(terminal, y)
+        frame::buffer::row(terminal.backend().buffer(), y)
             .chars()
             .skip(text_column)
             .collect::<String>()
@@ -67,7 +67,7 @@ fn the_header_of_a_pinned_entry_shows_the_counts_of_the_grid() {
         .extend((0..2).map(|index| VideoId::new(format!("UC2-{index}"))));
     app.channel_cursor = PINNED + 1;
     redraw(&mut terminal, &mut app);
-    let text = screen(&terminal);
+    let text = frame::buffer::text(terminal.backend().buffer());
     assert_eq!(row(&terminal, 0).trim_end(), "Beta", "{text}");
     assert_eq!(row(&terminal, 2).trim_end(), "all watched", "{text}");
     assert_eq!(row(&terminal, 3).trim_end(), "", "{text}");
@@ -77,10 +77,10 @@ fn the_header_of_a_pinned_entry_shows_the_counts_of_the_grid() {
 fn a_narrow_grid_gets_a_one_row_header() {
     let (terminal, app) = drawn_screen(20, 30);
     let videos = app.mouse.layout.videos;
-    let text = screen(&terminal);
-    let header = row_of(&terminal, videos.y);
+    let text = frame::buffer::text(terminal.backend().buffer());
+    let header = frame::buffer::row(terminal.backend().buffer(), videos.y);
     assert!(header.starts_with(" All"), "{text}");
-    let rule = row_of(&terminal, videos.y + 1);
+    let rule = frame::buffer::row(terminal.backend().buffer(), videos.y + 1);
     assert!(rule.chars().all(|symbol| symbol == '─'), "{text}");
 }
 
@@ -88,13 +88,13 @@ fn a_narrow_grid_gets_a_one_row_header() {
 fn a_short_grid_gets_the_one_row_header_and_keeps_a_whole_cell() {
     let (terminal, app) = drawn_screen(120, 10);
     let videos = app.mouse.layout.videos;
-    let text = screen(&terminal);
+    let text = frame::buffer::text(terminal.backend().buffer());
     assert!(
-        row_of(&terminal, videos.y).contains("All  1 day ago"),
+        frame::buffer::row(terminal.backend().buffer(), videos.y).contains("All  1 day ago"),
         "{text}"
     );
     assert!(
-        row_of(&terminal, videos.y + 1).contains("────"),
+        frame::buffer::row(terminal.backend().buffer(), videos.y + 1).contains("────"),
         "the rule sits under the one row\n{text}"
     );
     assert!(
@@ -104,9 +104,9 @@ fn a_short_grid_gets_the_one_row_header_and_keeps_a_whole_cell() {
     let (terminal, app) = drawn_screen(120, 15);
     let videos = app.mouse.layout.videos;
     assert!(
-        row_of(&terminal, videos.y + 4).contains("────"),
+        frame::buffer::row(terminal.backend().buffer(), videos.y + 4).contains("────"),
         "a grid with room keeps the 4-row header\n{}",
-        screen(&terminal)
+        frame::buffer::text(terminal.backend().buffer())
     );
 }
 
@@ -117,7 +117,7 @@ fn the_header_box_shows_the_stand_in_until_the_picture_is_ready() {
     redraw(&mut terminal, &mut app);
     let videos = app.mouse.layout.videos;
     let picture_box = |terminal: &Terminal<TestBackend>, y| {
-        row_of(terminal, y)
+        frame::buffer::row(terminal.backend().buffer(), y)
             .chars()
             .skip(usize::from(videos.x))
             .take(11)
@@ -128,7 +128,7 @@ fn the_header_box_shows_the_stand_in_until_the_picture_is_ready() {
             picture_box(&terminal, y),
             " ░░░░░░░░  ",
             "{}",
-            screen(&terminal)
+            frame::buffer::text(terminal.backend().buffer())
         );
     }
     // The box of 8 x 4 cells is 64 x 64 pixels. The box copy has these pixels, so it takes the
@@ -150,7 +150,7 @@ fn the_header_box_shows_the_stand_in_until_the_picture_is_ready() {
             picture_box(&terminal, y).trim(),
             "",
             "{}",
-            screen(&terminal)
+            frame::buffer::text(terminal.backend().buffer())
         );
     }
 }

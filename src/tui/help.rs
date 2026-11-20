@@ -2,7 +2,7 @@
 
 use ratatui::{Frame, layout::Rect};
 
-use crate::tui::frame::{self, COLUMN_GAP, DIALOG_FRAME_COLUMNS, HelpView, Section};
+use crate::tui::frame::{self, HelpView, Section};
 
 /// Two columns of sections. The whole help fits the box that an 80x26 terminal gives it.
 const COLUMNS: [&[Section<'static>]; 2] = [
@@ -77,8 +77,7 @@ const TEXT_WIDTH: u16 = 25;
 /// The help box keeps a margin of 4 columns and 2 rows, so on 80x26 it has 76x24 cells.
 const BOX_ON_80X26: (u16, u16) = (80 - 4, 26 - 2);
 // Both columns, the gap, the padding and the border fit the box on 80 columns.
-const _: () =
-    assert!(2 * (KEY_WIDTH + TEXT_WIDTH) + COLUMN_GAP + DIALOG_FRAME_COLUMNS <= BOX_ON_80X26.0);
+const _: () = assert!(frame::help_width(KEY_WIDTH, TEXT_WIDTH) <= BOX_ON_80X26.0);
 
 /// The keys of the help for the frame.
 const VIEW: HelpView<'static> = HelpView {
@@ -101,26 +100,13 @@ pub(crate) fn size(area: Rect) -> (u16, u16) {
 
 #[cfg(test)]
 mod tests {
-    use unicode_width::UnicodeWidthStr as _;
-
     use super::*;
 
     /// The widths are fixed, so the draw cuts a longer key or description without a sign.
     #[test]
     fn every_entry_fits_its_column_and_the_box_fits_80x26() {
-        for (title, keys) in COLUMNS.iter().flat_map(|column| column.iter()) {
-            assert!(
-                title.width() <= usize::from(KEY_WIDTH + TEXT_WIDTH),
-                "{title}"
-            );
-            for (name, text) in *keys {
-                assert!(name.width() < usize::from(KEY_WIDTH), "{name}");
-                assert!(text.width() <= usize::from(TEXT_WIDTH), "{text}");
-            }
-        }
-        let (width, height) = size(Rect::new(0, 0, 80, 26));
-        assert!(width <= BOX_ON_80X26.0, "{width} columns");
-        assert!(height <= BOX_ON_80X26.1, "{height} rows");
+        assert_eq!(VIEW.first_misfit(), None);
+        assert!(VIEW.fits(Rect::new(0, 0, 80, 26)));
     }
 
     /// The box on 80x26 shows every key and every description whole.
