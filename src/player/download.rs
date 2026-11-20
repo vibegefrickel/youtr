@@ -250,11 +250,12 @@ mod tests {
         let script = dir.path().join("yt-dlp");
         let late = dir.path().join("late.temp.mp4");
         let started = dir.path().join("started");
-        // The child stands in for the ffmpeg of a merge: it writes a file after a second.
+        // The child stands in for the ffmpeg of a merge: it writes a file after two seconds. The
+        // margin lets the cancel kill it also on a busy machine.
         fs::write(
             &script,
             format!(
-                "#!/bin/sh\n(sleep 1; touch '{}') &\ntouch '{}'\nsleep 30\n",
+                "#!/bin/sh\n(sleep 2; touch '{}') &\ntouch '{}'\nsleep 30\n",
                 late.display(),
                 started.display()
             ),
@@ -270,16 +271,16 @@ mod tests {
         let task = tokio::spawn(async move {
             drop(download(&config, &folder, &VideoId::new("abc123"), tx).await);
         });
-        for _ in 0..100 {
-            if started.exists() {
-                break;
-            }
+        // A busy machine starts the script late, so the wait ends at the start, at most after
+        // 20 seconds.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !started.exists() && std::time::Instant::now() < deadline {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
         assert!(started.exists(), "the fake yt-dlp did not start");
         task.abort();
         drop(task.await);
-        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(2500)).await;
         assert!(
             !late.exists(),
             "the child of yt-dlp went on after the cancel"

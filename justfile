@@ -7,7 +7,7 @@ export PATH := "/opt/homebrew/opt/rustup/bin:" + env("PATH")
 prefix := env("PREFIX", env("HOME") + "/.local")
 
 # The build profile of the test runs: empty here, `--release` in an app that tests in release.
-# youtr tests in release.
+# youtr tests in release. The recipes `test`, `test-online` and `audit` read it.
 test_profile := "--release"
 
 # Everything a commit must pass: formatting, lints, tests, docs, dependency policy.
@@ -35,11 +35,11 @@ fix:
 # Tests through nextest, one process per test. Without nextest, `cargo test` runs. The test
 # builds deny warnings too. youtr is a binary crate, so it has no doc tests to run.
 test *ARGS:
-    if command -v cargo-nextest >/dev/null; then CARGO_BUILD_WARNINGS=deny cargo nextest run --release {{ ARGS }}; else CARGO_BUILD_WARNINGS=deny cargo test --release {{ ARGS }}; fi
+    if command -v cargo-nextest >/dev/null; then CARGO_BUILD_WARNINGS=deny cargo nextest run {{ test_profile }} {{ ARGS }}; else CARGO_BUILD_WARNINGS=deny cargo test {{ test_profile }} {{ ARGS }}; fi
 
 # Also the ignored tests that talk to youtube.com (`YOUTR_TEST_ONLINE=1`).
 test-online *FILTER:
-    YOUTR_TEST_ONLINE=1 cargo test --release -- --include-ignored --show-output {{ FILTER }}
+    YOUTR_TEST_ONLINE=1 cargo test {{ test_profile }} -- --include-ignored --show-output {{ FILTER }}
 
 # Line coverage summary per file (needs cargo-llvm-cov: `brew install cargo-llvm-cov`).
 coverage:
