@@ -15,7 +15,7 @@ use tuilibr::time;
 use super::channels;
 use crate::tui::{
     app::{App, Mode},
-    frame::{self, BarText, BarView, ModeView, OmniboxView, Tone, truncate_width},
+    frame::{self, BarText, BarView, ModeView, OmniboxView, QuestionView, Tone, truncate_width},
 };
 
 /// How many cells of the entry name the right edge shows.
@@ -67,7 +67,12 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
         .collect::<Vec<_>>()
         .join(" ");
     let view = if let Some(question) = app.question_view() {
-        OmniboxView::Question(question)
+        // The hint of the bar names the keys, so the row shows only the question.
+        OmniboxView::Question(QuestionView {
+            answers: &[],
+            cancel: "",
+            ..question
+        })
     } else if app.filtering() {
         OmniboxView::Typed {
             prompt: Span::raw("/"),

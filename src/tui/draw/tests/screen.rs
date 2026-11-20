@@ -105,7 +105,7 @@ fn a_question_keeps_its_color_next_to_an_error() {
 }
 
 #[test]
-fn the_question_row_shows_the_text_and_the_answers() {
+fn the_question_row_shows_the_text_and_the_bar_the_keys() {
     let (mut terminal, mut app) = drawn_screen(80, 24);
     app.apply(Action::MarkAllWatched);
     redraw(&mut terminal, &mut app);
@@ -116,8 +116,12 @@ fn the_question_row_shows_the_text_and_the_answers() {
     );
     assert!(row.contains("videos as watched?"), "{row:?}");
     assert!(
-        row.contains("y mark") && row.contains("esc keep"),
-        "{row:?}"
+        !row.contains("y mark") && !row.contains("esc keep"),
+        "the keys show once, in the bar: {row:?}"
+    );
+    assert!(
+        row_of(&terminal, 22).contains("y marks all"),
+        "the hint of the bar"
     );
 }
 

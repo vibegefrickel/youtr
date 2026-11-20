@@ -11,9 +11,6 @@
 - Done: the checks of the crate plan, the shared `audit` in `just check`, the shared
   pre-commit hook, and the audit line that skips a deleted script (`7ffad30`).
 - Open (agent): none. The next crate step comes from the orchestrating session.
-- Open (user): decide whether the bar hint of the `W` question goes, now that the question row
-  shows `y mark` and `esc keep`. Decide whether a short timer catches the minute after a Mac
-  wake when no focus event comes.
 - Open (user): run youtr in Ghostty and in herdr: the temp file transfer, the white highlights,
   the green pill, the omnibox row with the filter cursor, the maximal default.
 - Health: `just check` passes with 293 tests on 2026-11-19, the audit and cargo deny without a
@@ -357,13 +354,15 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
   hint does not fit whole, the right edge removes its groups from the left, and the time stays. The
   loop redraws at each full minute, so the clock stays current. `tuilibr::time::MinuteClock`
   compares the wall clock, so a Mac wake, a wall clock that goes back or a draw across a minute
-  also gives a new draw.
-- The second row is the message row, the shared omnibox of the crate (`frame::draw_omnibox`),
-  one cell in: the question, the filter input, or the status text. The question shows the text,
-  then `y mark` and `esc keep`. The filter shows `/` and a text field with a cursor. The status
-  text is the download progress with the last error in the alert red, or with the status text
-  in the note gray. The automatic queue downloads most of the time, so a notice such as
-  `cancelled` shows beside the progress.
+  also gives a new draw. The wake timer of the loop pauses while the Mac sleeps, so an idle screen
+  can show the old minute for up to one minute after a wake. A key, a message or the focus change
+  of the wake draws at once. The maintainer decided on 2026-11-20 to keep it so: no short timer.
+- The second row is the message row, the shared omnibox of the crate (`frame::draw_omnibox`), one
+  cell in: the question, the filter input, or the status text. The question shows only its text,
+  because the hint of the bar names the keys (`y marks all`, `other key cancels`). The filter
+  shows `/` and a text field with a cursor. The status text is the download progress with the last
+  error in the alert red, or with the status text in the note gray. The automatic queue downloads
+  most of the time, so a notice such as `cancelled` shows beside the progress.
 - `?` opens a help box with every key, in two columns. When two columns do not fit the width
   and one column fits the height, the help shows one column. The whole help fits the box on an
   80x26 terminal: 76x24 cells, because the box keeps a margin of 4 columns and 2 rows and one
