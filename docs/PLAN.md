@@ -3,21 +3,25 @@
 ## Handoff
 
 - Date: 2026-11-20
-- Commit: 9e63afa
+- Commit: 018f847
 - Done: M17, the crate `tuilibr`: the frame, the pictures, the terminal session, the dialog
   box, the white accent with a dim green unread pill, the omnibox with the question row and the
   filter `TextField`, the shared `Layout` with maximal as default, and the time texts with the
   minute clock. Three herdr workers with auto review (`da7afeb`, `fcdbb8a`, `3ad0212`).
 - Done: the checks of the crate plan, the shared `audit` in `just check`, the shared
   pre-commit hook, and the audit line that skips a deleted script (`7ffad30`).
-- Done: the question row shows only the question, the bar hint keeps the keys. No short timer
-  for the minute after a Mac wake, the decision of the maintainer of 2026-11-20.
+- Done: the question row shows only the question; no short timer after a Mac wake. The help
+  fits 80 columns with the padded dialog body: the text column has 25 cells (`c44db32`).
+- Done: a stable start wait in the cancel test of the downloads, and the recipes read
+  `test_profile` (`018f847`). The Lottie renderer of the crate sits behind its own feature, so
+  youtr builds from crates.io only.
 - Open (agent): none. The next crate step comes from the orchestrating session.
-- Open (user): run youtr in Ghostty and in herdr: the temp file transfer, the white highlights,
-  the green pill, the omnibox row with the filter cursor, the maximal default.
+- Done: the maintainer ran youtr in Ghostty and in Ghostty inside herdr on 2026-11-20. Every
+  picture loads with the temp file transfer; the white highlights, the green pills, the omnibox
+  row and the maximal default are right.
+- Open (user): none.
 - Health: `just check` passes with 293 tests on 2026-11-20, the audit and cargo deny without a
-  warning. The download test `a_dropped_download_stops_the_children_of_yt_dlp` fails under a
-  machine load above 20 and passes alone.
+  warning. No known failure.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
