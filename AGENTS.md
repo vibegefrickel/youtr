@@ -50,9 +50,10 @@ The repository sets the toolchain channel, the formatter and the lints:
 - `Cargo.toml` `[lints]` and `clippy.toml`: the lint table and its thresholds.
 - `deny.toml`: only permissive licenses, and only crates from crates.io.
 
-youtr writes its log to `~/.local/state/youtr/youtr.log`. `YOUTR_LOG=debug youtr` raises the
-level.
-`YOUTR_HOME=/tmp/x youtr` moves the config, cache and state directories below one root.
+youtr writes its log to `~/.local/state/youtr/youtr.log`. At 10 MiB, the log moves to
+`youtr.log.1`. `YOUTR_LOG=debug youtr` raises the level.
+`YOUTR_HOME=/tmp/x youtr` moves the config, cache and state directories below one root. A
+relative `XDG_*_HOME` counts as unset.
 `YOUTR_KITTY_SELF_CHECK=0 youtr` turns the self check of the picture placements off.
 
 ## Rules
@@ -97,7 +98,7 @@ level.
 ```
 src/main.rs        clap: `youtr`, `youtr import <csv>`, `youtr refresh`, `youtr paths`, logging, tokio,
                    the app name of the picture module
-src/paths.rs       the XDG directories and the file names
+src/paths.rs       the XDG directories (`tuilibr::dirs::AppDirs`) and the file names
 src/config.rs      config.toml (Config with a frame::Layout) and channels.toml (Channels)
 src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed
 src/msg.rs         Msg: what the background tasks send to the TUI loop

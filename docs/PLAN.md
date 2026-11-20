@@ -240,15 +240,18 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   comments of the user stay. The user edits `channels.toml` by hand for the rest.
 - **Files** follow XDG also on macOS: `~/.config/youtr/`, `~/.cache/youtr/` and
   `~/.local/state/youtr/`. `YOUTR_HOME` moves all three for tests and for a second profile.
+  A relative `XDG_*_HOME` counts as unset. The writes go through `tuilibr::files::write_atomic`,
+  and the start deletes the temp files that are older than one hour.
 - **Logs** go to `~/.local/state/youtr/youtr.log`, because the TUI owns the terminal.
-  `YOUTR_LOG` sets the filter.
+  `YOUTR_LOG` sets the filter. At 10 MiB, `tuilibr::log_file::CappedLog` moves the log to
+  `youtr.log.1`.
 
 ## Layout
 
 ```
 src/main.rs        clap: `youtr`, `youtr import <csv>`, `youtr refresh`, `youtr paths`, logging,
                    the TLS provider, tokio
-src/paths.rs       the XDG directories and the file names
+src/paths.rs       the XDG directories (`tuilibr::dirs::AppDirs`) and the file names
 src/config.rs      config.toml (Config, Layout) and channels.toml (Channels)
 src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed, the URLs and the avatar key
 src/msg.rs         Msg: what the background tasks send to the TUI loop
