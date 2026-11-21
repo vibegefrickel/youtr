@@ -5,6 +5,7 @@ use jiff::Timestamp;
 use ratatui::{Frame, layout::Rect, text::Span};
 use tuilibr::{
     cells::to_u16,
+    icons::Icon,
     time::{self, AgeStyle},
 };
 
@@ -14,7 +15,7 @@ use crate::{
         app::{App, ChannelList, PINNED, Pane, UNWATCHED},
         draw::{
             PINNED_ROWS,
-            pictures::{EntryPicture, Pictures, draw_stand_in},
+            pictures::{EntryPicture, Pictures},
         },
         frame::{self, EntryView},
     },
@@ -36,6 +37,15 @@ impl Entry<'_> {
     pub(super) fn age(&self, now: Timestamp) -> String {
         self.latest
             .map_or_default(|video| time::age(video.published, now, AgeStyle::Plain))
+    }
+
+    /// A channel takes the user icon. A pinned entry takes the video icon.
+    pub(super) const fn icon(&self) -> Icon {
+        if self.feed.is_some() {
+            Icon::User
+        } else {
+            Icon::Video
+        }
     }
 
     /// The cache key and the URL of the picture. When the channel page names the avatar, the
@@ -196,17 +206,6 @@ fn draw_channel_entry(
         selected,
         focused,
     };
-    let columns = frame::square_columns(pictures.cell_size(), frame::ENTRY_ROWS).min(area.width);
-    let shows_pictures = pictures.shows_pictures();
-    let mut picture = EntryPicture::new(pictures, entry.picture_source());
+    let mut picture = EntryPicture::new(pictures, entry.picture_source(), entry.icon());
     frame::draw_entry(frame, &mut picture, view, area);
-    if shows_pictures && !picture.placed() {
-        draw_stand_in(
-            frame,
-            Rect {
-                width: columns,
-                ..area
-            },
-        );
-    }
 }

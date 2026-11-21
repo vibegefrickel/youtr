@@ -2,13 +2,18 @@
 //! the dimmed copy, and the picture of a channel entry or of the header as the shared frame asks
 //! for it.
 
-use ratatui::{Frame, layout::Rect, text::Line, widgets::Paragraph};
+use ratatui::{layout::Rect, style::Color};
+use tuilibr::{
+    icons::{Icon, Look, render},
+    terminal::Palette,
+};
 
 use crate::{
+    pictures::shape::copies::{Bitmap, dimmed},
     thumbs::{ThumbCache, boxed_key, dimmed_key},
     tui::{
         app::{App, Pane},
-        frame::{self, CellSize, Shade},
+        frame::{self, CellSize, Glyph, Shade},
     },
 };
 
@@ -17,6 +22,12 @@ use crate::{
 pub(crate) trait Pictures {
     /// When the picture is ready, the pixel size of the picture. Else its load starts.
     fn picture(&mut self, key: &str, url: &str) -> Option<(u32, u32)>;
+    /// Whether the store holds this picture. A stand-in needs no download.
+    fn picture_cached(&mut self, key: &str) -> bool;
+    /// Stores a rendered stand-in under its own key.
+    fn insert_picture(&mut self, key: String, bitmap: Bitmap);
+    /// The colours of the terminal theme, for a rendered stand-in.
+    fn palette(&self) -> Palette;
     /// Puts the picture on these cells in the frame that the TUI draws now.
     fn place(&mut self, key: &str, cells: Rect);
     /// An overlay covers the screen: the frame that the TUI draws now shows no picture, and a
@@ -31,6 +42,18 @@ pub(crate) trait Pictures {
 impl Pictures for ThumbCache {
     fn picture(&mut self, key: &str, url: &str) -> Option<(u32, u32)> {
         self.get(key, url)
+    }
+
+    fn picture_cached(&mut self, key: &str) -> bool {
+        self.has_picture(key)
+    }
+
+    fn insert_picture(&mut self, key: String, bitmap: Bitmap) {
+        self.store_icon(key, bitmap);
+    }
+
+    fn palette(&self) -> Palette {
+        self.terminal_palette()
     }
 
     fn place(&mut self, key: &str, cells: Rect) {
@@ -121,26 +144,28 @@ pub(super) struct EntryPicture<'a> {
     pictures: &'a mut dyn Pictures,
     /// The cache key and the URL of the picture. `None` before the first video.
     source: Option<(String, String)>,
+    /// The stand-in before the picture is ready, and the glyph without the Kitty protocol.
+    icon: Icon,
     /// The copy that `size` found ready, for the next `place`.
     ready: Option<String>,
-    /// A copy of the picture is ready, so the box needs no stand-in.
-    placed: bool,
+    /// The icon that `stand_in_size` rendered, for the next `place_stand_in`.
+    stand_in: Option<String>,
 }
 
 impl<'a> EntryPicture<'a> {
-    /// One place gets one adapter, so `placed` tells about that place only.
-    pub(super) fn new(pictures: &'a mut dyn Pictures, source: Option<(String, String)>) -> Self {
+    /// One place gets one adapter with its picture source and its stand-in icon.
+    pub(super) fn new(
+        pictures: &'a mut dyn Pictures,
+        source: Option<(String, String)>,
+        icon: Icon,
+    ) -> Self {
         Self {
             pictures,
             source,
+            icon,
             ready: None,
-            placed: false,
+            stand_in: None,
         }
-    }
-
-    /// The frame cannot draw the stand-in, so the caller draws it when this is `false`.
-    pub(super) const fn placed(&self) -> bool {
-        self.placed
     }
 }
 
@@ -172,15 +197,50 @@ impl frame::Pictures for EntryPicture<'_> {
             return false;
         };
         self.pictures.place(&key, cells);
-        self.placed = true;
         true
     }
 
-    fn stand_in_size(&mut self, _shade: Shade, _columns: u16, _rows: u16) -> Option<(u16, u16)> {
-        None
+    /// The icon fills the picture box until the thumbnail or the avatar is ready.
+    fn stand_in_size(&mut self, shade: Shade, columns: u16, rows: u16) -> Option<(u16, u16)> {
+        let cell = self.pictures.cell_size();
+        let columns = frame::square_columns(cell, rows).min(columns);
+        if columns == 0 || rows == 0 {
+            return None;
+        }
+        let pixels = (
+            u32::from(columns) * u32::from(cell.width.max(1)),
+            u32::from(rows) * u32::from(cell.height.max(1)),
+        );
+        let base = format!("icon:{}", self.icon.name());
+        let base = if shade == Shade::Dimmed {
+            dimmed_key(&base)
+        } else {
+            base
+        };
+        let key = boxed_key(&base, pixels);
+        if !self.pictures.picture_cached(&key) {
+            let bitmap = render(
+                self.icon,
+                Look::badge(Color::DarkGray),
+                &self.pictures.palette(),
+                pixels,
+            )?;
+            let bitmap = if shade == Shade::Dimmed {
+                dimmed(&bitmap)
+            } else {
+                bitmap
+            };
+            self.pictures.insert_picture(key.clone(), bitmap);
+        }
+        self.stand_in = Some(key);
+        Some((columns, rows))
     }
 
-    fn place_stand_in(&mut self, _shade: Shade, _cells: Rect) {}
+    fn place_stand_in(&mut self, _shade: Shade, cells: Rect) {
+        if let Some(key) = self.stand_in.take() {
+            self.pictures.place(&key, cells);
+        }
+    }
 
     fn cell_size(&self) -> CellSize {
         self.pictures.cell_size()
@@ -189,11 +249,11 @@ impl frame::Pictures for EntryPicture<'_> {
     fn shows_pictures(&self) -> bool {
         self.pictures.shows_pictures()
     }
-}
 
-/// The dark grey `░` fill of a picture box without a picture.
-pub(super) fn draw_stand_in(frame: &mut Frame<'_>, area: Rect) {
-    let fill = Line::from("░".repeat(usize::from(area.width)));
-    let lines = vec![fill; usize::from(area.height)];
-    frame.render_widget(Paragraph::new(lines).style(frame::dim()), area);
+    fn glyph(&mut self, _shade: Shade) -> Option<Glyph> {
+        Some(Glyph {
+            symbol: self.icon.glyph(),
+            color: Color::DarkGray,
+        })
+    }
 }

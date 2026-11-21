@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::thumbs::{boxed_key, dimmed_key};
+use tuilibr::icons::Icon;
 
 #[test]
 fn a_long_name_never_cuts_the_unwatched_pill() {
@@ -59,7 +60,7 @@ fn an_entry_without_unwatched_videos_has_no_pill_and_a_plain_name() {
     let name_row = frame::buffer::row(terminal.backend().buffer(), 5);
     assert_eq!(
         name_row.trim_end(),
-        "░░░░ Alpha",
+        "     Alpha",
         "{}",
         frame::buffer::text(terminal.backend().buffer())
     );
@@ -76,10 +77,29 @@ fn the_entry_text_starts_one_column_after_the_picture() {
     let start: String = row.chars().take(9).collect();
     assert_eq!(
         start,
-        "░░░░ All ",
+        "     All ",
         "{}",
         frame::buffer::text(terminal.backend().buffer())
     );
+}
+
+#[test]
+fn entries_place_the_stand_in_icon_of_their_kind() {
+    let (mut terminal, mut app) = drawn_screen(120, 30);
+    let mut pictures = FakePictures::with("");
+    terminal
+        .draw(|frame| draw(frame, &mut app, &mut pictures))
+        .unwrap();
+    for (key, cells) in [
+        (boxed_key("icon:video", (32, 32)), Rect::new(0, 0, 4, 2)),
+        (boxed_key("icon:user", (32, 32)), Rect::new(0, 5, 4, 2)),
+    ] {
+        assert!(
+            pictures.placed.contains(&(key, cells)),
+            "{:?}",
+            pictures.placed
+        );
+    }
 }
 
 #[test]
@@ -99,7 +119,13 @@ fn the_pinned_entries_skip_a_video_that_is_not_out_yet() {
     terminal
         .draw(|frame| draw(frame, &mut app, &mut pictures))
         .unwrap();
-    assert!(pictures.placed.is_empty(), "a hidden video gets no picture");
+    assert!(
+        pictures
+            .placed
+            .iter()
+            .all(|(key, _)| key.starts_with("icon:")),
+        "a hidden video gets only stand-in icons"
+    );
     let text = frame::buffer::text(terminal.backend().buffer());
     assert!(!text.contains("1 day ago"), "the hidden age is in\n{text}");
     assert!(
@@ -183,7 +209,7 @@ fn the_channel_pane_without_the_focus_places_the_dimmed_pictures() {
 }
 
 #[test]
-fn a_terminal_without_the_kitty_protocol_gets_no_picture_box() {
+fn a_terminal_without_the_kitty_protocol_gets_glyphs_instead_of_pictures() {
     let mut store = Store::default();
     store.merge(feed("UC1", "Alpha", 4, 1));
     let mut app = App::new(store, 3);
@@ -197,13 +223,15 @@ fn a_terminal_without_the_kitty_protocol_gets_no_picture_box() {
         .unwrap();
     let text = frame::buffer::text(terminal.backend().buffer());
     assert!(!text.contains('░'), "no stand-in\n{text}");
+    let video = Icon::Video.glyph();
     assert!(
-        frame::buffer::row(terminal.backend().buffer(), 0).starts_with("All "),
+        frame::buffer::row(terminal.backend().buffer(), 0).starts_with(&format!("{video}  All ")),
         "{text}"
     );
+    assert!(text.contains(Icon::User.glyph()), "channel glyph\n{text}");
     let videos = app.mouse.layout.videos;
     assert!(
-        frame::buffer::row(terminal.backend().buffer(), videos.y + 1).contains("────"),
-        "the header has one row\n{text}"
+        frame::buffer::row(terminal.backend().buffer(), videos.y + 4).contains("────"),
+        "the header glyph keeps the 4-row header\n{text}"
     );
 }

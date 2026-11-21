@@ -111,10 +111,13 @@ fn a_short_grid_gets_the_one_row_header_and_keeps_a_whole_cell() {
 }
 
 #[test]
-fn the_header_box_shows_the_stand_in_until_the_picture_is_ready() {
+fn the_header_box_places_the_stand_in_until_the_picture_is_ready() {
     let (mut terminal, mut app) = drawn_screen(120, 30);
     app.channel_cursor = PINNED;
-    redraw(&mut terminal, &mut app);
+    let mut pictures = FakePictures::with("");
+    terminal
+        .draw(|frame| draw(frame, &mut app, &mut pictures))
+        .unwrap();
     let videos = app.mouse.layout.videos;
     let picture_box = |terminal: &Terminal<TestBackend>, y| {
         frame::buffer::row(terminal.backend().buffer(), y)
@@ -126,11 +129,19 @@ fn the_header_box_shows_the_stand_in_until_the_picture_is_ready() {
     for y in 0..4 {
         assert_eq!(
             picture_box(&terminal, y),
-            " ░░░░░░░░  ",
+            "           ",
             "{}",
             frame::buffer::text(terminal.backend().buffer())
         );
     }
+    let icon = boxed_key(&dimmed_key("icon:user"), (64, 64));
+    assert!(
+        pictures
+            .placed
+            .contains(&(icon, Rect::new(videos.x + 1, 0, 8, 4))),
+        "{:?}",
+        pictures.placed
+    );
     // The box of 8 x 4 cells is 64 x 64 pixels. The box copy has these pixels, so it takes the
     // whole box without a scale. No stand-in shows around it.
     let key = boxed_key("UC1-0", (64, 64));

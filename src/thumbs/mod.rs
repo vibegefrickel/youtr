@@ -22,7 +22,7 @@ use crate::{
         },
         shape::copies::{self, Bitmap},
     },
-    terminal::start::Start,
+    terminal::{Palette, start::Start},
     tui::frame::CellSize,
 };
 
@@ -102,6 +102,11 @@ impl ThumbCache {
         self.terminal.cell
     }
 
+    /// The colours of the terminal theme, for the icons that replace a loading picture.
+    pub(crate) const fn terminal_palette(&self) -> Palette {
+        self.terminal.palette
+    }
+
     /// A terminal without the Kitty protocol gets no pictures, so the TUI draws no picture box.
     pub(crate) const fn kitty_protocol(&self) -> bool {
         self.terminal.shows_pictures()
@@ -134,6 +139,16 @@ impl ThumbCache {
             self.spawn_load(loader, url);
         }
         None
+    }
+
+    /// Whether the store holds `key`, without starting a download for a rendered icon.
+    pub(crate) fn has_picture(&mut self, key: &str) -> bool {
+        self.pictures.get(key).is_some()
+    }
+
+    /// Stores a rendered icon under its own key and Kitty id.
+    pub(crate) fn store_icon(&mut self, key: String, bitmap: Bitmap) {
+        self.pictures.insert(key, bitmap);
     }
 
     /// Another copy of the same file loads now. On a cold cache, that load downloads the file.

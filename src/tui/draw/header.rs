@@ -18,7 +18,7 @@ use crate::{
         app::App,
         draw::{
             channels::{self, Entry},
-            pictures::{EntryPicture, Pictures, draw_stand_in, videos_dimmed},
+            pictures::{EntryPicture, Pictures, videos_dimmed},
         },
         format,
         frame::{self, HEADER_ROWS},
@@ -40,7 +40,7 @@ pub(super) fn draw_header(
     area: Rect,
 ) -> Rect {
     let entry = channels::entry(app, app.channel_cursor);
-    let mut picture = EntryPicture::new(pictures, entry.picture_source());
+    let mut picture = EntryPicture::new(pictures, entry.picture_source(), entry.icon());
     let draw = if videos_dimmed(app) {
         frame::draw_dimmed_header
     } else {
@@ -49,18 +49,6 @@ pub(super) fn draw_header(
     let Some(areas) = draw(frame, Some(&mut picture), area, PICTURE_MIN_HEIGHT) else {
         return area;
     };
-    if !areas.single_row && !picture.placed() {
-        // The picture box ends one column before the text.
-        let width = areas.text.x.saturating_sub(area.x + 2);
-        draw_stand_in(
-            frame,
-            Rect {
-                x: area.x + 1,
-                width,
-                ..areas.text
-            },
-        );
-    }
     let width = usize::from(areas.text.width);
     let lines = if areas.single_row {
         vec![one_line(&entry, width)]

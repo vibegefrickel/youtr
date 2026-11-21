@@ -14,7 +14,9 @@ use super::{
 };
 use crate::{
     model::{ChannelAbout, VideoId},
+    pictures::shape::copies::Bitmap,
     store::Store,
+    terminal::Palette,
     tui::{
         app::{Overlay, tests::feed},
         frame::CellSize,
@@ -75,6 +77,18 @@ impl Pictures for FakePictures {
             .iter()
             .any(|known| known == key)
             .then_some((320, 180))
+    }
+
+    fn picture_cached(&mut self, key: &str) -> bool {
+        self.keys.iter().any(|known| known == key)
+    }
+
+    fn insert_picture(&mut self, key: String, _bitmap: Bitmap) {
+        self.keys.push(key);
+    }
+
+    fn palette(&self) -> Palette {
+        Palette::default()
     }
 
     fn place(&mut self, key: &str, cells: Rect) {

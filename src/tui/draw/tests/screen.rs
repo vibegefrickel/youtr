@@ -63,12 +63,17 @@ fn the_screen_shows_channels_titles_and_status() {
     }
     // The header takes five rows above the grid.
     assert_eq!((app.channel_rows, app.grid_rows), (11, 2));
+    let thumbnails: Vec<_> = pictures
+        .placed
+        .iter()
+        .filter(|(key, _)| !key.starts_with("icon:"))
+        .collect();
     assert_eq!(
-        pictures.placed.len(),
+        thumbnails.len(),
         1,
         "only the loaded thumbnail gets a placement"
     );
-    assert_eq!(pictures.placed[0].0, "UC1-0");
+    assert_eq!(thumbnails[0].0, "UC1-0");
     assert!(
         !text.contains("UC1-0"),
         "a placed picture draws no placeholder"
