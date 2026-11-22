@@ -18,7 +18,11 @@ use tuilibr::text_field::TextField;
 use crate::{
     model::{ChannelFeed, ChannelId, VideoId},
     store::Store,
-    tui::{frame::Layout, keys::Action, mouse::MouseState},
+    tui::{
+        frame::{Layout, Panes},
+        keys::Action,
+        mouse::MouseState,
+    },
 };
 
 pub(crate) use download_window::WindowCursor;
@@ -102,8 +106,9 @@ pub(crate) struct App {
     /// next start.
     pub(crate) not_out_yet: HashSet<VideoId>,
     pub(crate) mouse: MouseState,
-    /// The layout of this run: the config value at the start, then `B`.
-    pub(crate) layout: Layout,
+    /// The layout of this run and the channel list: the config value at the start, then `B` and
+    /// `Ctrl-B`.
+    pub(crate) panes: Panes,
 }
 
 impl App {
@@ -130,7 +135,7 @@ impl App {
             not_out_yet: HashSet::new(),
             filter: TextField::default(),
             mouse: MouseState::default(),
-            layout: Layout::default(),
+            panes: Panes::new(Layout::Maximal, true),
         };
         app.refresh_order();
         app
@@ -181,7 +186,21 @@ impl App {
 
     /// `B` switches between the two layouts. The config file keeps its own value.
     const fn toggle_layout(&mut self) {
-        self.layout = self.layout.toggled();
+        self.panes.toggle_layout();
+    }
+
+    /// `Ctrl-B` hides the channel list and gives the focus to the videos, or shows the list.
+    const fn toggle_list(&mut self) {
+        self.panes.toggle_list();
+        if !self.panes.list_shown() {
+            self.pane = Pane::Videos;
+        }
+    }
+
+    /// The focus goes to the channel list, and a hidden list shows again.
+    pub(crate) const fn focus_channels(&mut self) {
+        self.pane = Pane::Channels;
+        self.panes.show_list();
     }
 
     /// Gives the action its meaning in the current pane.
@@ -211,6 +230,10 @@ impl App {
             Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => self.zoom(action),
             Action::ToggleLayout => {
                 self.toggle_layout();
+                None
+            }
+            Action::ToggleList => {
+                self.toggle_list();
                 None
             }
             Action::MarkAllWatched => {

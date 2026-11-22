@@ -3,7 +3,7 @@
 use crossterm::event::{KeyCode, KeyEvent};
 use tuilibr::text_field::{TextField, line_edit_for_key};
 
-use crate::tui::app::{App, Overlay, PINNED, Pane};
+use crate::tui::app::{App, Overlay, PINNED};
 
 impl App {
     /// Sorts the channels again. The filter ignores case.
@@ -22,7 +22,7 @@ impl App {
     }
 
     pub(super) fn start_filter(&mut self) {
-        self.pane = Pane::Channels;
+        self.focus_channels();
         self.overlay = Some(Overlay::Filter);
     }
 

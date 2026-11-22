@@ -100,7 +100,7 @@ impl App {
     fn click(&mut self, target: Target, now: Instant) -> Option<Command> {
         let identity = match target {
             Target::Channel(index) => {
-                self.pane = Pane::Channels;
+                self.focus_channels();
                 self.select_channel(index);
                 match index.checked_sub(PINNED) {
                     Some(slot) => self.order.get(slot).cloned().map(Identity::Channel),

@@ -151,3 +151,23 @@ fn alt_and_a_letter_types_the_letter() {
     app.filter_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::ALT));
     assert_eq!(app.filter.text(), "x");
 }
+
+#[test]
+fn ctrl_b_hides_the_channels_in_minimal_and_esc_shows_them_again() {
+    use crate::tui::frame::Layout;
+    let mut app = grid(2);
+    app.pane = Pane::Channels;
+    assert_eq!(app.apply(Action::ToggleList), None);
+    assert!(!app.panes.list_shown());
+    assert_eq!(app.panes.layout(), Layout::Minimal);
+    assert_eq!(app.pane, Pane::Videos, "the videos take the focus");
+    app.apply(Action::ToggleList);
+    assert!(app.panes.list_shown());
+    assert_eq!(app.panes.layout(), Layout::Maximal);
+
+    app.apply(Action::ToggleList);
+    app.apply(Action::Back);
+    assert_eq!(app.pane, Pane::Channels);
+    assert!(app.panes.list_shown(), "esc shows the channels again");
+    assert_eq!(app.panes.layout(), Layout::Maximal);
+}

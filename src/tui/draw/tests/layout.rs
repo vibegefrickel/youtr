@@ -7,7 +7,7 @@ fn a_tiny_terminal_draws_without_a_panic() {
     let mut store = Store::default();
     store.merge(feed("UC1", "Alpha", 4, 1));
     let mut app = App::new(store, 6);
-    app.layout = frame::Layout::Minimal;
+    app.panes = frame::Panes::new(frame::Layout::Minimal, true);
     let mut pictures = FakePictures::with("UC1-0");
     for (width, height) in [(1, 1), (10, 3), (26, 8), (30, 12), (40, 6)] {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
@@ -129,4 +129,20 @@ fn a_resize_switches_between_both_layouts() {
     assert_eq!(app.mouse.layout.channels, Rect::new(0, 0, 36, 28));
     assert_eq!(app.mouse.layout.videos.x, 37);
     assert_eq!(terminal.backend().buffer()[(36, 27)].symbol(), "│");
+}
+
+#[test]
+fn ctrl_b_gives_the_videos_the_whole_width() {
+    let mut store = Store::default();
+    store.merge(feed("UC1", "Alpha", 4, 1));
+    let mut app = App::new(store, 6);
+    app.apply(Action::ToggleList);
+    let mut pictures = FakePictures::with("UC1-0");
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &mut app, &mut pictures))
+        .unwrap();
+    assert_eq!(app.mouse.layout.channels, Rect::default());
+    assert_eq!(app.mouse.layout.videos.x, 0);
+    assert_eq!(app.mouse.layout.videos.width, 100);
 }

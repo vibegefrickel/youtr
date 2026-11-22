@@ -16,7 +16,7 @@ const RULE_ROW: u16 = 5;
 /// `drawn_screen` in the maximal layout, with the focus on `pane`.
 fn maximal_screen(width: u16, height: u16, pane: Pane) -> (Terminal<TestBackend>, App) {
     let (mut terminal, mut app) = drawn_screen(width, height);
-    app.layout = frame::Layout::Maximal;
+    app.panes = frame::Panes::new(frame::Layout::Maximal, true);
     app.pane = pane;
     redraw(&mut terminal, &mut app);
     (terminal, app)
@@ -197,7 +197,7 @@ fn a_tiny_maximal_screen_draws_no_join_without_a_header_rule() {
         assert_eq!(cells(&terminal, 36, y, 1), "│", "row {y}");
     }
     let mut app = drawn_screen(20, 6).1;
-    app.layout = frame::Layout::Maximal;
+    app.panes = frame::Panes::new(frame::Layout::Maximal, true);
     for (width, height) in [(1, 1), (10, 3), (26, 8), (40, 6)] {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         redraw(&mut terminal, &mut app);

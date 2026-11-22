@@ -178,7 +178,7 @@ fn a_click_closes_the_help_cancels_a_question_and_ends_the_filter() {
 #[test]
 fn the_panes_stack_on_a_narrow_screen_and_each_gets_its_clicks_and_wheel() {
     let mut app = grid(12);
-    app.layout = frame::Layout::Minimal;
+    app.panes = frame::Panes::new(frame::Layout::Minimal, true);
     for name in ["b", "c", "d"] {
         app.merge(feed(name, name, 2, 3));
     }

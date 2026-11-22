@@ -38,6 +38,7 @@ impl App {
             | Action::ZoomOut
             | Action::ZoomReset
             | Action::ToggleLayout
+            | Action::ToggleList
             | Action::Refresh
             | Action::Download
             | Action::Downloads
@@ -70,7 +71,7 @@ impl App {
             Action::Down if cursor / columns < last / columns => (cursor + columns).min(last),
             Action::Up => cursor.checked_sub(columns).unwrap_or(cursor),
             Action::Left if cursor.is_multiple_of(columns) => {
-                self.pane = Pane::Channels;
+                self.focus_channels();
                 cursor
             }
             Action::Left => cursor - 1,
@@ -95,7 +96,7 @@ impl App {
                 cursor
             }
             Action::Back => {
-                self.pane = Pane::Channels;
+                self.focus_channels();
                 cursor
             }
             Action::Down
@@ -109,6 +110,7 @@ impl App {
             | Action::ZoomOut
             | Action::ZoomReset
             | Action::ToggleLayout
+            | Action::ToggleList
             | Action::Refresh
             | Action::Downloads
             | Action::Cancel

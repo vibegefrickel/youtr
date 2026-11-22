@@ -3,6 +3,8 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
+use crate::tui::frame;
+
 /// What a key asks for, before the pane gives it a meaning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Action {
@@ -43,6 +45,8 @@ pub(crate) enum Action {
     ZoomReset,
     /// `B`: the other layout for this run. The config file keeps its value.
     ToggleLayout,
+    /// `Ctrl-B`: hides the channel list in the minimal layout, or shows it again.
+    ToggleList,
     Back,
     Quit,
 }
@@ -60,6 +64,9 @@ impl KeyMap {
             return None;
         }
         let pending_g = std::mem::take(&mut self.pending_g);
+        if frame::is_list_key(&key) {
+            return Some(Action::ToggleList);
+        }
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             return control_action(key.code);
         }
@@ -176,6 +183,7 @@ mod tests {
         assert_eq!(keys.action(control('d')), Some(Action::HalfPageDown));
         assert_eq!(keys.action(control('u')), Some(Action::HalfPageUp));
         assert_eq!(keys.action(control('c')), Some(Action::Quit));
+        assert_eq!(keys.action(control('b')), Some(Action::ToggleList));
         assert_eq!(keys.action(control('x')), None);
     }
 

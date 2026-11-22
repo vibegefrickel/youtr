@@ -66,6 +66,7 @@ terminal has 60 columns or more, the channel list sits left of the grid.
 | `+` / `-` | Larger / smaller thumbnails. youtr keeps the size. |
 | `0` | Reset the thumbnail size to `grid_columns` |
 | `B` | Toggle the maximal (default) and the minimal layout for this run |
+| `Ctrl-B` | Hide the channel list and use the minimal layout. The next `Ctrl-B` shows the list in the layout from before. |
 | `?` | Show all keys |
 | `q` | Quit |
 

@@ -9,7 +9,7 @@ fn the_age_line_shows_the_length_when_the_cell_has_room() {
     alpha.videos[0].duration = Some(1365);
     store.merge(alpha);
     let mut app = App::new(store, 1);
-    app.layout = frame::Layout::Minimal;
+    app.panes = frame::Panes::new(frame::Layout::Minimal, true);
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
     redraw(&mut terminal, &mut app);
     let text = frame::buffer::text(terminal.backend().buffer());
@@ -25,7 +25,7 @@ fn the_screen_shows_channels_titles_and_status() {
     store.merge(beta);
     store.watched.insert(VideoId::new("UC1-1"));
     let mut app = App::new(store, 3);
-    app.layout = frame::Layout::Minimal;
+    app.panes = frame::Panes::new(frame::Layout::Minimal, true);
     app.downloads.files.insert(VideoId::new("UC2-0"));
     app.status.text = "refreshed 12:00".to_owned();
     let mut pictures = FakePictures::with("UC1-0");
@@ -87,7 +87,7 @@ fn the_screen_shows_channels_titles_and_status() {
 #[test]
 fn a_question_keeps_its_color_next_to_an_error() {
     let mut app = App::new(Store::default(), 2);
-    app.layout = frame::Layout::Minimal;
+    app.panes = frame::Panes::new(frame::Layout::Minimal, true);
     app.status.error = Some("download failed".to_owned());
     let mut pictures = FakePictures::with("");
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();

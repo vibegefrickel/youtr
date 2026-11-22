@@ -64,7 +64,13 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
     if matches!(app.mode(), Mode::Help | Mode::Downloads) {
         pictures.hide();
     }
-    let panes = draw_panes(frame.buffer_mut(), app.layout, app.pane, main, true);
+    let panes = draw_panes(
+        frame.buffer_mut(),
+        app.panes.layout(),
+        app.pane,
+        main,
+        app.panes.list_shown(),
+    );
     let (channels, videos) = (panes.channels, panes.videos);
     app.mouse.layout = ScreenLayout {
         screen: frame.area(),

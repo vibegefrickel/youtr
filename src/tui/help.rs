@@ -30,7 +30,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             &[
                 ("+ -", "larger / smaller pictures"),
                 ("0", "the size of the config"),
-                ("B", "maximal (default)/minimal"),
+                ("B ctrl+b", "boxes / hide the channels"),
                 ("?", "this help"),
                 ("s", "downloads, c cancels"),
                 ("q ctrl+c", "quit"),
