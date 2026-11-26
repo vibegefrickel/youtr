@@ -19,7 +19,7 @@ downloads the videos with `yt-dlp` and plays them in `mpv`. It starts both from 
 
 ```sh
 brew install rustup just yt-dlp mpv
-git clone https://codeberg.org/webgefrickel/youtr.git
+git clone https://github.com/vibegefrickel/youtr.git
 cd youtr
 just install
 ```

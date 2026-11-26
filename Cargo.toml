@@ -8,7 +8,7 @@ rust-version = "1.100"
 publish = false
 description = "Terminal browser for the YouTube channels you follow: yt-dlp lists and downloads, thumbnails, mpv playback"
 license = "MIT"
-repository = "https://codeberg.org/webgefrickel/youtr"
+repository = "https://github.com/vibegefrickel/youtr"
 
 # The lint set is the rule set. `just check` turns every warning into an error. A local
 # exception is `#[expect(lint, reason = "...")]`, never `#[allow]`.
