@@ -79,33 +79,55 @@ impl Grid {
     }
 }
 
+/// What the draw of the grid hands back to the app. The draw borrows the shown videos from the
+/// app, so the caller stores these values after the draw.
+pub(super) struct DrawnGrid {
+    pub(super) rows: usize,
+    pub(super) scroll: usize,
+    /// The video index and the rect of each drawn cell, for the mouse.
+    pub(super) cells: Vec<(usize, Rect)>,
+}
+
 pub(super) fn draw_videos(
     frame: &mut Frame<'_>,
-    app: &mut App,
+    app: &App,
+    videos: &[&Video],
     pictures: &mut dyn Pictures,
     area: Rect,
-) {
+) -> DrawnGrid {
     let inner = area.inner(Margin::new(1, 0));
     let grid = Grid::new(inner, app.columns, pictures.cell_size());
-    app.grid_rows = grid.rows;
-    app.keep_video_visible();
-    app.mouse.layout.cells = draw_cells(frame, app, pictures, &grid, inner);
+    let scroll = grid_scroll(app, grid.rows, videos.len());
+    let cells = draw_cells(frame, app, videos, pictures, &grid, inner, scroll);
+    DrawnGrid {
+        rows: grid.rows,
+        scroll,
+        cells,
+    }
+}
+
+/// The cursor stays visible, and a taller grid scrolls back, so no rows stay empty below the
+/// last video.
+fn grid_scroll(app: &App, rows: usize, count: usize) -> usize {
+    app.video_scroll_for(rows)
+        .min(count.div_ceil(app.columns).saturating_sub(rows))
 }
 
 /// Returns the video index and the rect of each drawn cell, for the mouse.
 fn draw_cells(
     frame: &mut Frame<'_>,
     app: &App,
+    videos: &[&Video],
     pictures: &mut dyn Pictures,
     grid: &Grid,
     inner: Rect,
+    scroll: usize,
 ) -> Vec<(usize, Rect)> {
-    let videos = app.videos();
     if videos.is_empty() {
         frame.render_widget(Paragraph::new("no videos yet").dim(), inner);
         return Vec::new();
     }
-    let first = app.video_scroll * app.columns;
+    let first = scroll * app.columns;
     let now = Timestamp::now();
     let mut cells = Vec::new();
     let shown = videos.iter().enumerate().skip(first);

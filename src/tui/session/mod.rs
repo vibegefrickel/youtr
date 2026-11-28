@@ -32,7 +32,7 @@ use crate::{
     terminal::{self, answers::Filtered},
     thumbs::ThumbCache,
     tui::{
-        app::{App, Command, MAX_COLUMNS},
+        app::{App, Command, MAX_COLUMNS, Mode},
         draw, frame,
         keys::KeyMap,
     },
@@ -234,6 +234,14 @@ impl Session {
             self.app.status.error = None;
             let command = self.app.answer_question(confirmed);
             return self.run(command);
+        }
+        // The help says that any key closes it, so a key without an action closes it too.
+        if self.app.mode() == Mode::Help {
+            if key.kind != KeyEventKind::Release {
+                self.app.status.error = None;
+                self.app.overlay = None;
+            }
+            return false;
         }
         let Some(action) = self.keys.action(*key) else {
             return false;

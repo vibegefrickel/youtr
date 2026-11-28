@@ -1,5 +1,7 @@
 //! What the panes list: the selected channel, the videos of the grid and the counts.
 
+use std::cmp::Reverse;
+
 use crate::{
     model::{ChannelFeed, ChannelId, Video, VideoId},
     tui::app::{ALL_LIMIT, App, PINNED, UNWATCHED},
@@ -37,11 +39,12 @@ impl App {
                 .map_or_default(|feed| feed.full_length().collect()),
         };
         videos.retain(|video| !self.not_out_yet.contains(&video.id));
-        videos.sort_by_key(|video| std::cmp::Reverse(video.published));
-        if self.selected_channel().is_none() {
-            videos.truncate(ALL_LIMIT);
-        }
-        videos
+        let limit = if self.selected_channel().is_none() {
+            ALL_LIMIT
+        } else {
+            usize::MAX
+        };
+        newest(videos, limit)
     }
 
     pub(crate) fn selected_video(&self) -> Option<&Video> {
@@ -66,9 +69,32 @@ impl App {
 
     /// The count of the channel pane entry.
     pub(crate) fn unwatched(&self, feed: &ChannelFeed) -> usize {
+        self.shown_unwatched(feed).count()
+    }
+
+    /// One rule for the counts, the marks and the downloads: the grid shows the video, and the
+    /// user did not watch it.
+    pub(crate) fn shown_unwatched<'a>(
+        &'a self,
+        feed: &'a ChannelFeed,
+    ) -> impl Iterator<Item = &'a Video> {
         feed.full_length()
             .filter(|video| !self.store.watched.contains(&video.id))
             .filter(|video| !self.not_out_yet.contains(&video.id))
-            .count()
     }
+}
+
+/// The newest `limit` videos, newest first. A long list sorts only the kept videos. The position
+/// breaks the ties, so the result equals a stable sort of the whole list.
+pub(super) fn newest(mut videos: Vec<&Video>, limit: usize) -> Vec<&Video> {
+    if videos.len() <= limit {
+        videos.sort_by_key(|video| Reverse(video.published));
+        return videos;
+    }
+    let key = |(index, video): &(usize, &Video)| (Reverse(video.published), *index);
+    let mut indexed: Vec<(usize, &Video)> = videos.into_iter().enumerate().collect();
+    indexed.select_nth_unstable_by_key(limit, key);
+    indexed.truncate(limit);
+    indexed.sort_unstable_by_key(key);
+    indexed.into_iter().map(|(_, video)| video).collect()
 }

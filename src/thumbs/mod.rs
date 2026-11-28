@@ -3,10 +3,15 @@
 //! module places it.
 
 mod load;
+
 #[cfg(test)]
 mod tests;
 
-use std::{num::NonZeroUsize, path::PathBuf, time::Duration};
+use std::{
+    num::NonZeroUsize,
+    path::PathBuf,
+    time::{Duration, SystemTime},
+};
 
 use ratatui::layout::Rect;
 use tokio::sync::mpsc;
@@ -23,7 +28,7 @@ use crate::{
         shape::copies::{self, Bitmap},
     },
     terminal::{Palette, start::Start},
-    tui::frame::CellSize,
+    tui::{Pictures, frame::CellSize},
 };
 
 /// The pictures that stay decoded and stored in the terminal. A thumbnail is 320x180, about
@@ -87,24 +92,18 @@ impl ThumbCache {
         let pictures = PictureStore::new(terminal.backend, self_check)
             .with_capacity(capacity)
             .with_retry_after(RETRY_AFTER);
+        let runtime = tokio::runtime::Handle::current();
+        // The start does not wait for the clean-up of the old files.
+        let stale = dir.clone();
+        runtime.spawn_blocking(move || load::delete_stale(&stale, SystemTime::now()));
         Self {
             terminal,
             dir,
             tx,
             client,
-            runtime: tokio::runtime::Handle::current(),
+            runtime,
             pictures,
         }
-    }
-
-    /// The pixel size of one terminal cell, so the TUI can size a 16:9 box.
-    pub(crate) const fn cell_pixels(&self) -> CellSize {
-        self.terminal.cell
-    }
-
-    /// The colours of the terminal theme, for the icons that replace a loading picture.
-    pub(crate) const fn terminal_palette(&self) -> Palette {
-        self.terminal.palette
     }
 
     /// A terminal without the Kitty protocol gets no pictures, so the TUI draws no picture box.
@@ -139,16 +138,6 @@ impl ThumbCache {
             self.spawn_load(loader, url);
         }
         None
-    }
-
-    /// Whether the store holds `key`, without starting a download for a rendered icon.
-    pub(crate) fn has_picture(&mut self, key: &str) -> bool {
-        self.pictures.get(key).is_some()
-    }
-
-    /// Stores a rendered icon under its own key and Kitty id.
-    pub(crate) fn store_icon(&mut self, key: String, bitmap: Bitmap) {
-        self.pictures.insert(key, bitmap);
     }
 
     /// Another copy of the same file loads now. On a cold cache, that load downloads the file.
@@ -240,5 +229,39 @@ impl ThumbCache {
             tx: self.tx.clone(),
         };
         self.runtime.spawn(task.run());
+    }
+}
+
+impl Pictures for ThumbCache {
+    fn picture(&mut self, key: &str, url: &str) -> Option<(u32, u32)> {
+        self.get(key, url)
+    }
+
+    fn picture_cached(&mut self, key: &str) -> bool {
+        self.pictures.get(key).is_some()
+    }
+
+    fn insert_picture(&mut self, key: String, bitmap: Bitmap) {
+        self.pictures.insert(key, bitmap);
+    }
+
+    fn palette(&self) -> Palette {
+        self.terminal.palette
+    }
+
+    fn place(&mut self, key: &str, cells: Rect) {
+        self.place_picture(key, cells);
+    }
+
+    fn hide(&mut self) {
+        self.hide_pictures();
+    }
+
+    fn cell_size(&self) -> CellSize {
+        self.terminal.cell
+    }
+
+    fn shows_pictures(&self) -> bool {
+        self.kitty_protocol()
     }
 }

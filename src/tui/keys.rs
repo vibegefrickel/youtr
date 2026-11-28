@@ -108,12 +108,11 @@ impl KeyMap {
     }
 }
 
-/// `Ctrl-c` quits as well, because raw mode turns it into a plain key.
+/// `Session::on_event` takes `Ctrl-c` before the key map, so the map has no quit.
 const fn control_action(code: KeyCode) -> Option<Action> {
     match code {
         KeyCode::Char('d') => Some(Action::HalfPageDown),
         KeyCode::Char('u') => Some(Action::HalfPageUp),
-        KeyCode::Char('c') => Some(Action::Quit),
         _ => None,
     }
 }
@@ -178,11 +177,10 @@ mod tests {
     }
 
     #[test]
-    fn control_keys_page_and_quit() {
+    fn control_keys_page_and_toggle_the_list() {
         let mut keys = KeyMap::default();
         assert_eq!(keys.action(control('d')), Some(Action::HalfPageDown));
         assert_eq!(keys.action(control('u')), Some(Action::HalfPageUp));
-        assert_eq!(keys.action(control('c')), Some(Action::Quit));
         assert_eq!(keys.action(control('b')), Some(Action::ToggleList));
         assert_eq!(keys.action(control('x')), None);
     }

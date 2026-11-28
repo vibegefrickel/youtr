@@ -79,8 +79,12 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
         ..ScreenLayout::default()
     };
     channels::draw_channels(frame, app, pictures, channels);
-    let grid_area = header::draw_header(frame, app, pictures, videos);
-    grid::draw_videos(frame, app, pictures, grid_area);
+    let shown = app.videos();
+    let grid_area = header::draw_header(frame, app, &shown, pictures, videos);
+    let drawn = grid::draw_videos(frame, app, &shown, pictures, grid_area);
+    app.grid_rows = drawn.rows;
+    app.video_scroll = drawn.scroll;
+    app.mouse.layout.cells = drawn.cells;
     let buffer = frame.buffer_mut();
     let pinned_rule = pinned_rule_row(channels);
     if let Some(y) = pinned_rule {

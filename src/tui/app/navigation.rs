@@ -22,7 +22,7 @@ impl App {
                 return None;
             }
             Action::Back if !self.filter.is_empty() => {
-                self.set_filter("");
+                self.clear_filter();
                 return None;
             }
             Action::Back => return Some(Command::Quit),
@@ -142,18 +142,25 @@ impl App {
     }
 
     /// The pinned entries stay on top, so the scroll counts the channels below them only. A short
-    /// pane scrolls the pinned entries with the channels.
+    /// pane scrolls the pinned entries with the channels. A taller pane scrolls back.
     pub(crate) fn keep_channel_visible(&mut self) {
-        let line = if self.channel_list == ChannelList::Compact {
-            self.channel_cursor
+        let (line, lines) = if self.channel_list == ChannelList::Compact {
+            (self.channel_cursor, self.order.len() + PINNED)
         } else {
-            self.channel_cursor.saturating_sub(PINNED)
+            (self.channel_cursor.saturating_sub(PINNED), self.order.len())
         };
-        self.channel_scroll = frame::scroll_to_show(self.channel_scroll, line, self.channel_rows);
+        self.channel_scroll = frame::scroll_to_show(self.channel_scroll, line, self.channel_rows)
+            .min(lines.saturating_sub(self.channel_rows));
     }
 
     pub(crate) const fn keep_video_visible(&mut self) {
+        self.video_scroll = self.video_scroll_for(self.grid_rows);
+    }
+
+    /// The one rule of the grid scroll: the cursor row stays inside `rows`. The draw adds the
+    /// clamp for a taller grid.
+    pub(crate) const fn video_scroll_for(&self, rows: usize) -> usize {
         let row = self.video_cursor / self.columns;
-        self.video_scroll = frame::scroll_to_show(self.video_scroll, row, self.grid_rows);
+        frame::scroll_to_show(self.video_scroll, row, rows)
     }
 }

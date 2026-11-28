@@ -32,9 +32,7 @@ impl App {
         };
         feeds
             .into_iter()
-            .flat_map(ChannelFeed::full_length)
-            .filter(|video| !self.store.watched.contains(&video.id))
-            .filter(|video| !self.not_out_yet.contains(&video.id))
+            .flat_map(|feed| self.shown_unwatched(feed))
             .map(|video| video.id.clone())
             .collect()
     }

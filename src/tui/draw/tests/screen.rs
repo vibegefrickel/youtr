@@ -144,3 +144,23 @@ fn the_typed_filter_row_shows_the_slash_the_text_and_the_cursor() {
     let position = terminal.get_cursor_position().unwrap();
     assert_eq!((position.x, position.y), (4, 23));
 }
+
+#[test]
+fn a_taller_grid_scrolls_back_and_fills_its_rows() {
+    let mut store = Store::default();
+    store.merge(feed("UC1", "Alpha", 20, 1));
+    let mut app = App::new(store, 2);
+    app.panes = frame::Panes::new(frame::Layout::Minimal, true);
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    redraw(&mut terminal, &mut app);
+    app.apply(Action::Right);
+    app.apply(Action::Last);
+    redraw(&mut terminal, &mut app);
+    terminal.backend_mut().resize(100, 80);
+    redraw(&mut terminal, &mut app);
+    let cells = &app.mouse.layout.cells;
+    let first = (10 - app.grid_rows) * 2;
+    assert!(app.grid_rows > 1 && app.grid_rows < 10, "{}", app.grid_rows);
+    assert_eq!(cells.first().map(|cell| cell.0), Some(first));
+    assert_eq!(cells.last().map(|cell| cell.0), Some(19));
+}

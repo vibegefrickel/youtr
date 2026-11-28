@@ -149,8 +149,8 @@ impl Session {
         }
     }
 
-    /// Saves the new mark. A watched video loses its file. An unwatched video can go back
-    /// into the automatic queue at once.
+    /// Saves the new mark. A watched video loses its known file, by the same rule as `W`. An
+    /// unwatched video can go back into the automatic queue at once.
     pub(super) fn marked(&mut self, video: &VideoId, watched: bool) {
         self.save();
         if !watched {
@@ -158,7 +158,9 @@ impl Session {
                 .rebuild_queue(self.config.auto_download_days, Timestamp::now());
             return;
         }
-        if let Some(path) = player::find_downloaded(&self.download_dir(), video) {
+        if self.app.downloads.files.contains(video)
+            && let Some(path) = player::find_downloaded(&self.download_dir(), video)
+        {
             self.delete_file(video, &path);
         }
     }

@@ -157,3 +157,22 @@ fn a_hidden_newest_video_moves_its_channel_down_and_keeps_the_cursor() {
     let a = app.feed(&ChannelId::new("a")).unwrap();
     assert_eq!(app.latest(a).map(|video| video.id.as_str()), Some("a-1"));
 }
+
+#[test]
+fn the_newest_videos_of_a_long_list_keep_the_order_of_a_full_sort() {
+    let mut channel = feed("UC1", "One", 9, 1);
+    for (index, video) in channel.videos.iter_mut().enumerate() {
+        // Pairs of equal dates, so the ties decide the order and the cut.
+        video.published = Timestamp::from_second(i64::try_from(index / 2).unwrap()).unwrap();
+    }
+    let videos: Vec<&Video> = channel.videos.iter().collect();
+    let mut sorted = videos.clone();
+    sorted.sort_by_key(|video| std::cmp::Reverse(video.published));
+    sorted.truncate(5);
+    let ids = |list: &[&Video]| {
+        list.iter()
+            .map(|video| video.id.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&lists::newest(videos, 5)), ids(&sorted));
+}

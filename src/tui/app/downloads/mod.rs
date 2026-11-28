@@ -5,7 +5,7 @@ use std::collections::{HashSet, VecDeque};
 use jiff::{SignedDuration, Timestamp};
 
 use crate::{
-    model::{ChannelFeed, Video, VideoId},
+    model::{Video, VideoId},
     tui::app::App,
 };
 
@@ -57,10 +57,8 @@ impl App {
                 .store
                 .feeds
                 .iter()
-                .flat_map(ChannelFeed::full_length)
+                .flat_map(|feed| self.shown_unwatched(feed))
                 .filter(|video| video.published >= since)
-                .filter(|video| !self.store.watched.contains(&video.id))
-                .filter(|video| !self.not_out_yet.contains(&video.id))
                 .collect();
             automatic.sort_by_key(|video| std::cmp::Reverse(video.published));
         }

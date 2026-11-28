@@ -10,7 +10,7 @@ use tuilibr::{
 
 use crate::{
     pictures::shape::copies::{Bitmap, dimmed},
-    thumbs::{ThumbCache, boxed_key, dimmed_key},
+    thumbs::{boxed_key, dimmed_key},
     tui::{
         app::{App, Pane},
         frame::{self, CellSize, Glyph, Shade},
@@ -37,40 +37,6 @@ pub(crate) trait Pictures {
     fn cell_size(&self) -> CellSize;
     /// Without the Kitty protocol, no picture comes, so a picture box only takes room.
     fn shows_pictures(&self) -> bool;
-}
-
-impl Pictures for ThumbCache {
-    fn picture(&mut self, key: &str, url: &str) -> Option<(u32, u32)> {
-        self.get(key, url)
-    }
-
-    fn picture_cached(&mut self, key: &str) -> bool {
-        self.has_picture(key)
-    }
-
-    fn insert_picture(&mut self, key: String, bitmap: Bitmap) {
-        self.store_icon(key, bitmap);
-    }
-
-    fn palette(&self) -> Palette {
-        self.terminal_palette()
-    }
-
-    fn place(&mut self, key: &str, cells: Rect) {
-        self.place_picture(key, cells);
-    }
-
-    fn hide(&mut self) {
-        self.hide_pictures();
-    }
-
-    fn cell_size(&self) -> CellSize {
-        self.cell_pixels()
-    }
-
-    fn shows_pictures(&self) -> bool {
-        self.kitty_protocol()
-    }
 }
 
 /// Places the picture in the middle of the area, as large as its aspect allows, in whole cells.
@@ -136,6 +102,20 @@ pub(super) fn centered_cells((width, height): (u32, u32), cell: CellSize, area: 
     }
 }
 
+/// The columns of the square picture box in `columns` by `rows`, and its pixels, so each box
+/// size gets its own copy. `None` for an empty box.
+fn box_size(cell: CellSize, columns: u16, rows: u16) -> Option<(u16, (u32, u32))> {
+    let columns = frame::square_columns(cell, rows).min(columns);
+    if columns == 0 || rows == 0 {
+        return None;
+    }
+    let pixels = (
+        u32::from(columns) * u32::from(cell.width.max(1)),
+        u32::from(rows) * u32::from(cell.height.max(1)),
+    );
+    Some((columns, pixels))
+}
+
 /// The picture of one channel entry or of the header for the frame. When the channel page names
 /// the avatar, the entry shows it. Before that, the entry shows the newest thumbnail. Each box
 /// size has its own copy and Kitty id, cut to the shape of the box. So the picture fills the
@@ -171,16 +151,8 @@ impl<'a> EntryPicture<'a> {
 
 impl frame::Pictures for EntryPicture<'_> {
     fn size(&mut self, shade: Shade, columns: u16, rows: u16) -> Option<(u16, u16)> {
-        let cell = self.pictures.cell_size();
-        let columns = frame::square_columns(cell, rows).min(columns);
+        let (columns, pixels) = box_size(self.pictures.cell_size(), columns, rows)?;
         let (key, url) = self.source.as_ref()?;
-        if columns == 0 || rows == 0 {
-            return None;
-        }
-        let pixels = (
-            u32::from(columns) * u32::from(cell.width.max(1)),
-            u32::from(rows) * u32::from(cell.height.max(1)),
-        );
         // While the wanted copy loads, the other copy also loads, so the next focus change waits
         // for no load.
         let keys = shaded_keys(key, shade == Shade::Dimmed).map(|key| boxed_key(&key, pixels));
@@ -202,15 +174,7 @@ impl frame::Pictures for EntryPicture<'_> {
 
     /// The icon fills the picture box until the thumbnail or the avatar is ready.
     fn stand_in_size(&mut self, shade: Shade, columns: u16, rows: u16) -> Option<(u16, u16)> {
-        let cell = self.pictures.cell_size();
-        let columns = frame::square_columns(cell, rows).min(columns);
-        if columns == 0 || rows == 0 {
-            return None;
-        }
-        let pixels = (
-            u32::from(columns) * u32::from(cell.width.max(1)),
-            u32::from(rows) * u32::from(cell.height.max(1)),
-        );
+        let (columns, pixels) = box_size(self.pictures.cell_size(), columns, rows)?;
         let base = format!("icon:{}", self.icon.name());
         let base = if shade == Shade::Dimmed {
             dimmed_key(&base)

@@ -1,6 +1,9 @@
 //! The background load of one picture: the cache file or the download, then the decode.
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::{Duration, SystemTime},
+};
 
 use anyhow::{Context as _, Result, bail};
 use tokio::sync::mpsc;
@@ -27,6 +30,9 @@ const DIM_SUFFIX: &str = ":dim";
 /// channel pane and the header place the picture apart.
 const BOX_SUFFIX: &str = ":box-";
 const WATCHED_BRIGHTNESS: i32 = -60;
+/// A thumbnail file older than this leaves the disk. A file that the grid still shows downloads
+/// again once.
+const STALE_AFTER: Duration = Duration::from_hours(90 * 24);
 
 /// The task shares no state with the TUI except the `loader` of the picture store.
 pub(super) struct Task {
@@ -224,4 +230,29 @@ fn decode(path: &Path, look: &Look) -> Result<Bitmap> {
         Some(cell_box) => copies::boxed(&image, cell_box, Kind::Chat),
         None => Bitmap::of(image),
     })
+}
+
+/// Nothing else deletes a thumbnail file, so the files of videos past the cap of the store go
+/// here.
+pub(super) fn delete_stale(dir: &Path, now: SystemTime) {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => {
+            tracing::warn!(dir = %dir.display(), %error, "read the thumbnail directory");
+            return;
+        }
+    };
+    for entry in entries.flatten() {
+        let stale = entry.metadata().is_ok_and(|metadata| {
+            metadata.is_file()
+                && metadata.modified().is_ok_and(|modified| {
+                    now.duration_since(modified)
+                        .is_ok_and(|age| age > STALE_AFTER)
+                })
+        });
+        if stale && let Err(error) = std::fs::remove_file(entry.path()) {
+            tracing::warn!(path = %entry.path().display(), %error, "delete a stale thumbnail");
+        }
+    }
 }

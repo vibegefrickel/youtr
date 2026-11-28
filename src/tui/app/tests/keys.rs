@@ -64,8 +64,18 @@ fn the_filter_narrows_the_channel_list_and_esc_clears_it() {
     app.filter_key(key(KeyCode::Enter));
     assert!(!app.filtering());
     assert_eq!(app.status.text, "filter: S · Esc clears");
+    // An edit of the kept filter, then Esc: the note of the older text goes too.
+    assert_eq!(app.apply(Action::Filter), None);
+    app.filter_key(key(KeyCode::Char('t')));
+    app.filter_key(key(KeyCode::Esc));
+    assert_eq!(names(&app).len(), 3);
+    assert_eq!(app.status.text, "", "the note of the older text goes");
+    assert_eq!(app.apply(Action::Filter), None);
+    app.filter_key(key(KeyCode::Char('S')));
+    app.filter_key(key(KeyCode::Enter));
     assert_eq!(app.apply(Action::Back), None);
     assert_eq!(names(&app).len(), 3);
+    assert_eq!(app.status.text, "", "the note goes with the filter");
     assert_eq!(app.apply(Action::Back), Some(Command::Quit));
 }
 

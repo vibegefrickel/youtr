@@ -5,6 +5,9 @@ use tuilibr::text_field::{TextField, line_edit_for_key};
 
 use crate::tui::app::{App, Overlay, PINNED};
 
+/// The start of the status note of a kept filter.
+const FILTER_NOTE: &str = "filter: ";
+
 impl App {
     /// Sorts the channels again. The filter ignores case.
     pub(super) fn refresh_order(&mut self) {
@@ -26,10 +29,19 @@ impl App {
         self.overlay = Some(Overlay::Filter);
     }
 
-    /// A new filter puts the cursor on the first channel that matches, or on `All`.
-    pub(super) fn set_filter(&mut self, filter: &str) {
-        self.filter = TextField::from(filter);
+    /// The note of a kept filter goes with the filter, so the next Esc does not quit unseen.
+    pub(super) fn clear_filter(&mut self) {
+        // The prefix also finds the note of an older filter text, after `/` edits the filter.
+        if self.status.text.starts_with(FILTER_NOTE) {
+            self.status.text.clear();
+        }
+        self.filter = TextField::default();
         self.filter_changed();
+    }
+
+    /// The status note names the kept filter and the key that clears it.
+    fn filter_note(&self) -> String {
+        format!("{FILTER_NOTE}{} · Esc clears", self.filter.text())
     }
 
     /// The text of the filter changed, so the order, the cursors and the scroll start again.
@@ -48,7 +60,7 @@ impl App {
             KeyCode::Enter => self.overlay = None,
             KeyCode::Esc => {
                 self.overlay = None;
-                self.set_filter("");
+                self.clear_filter();
             }
             _ => {
                 if let Some(edit) = line_edit_for_key(&key)
@@ -59,7 +71,7 @@ impl App {
             }
         }
         if !self.filtering() && !self.filter.is_empty() {
-            self.status.text = format!("filter: {} · Esc clears", self.filter.text());
+            self.status.text = self.filter_note();
         }
     }
 }

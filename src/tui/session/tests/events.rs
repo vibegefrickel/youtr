@@ -158,3 +158,22 @@ fn b_toggles_the_layout_of_the_run_and_the_config_keeps_its_value() {
         (Layout::Maximal, "B")
     );
 }
+
+#[test]
+fn a_key_without_an_action_closes_the_help() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    press(&mut session, '?');
+    assert_eq!(session.app.mode(), Mode::Help);
+    let mut release = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE);
+    release.kind = KeyEventKind::Release;
+    assert!(!session.on_event(&Event::Key(release)));
+    assert_eq!(session.app.mode(), Mode::Help, "a release keeps the help");
+    session.app.status.error = Some("old error".to_owned());
+    press(&mut session, 'x');
+    assert_eq!(session.app.mode(), Mode::Normal);
+    assert_eq!(
+        session.app.status.error, None,
+        "the close clears the error, as a key action does"
+    );
+}

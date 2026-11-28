@@ -18,10 +18,8 @@ impl Session {
     pub(super) fn run(&mut self, command: Option<Command>) -> bool {
         match command {
             Some(Command::Quit) => {
-                // The round saves at its end. A quit before that keeps the feeds that arrived.
-                if self.app.refreshing {
-                    self.save();
-                }
+                // A quit keeps the feeds of a running round and the marks after a failed save.
+                self.save();
                 return true;
             }
             Some(Command::GridColumns(columns)) => self.remember_columns(columns),
@@ -52,15 +50,11 @@ impl Session {
         false
     }
 
-    /// A manual refresh also loads every channel page again. The start loads only the missing ones.
+    /// A manual refresh loads only the missing channel pages, as the start does, because each
+    /// page is about 2 MB.
     fn refresh(&mut self) {
         if self.start_round() {
-            let channels = self
-                .channels
-                .iter()
-                .map(|channel| channel.id.clone())
-                .collect();
-            self.fetch_channel_pages(channels);
+            self.fetch_channel_pages(self.app.store.channels_without_page());
         }
     }
 

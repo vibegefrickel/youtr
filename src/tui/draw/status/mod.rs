@@ -95,10 +95,10 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
     frame::draw_omnibox(frame, inset, &view);
 }
 
-/// The color of the mode block names the mode without the text. NORMAL gets the accent, the
-/// filter gets the selection blue, a question gets the error red and the windows get the hint
-/// cyan. The colors come only from the normal palette, so the theme of the terminal picks the
-/// shades.
+/// The color of the mode block names the mode without the text. NORMAL gets red, the filter
+/// gets the selection blue, a question gets the light red of an error and the windows get the
+/// hint cyan. The colors come only from the 16-colour palette, so the theme of the terminal picks
+/// the shades.
 const fn mode_color(mode: Mode) -> Color {
     match mode {
         Mode::Normal => Color::Red,
@@ -123,8 +123,10 @@ const fn hint(mode: Mode) -> &'static [&'static str] {
 /// then the date and the time.
 fn right_groups(app: &App, now: &ZonedDateTime) -> (Vec<String>, String) {
     let mut groups = Vec::with_capacity(2);
-    let entry = channels::entry(app, app.channel_cursor);
-    groups.push(truncate_width(entry.name, NAME_CELLS));
+    groups.push(truncate_width(
+        channels::name(app, app.channel_cursor),
+        NAME_CELLS,
+    ));
     let unwatched: usize = app.store.feeds.iter().map(|feed| app.unwatched(feed)).sum();
     if unwatched > 0 {
         groups.push(format!("{unwatched} unwatched"));

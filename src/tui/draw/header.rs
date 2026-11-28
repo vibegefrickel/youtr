@@ -36,6 +36,7 @@ const PICTURE_MIN_HEIGHT: u16 = HEADER_ROWS + 1 + GRID_MIN_ROWS;
 pub(super) fn draw_header(
     frame: &mut Frame<'_>,
     app: &App,
+    shown: &[&Video],
     pictures: &mut dyn Pictures,
     area: Rect,
 ) -> Rect {
@@ -51,18 +52,23 @@ pub(super) fn draw_header(
     let lines = if areas.single_row {
         vec![one_line(&entry, width)]
     } else {
-        header_lines(app, &entry, width)
+        header_lines(app, &entry, shown, width)
     };
     frame.render_widget(Paragraph::new(lines), areas.text);
     areas.below
 }
 
-/// The rows beside the picture, each cut to the width.
-fn header_lines(app: &App, entry: &Entry<'_>, width: usize) -> Vec<Line<'static>> {
+/// The rows beside the picture, each cut to the width. `shown` is the list of the grid.
+fn header_lines(
+    app: &App,
+    entry: &Entry<'_>,
+    shown: &[&Video],
+    width: usize,
+) -> Vec<Line<'static>> {
     let width = width.saturating_sub(1);
     match entry.feed {
-        Some(feed) => channel_lines(app, entry, feed, width),
-        None => pinned_lines(app, entry, width),
+        Some(feed) => channel_lines(app, entry, feed, shown, width),
+        None => pinned_lines(app, entry, shown, width),
     }
 }
 
@@ -72,12 +78,9 @@ fn channel_lines(
     app: &App,
     entry: &Entry<'_>,
     feed: &ChannelFeed,
+    shown: &[&Video],
     width: usize,
 ) -> Vec<Line<'static>> {
-    let shown: Vec<&Video> = feed
-        .full_length()
-        .filter(|video| !app.not_out_yet.contains(&video.id))
-        .collect();
     let description = feed
         .about
         .as_ref()
@@ -86,9 +89,9 @@ fn channel_lines(
         .unwrap_or_default();
     vec![
         padded(name_and_handle(entry, feed, width)),
-        padded(vec![format::cut(&activity(entry, &shown), width).dim()]),
+        padded(vec![format::cut(&activity(entry, shown), width).dim()]),
         padded(vec![
-            format::cut(&counts(app, entry, feed, &shown), width).dim(),
+            format::cut(&counts(app, entry, feed, shown), width).dim(),
         ]),
         padded(vec![format::cut(description, width).dim()]),
     ]
@@ -153,11 +156,21 @@ fn joined<const N: usize>(parts: [Option<String>; N]) -> String {
         .join(", ")
 }
 
-/// The name, then the age of the newest video, then the counts of the grid.
-fn pinned_lines(app: &App, entry: &Entry<'_>, width: usize) -> Vec<Line<'static>> {
-    let videos = app.videos().len();
+/// The name, then the age of the newest video, then the counts of the grid. Both counts take
+/// the list of the grid, which `All` cuts at its limit.
+fn pinned_lines(
+    app: &App,
+    entry: &Entry<'_>,
+    shown: &[&Video],
+    width: usize,
+) -> Vec<Line<'static>> {
+    let videos = shown.len();
+    let unwatched = shown
+        .iter()
+        .filter(|video| !app.store.watched.contains(&video.id))
+        .count();
     let plural = if videos == 1 { "" } else { "s" };
-    let counts = format!("{videos} video{plural}, {} unwatched", entry.unwatched);
+    let counts = format!("{videos} video{plural}, {unwatched} unwatched");
     vec![
         padded(vec![name(entry, width)]),
         padded(vec![format::cut(&entry.age(Timestamp::now()), width).dim()]),

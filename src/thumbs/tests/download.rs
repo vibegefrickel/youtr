@@ -156,3 +156,19 @@ async fn the_copies_of_one_picture_download_its_file_once() {
     assert!(cache.get(&header, &url).is_some());
     assert_eq!(server.requests().len(), 1);
 }
+
+#[test]
+fn the_start_deletes_the_thumbnail_files_older_than_90_days() {
+    let dir = tempfile::tempdir().unwrap();
+    let (old, fresh) = (dir.path().join("old.jpg"), dir.path().join("fresh.jpg"));
+    std::fs::write(&old, b"old").unwrap();
+    std::fs::write(&fresh, b"fresh").unwrap();
+    let now = SystemTime::now();
+    let days = |count: u64| Duration::from_hours(count * 24);
+    let file = std::fs::File::options().write(true).open(&old).unwrap();
+    file.set_modified(now - days(91)).unwrap();
+    load::delete_stale(dir.path(), now);
+    assert!(!old.exists());
+    assert!(fresh.exists());
+    load::delete_stale(&dir.path().join("missing"), now);
+}

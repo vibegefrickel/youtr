@@ -142,6 +142,19 @@ fn draw_entries(
     entries
 }
 
+/// The name of the entry alone, so the status bar scans no videos for it.
+pub(super) fn name(app: &App, index: usize) -> &str {
+    match index
+        .checked_sub(PINNED)
+        .and_then(|index| app.order.get(index))
+        .and_then(|channel| app.feed(channel))
+    {
+        Some(feed) => &feed.channel.name,
+        None if index == UNWATCHED => "Unwatched",
+        None => "All",
+    }
+}
+
 /// The pinned entries show the newest video of their grid and the unwatched videos of every
 /// channel.
 pub(super) fn entry(app: &App, index: usize) -> Entry<'_> {
@@ -151,15 +164,21 @@ pub(super) fn entry(app: &App, index: usize) -> Entry<'_> {
         .and_then(|channel| app.feed(channel))
     else {
         let unwatched_only = index == UNWATCHED;
+        let latest = |feed| {
+            if unwatched_only {
+                app.shown_unwatched(feed)
+                    .max_by_key(|video| video.published)
+            } else {
+                app.latest(feed)
+            }
+        };
         return Entry {
-            name: if unwatched_only { "Unwatched" } else { "All" },
+            name: name(app, index),
             latest: app
                 .store
                 .feeds
                 .iter()
-                .flat_map(ChannelFeed::full_length)
-                .filter(|video| !app.not_out_yet.contains(&video.id))
-                .filter(|video| !unwatched_only || !app.store.watched.contains(&video.id))
+                .filter_map(latest)
                 .max_by_key(|video| video.published),
             avatar: None,
             unwatched: app.store.feeds.iter().map(|feed| app.unwatched(feed)).sum(),

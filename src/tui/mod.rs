@@ -5,6 +5,7 @@
 mod app;
 mod draw;
 mod format;
+pub(crate) use draw::Pictures;
 pub(crate) use tuilibr::frame;
 mod help;
 mod keys;

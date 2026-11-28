@@ -111,12 +111,12 @@ async fn a_missing_yt_dlp_shows_the_name_and_the_install_hint() {
 }
 
 #[test]
-fn a_quit_outside_a_round_saves_nothing() {
+fn a_quit_outside_a_round_saves_too() {
     let dir = tempfile::tempdir().unwrap();
     let mut session = session(dir.path(), true);
     session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
     assert!(session.run(Some(Command::Quit)));
-    assert!(Store::load(&session.paths).unwrap().feeds.is_empty());
+    assert_eq!(Store::load(&session.paths).unwrap().feeds.len(), 1);
     assert!(!session.run(None));
 }
 
