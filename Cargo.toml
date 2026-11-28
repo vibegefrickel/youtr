@@ -176,12 +176,10 @@ tokio = { version = "1", features = [
 toml = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-unicode-width = "0.2"
 # The shared screen frame and the picture module of the sibling checkout `../tuilibr`. youtr
 # turns no decoder feature on: it links no native library, and YouTube serves JPEG, WebP and PNG,
 # which the pure Rust decoders of the crate read.
 tuilibr = { path = "../tuilibr" }
-# The LRU of the thumbnail cache.
 
 [dev-dependencies]
 # The test images of the thumbnail cache. `png` is the one decoder that the youtr tests name.

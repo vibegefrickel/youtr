@@ -6,6 +6,7 @@ use crossterm::event::KeyEvent;
 use jiff::Timestamp;
 
 use super::*;
+pub(super) use crate::player::fake_program;
 use crate::{
     http::server::{Reply, Server},
     model::ChannelId,
@@ -59,15 +60,6 @@ fn wired(root: &Path, with_channel: bool) -> (Session, mpsc::UnboundedReceiver<M
     };
     let session = Session::new(config, paths, channels, Store::default(), tx);
     (session, messages)
-}
-
-/// An executable shell script in `dir`. Returns its path for a config value.
-pub(super) fn script(dir: &Path, name: &str, body: &str) -> String {
-    use std::os::unix::fs::PermissionsExt;
-    let path = dir.join(name);
-    std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    path.display().to_string()
 }
 
 async fn next(messages: &mut mpsc::UnboundedReceiver<Msg>) -> Msg {

@@ -122,21 +122,18 @@ pub(crate) async fn refresh_once(base: &str, config: &Config, paths: &Paths) -> 
 
 #[cfg(test)]
 mod tests {
-    use std::{os::unix::fs::PermissionsExt, path::Path};
+    use std::path::Path;
 
     use super::*;
-    use crate::model::ChannelId;
+    use crate::{model::ChannelId, player::fake_program};
 
     /// A fake yt-dlp in `dir`: the channel `UCbad` fails, every other channel lists one old
     /// video, so no date run follows.
     fn fake_yt_dlp(dir: &Path, parallel: usize) -> Config {
-        let path = dir.join("yt-dlp");
-        let body = "#!/bin/sh\ncase \"$*\" in\n  *UCbad*) echo 'ERROR: no videos tab' >&2; exit 1 ;;\n  \
+        let body = "case \"$*\" in\n  *UCbad*) echo 'ERROR: no videos tab' >&2; exit 1 ;;\n  \
                     *) printf 'aaaaaaaaaaa\\t60\\tNA\\tNA\\t1600000000\\tOld video\\n' ;;\nesac\n";
-        std::fs::write(&path, body).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         Config {
-            yt_dlp: path.display().to_string(),
+            yt_dlp: fake_program(dir, "yt-dlp", body),
             parallel_fetches: parallel,
             ..Config::default()
         }
@@ -236,12 +233,16 @@ mod tests {
             .unwrap();
     }
 
+    /// Valid ids for the runs that read `channels.toml`. `BAD` fails in the fake yt-dlp.
+    const GOOD: &str = "UCgoodgoodgoodgoodgoodgo";
+    const BAD: &str = "UCbadbadbadbadbadbadbadb";
+
     #[tokio::test]
     async fn the_once_run_merges_the_lists_and_saves_them() {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::below(dir.path(), dir.path().to_path_buf());
         let channels = Channels {
-            channels: vec![channel("UCgood"), channel("UCbad")],
+            channels: vec![channel(GOOD), channel(BAD)],
         };
         channels.save(&paths).unwrap();
         refresh_once("https://site", &fake_yt_dlp(dir.path(), 8), &paths)
@@ -256,8 +257,8 @@ mod tests {
                 .find(|feed| feed.channel.id.as_str() == id)
                 .map_or(0, |feed| feed.videos.len())
         };
-        assert_eq!(videos("UCgood"), 1);
-        assert_eq!(videos("UCbad"), 0);
+        assert_eq!(videos(GOOD), 1);
+        assert_eq!(videos(BAD), 0);
     }
 
     #[tokio::test]
@@ -275,7 +276,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::below(dir.path(), dir.path().to_path_buf());
         Channels {
-            channels: vec![channel("UCbad")],
+            channels: vec![channel(BAD)],
         }
         .save(&paths)
         .unwrap();

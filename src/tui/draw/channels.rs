@@ -216,10 +216,7 @@ fn draw_channel_entry(
         faint: false,
         count: u32::try_from(entry.unwatched).unwrap_or(u32::MAX),
         second_row: (
-            vec![Span::styled(
-                entry.age(now),
-                frame::secondary(selected, focused),
-            )],
+            vec![Span::styled(entry.age(now), frame::secondary(selected))],
             Vec::new(),
         ),
         selected,

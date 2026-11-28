@@ -11,7 +11,6 @@ use tuilibr::{
     cells::to_u16,
     time::{self, AgeStyle, LengthStyle},
 };
-use unicode_width::UnicodeWidthStr as _;
 
 use crate::{
     model::Video,
@@ -19,7 +18,7 @@ use crate::{
         app::{App, Pane},
         draw::pictures::{Pictures, place_centered, shaded_keys, videos_dimmed},
         format,
-        frame::CellSize,
+        frame::{self, CellSize},
     },
 };
 
@@ -159,9 +158,9 @@ fn draw_cell(
     // The cursor shows only in the focused grid, so only one pane shows a selection frame. The
     // frame takes the accent of the shared frame, like every highlight of the active state.
     let border = if state.focused {
-        crate::tui::frame::accent_bold()
+        frame::accent_bold()
     } else {
-        Style::new().fg(crate::tui::frame::box_color(false))
+        Style::new().fg(frame::box_color(false))
     };
     let block = Block::bordered().border_style(border);
     let inner = block.inner(cell);
@@ -209,7 +208,7 @@ fn draw_cell(
             "{line} · {}",
             time::media_length(u64::from(seconds), LengthStyle::Short)
         );
-        if with_length.width() <= usize::from(meta.width) {
+        if frame::display_width(&with_length) <= usize::from(meta.width) {
             line = with_length;
         }
     }

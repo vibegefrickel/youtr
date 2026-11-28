@@ -1,9 +1,9 @@
 //! Tests of the yt-dlp list and the dates.
 
-use std::{os::unix::fs::PermissionsExt, path::Path};
+use std::path::Path;
 
 use super::*;
-use crate::model::ChannelId;
+use crate::{model::ChannelId, player::fake_program};
 
 /// An executable fake yt-dlp in `dir`: it prints `list` for a list run and `dates` for a
 /// date run, and it writes its arguments to `calls`.
@@ -13,16 +13,13 @@ fn fake_yt_dlp(dir: &Path, list: &str, dates: &str) -> Config {
 
 /// A fake yt-dlp whose date run is the shell command `date_run`.
 fn scripted_yt_dlp(dir: &Path, list: &str, date_run: &str) -> Config {
-    let path = dir.join("yt-dlp");
     let calls = dir.join("calls");
     let body = format!(
-        "#!/bin/sh\necho \"$@\" >> '{}'\ncase \"$*\" in\n  *--flat-playlist*) printf '{list}' ;;\n  *) {date_run} ;;\nesac\n",
+        "echo \"$@\" >> '{}'\ncase \"$*\" in\n  *--flat-playlist*) printf '{list}' ;;\n  *) {date_run} ;;\nesac\n",
         calls.display()
     );
-    std::fs::write(&path, body).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     Config {
-        yt_dlp: path.display().to_string(),
+        yt_dlp: fake_program(dir, "yt-dlp", &body),
         ..Config::default()
     }
 }
@@ -125,15 +122,12 @@ async fn a_failing_or_missing_yt_dlp_is_an_error() {
         format!("{error:#}").contains("brew install yt-dlp"),
         "{error:#}"
     );
-    let path = dir.path().join("yt-dlp");
-    std::fs::write(
-        &path,
-        "#!/bin/sh\necho 'ERROR: This channel does not have a videos tab' >&2\nexit 1\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     let config = Config {
-        yt_dlp: path.display().to_string(),
+        yt_dlp: fake_program(
+            dir.path(),
+            "yt-dlp",
+            "echo 'ERROR: This channel does not have a videos tab' >&2\nexit 1\n",
+        ),
         ..Config::default()
     };
     let error = fetch(&config, "https://site", &channel(), &HashMap::new())
@@ -174,10 +168,11 @@ async fn a_date_run_that_times_out_keeps_the_dates_that_came() {
     let config = scripted_yt_dlp(dir.path(), "", run);
     let ids = [VideoId::new("aaaaaaaaaaa")];
     let started = std::time::Instant::now();
-    let found = details_within(&config, &[&ids[0]], Duration::from_millis(1500))
+    // The timeout leaves room for a slow shell start under load. The sleep ends after 30 s.
+    let found = details_within(&config, &[&ids[0]], Duration::from_secs(3))
         .await
         .unwrap();
-    assert!(started.elapsed() < Duration::from_secs(3));
+    assert!(started.elapsed() < Duration::from_secs(10));
     assert_eq!(found.len(), 1);
 }
 

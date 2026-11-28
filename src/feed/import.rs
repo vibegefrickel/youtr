@@ -61,8 +61,12 @@ fn read_rows(text: &str) -> anyhow::Result<Vec<Channel>> {
         if id.is_empty() {
             continue;
         }
+        let id = ChannelId::new(id);
+        if !id.is_valid() {
+            bail!("the CSV names `{id}`, which is no channel id");
+        }
         channels.push(Channel {
-            id: ChannelId::new(id),
+            id,
             name: record.get(title_column).unwrap_or_default().to_owned(),
             avatar_url: None,
         });
@@ -115,18 +119,26 @@ mod tests {
 
     #[test]
     fn column_names_ignore_case_and_blank_lines_are_skipped() {
-        let text = "Channel ID,Channel URL,Channel title\nUC1,http://x,One\n\n\n\n";
+        let text =
+            "Channel ID,Channel URL,Channel title\nUCHnyfMqiRRG1u-2MsSQLbXA,http://x,One\n\n\n\n";
         let rows = read_rows(text).unwrap();
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].id.as_str(), "UC1");
+        assert_eq!(rows[0].id.as_str(), "UCHnyfMqiRRG1u-2MsSQLbXA");
         assert_eq!(rows[0].name, "One");
     }
 
     #[test]
+    fn a_row_with_a_handle_in_place_of_the_id_is_an_error() {
+        read_rows("Channel Id,Channel Url,Channel Title\n@one,u,One\n").unwrap_err();
+    }
+
+    #[test]
     fn bom_and_padding_are_dropped() {
-        let rows =
-            read_rows("\u{feff}Channel Id,Channel Url,Channel Title\n UC1 ,u, One \n").unwrap();
-        assert_eq!(rows[0].id.as_str(), "UC1");
+        let rows = read_rows(
+            "\u{feff}Channel Id,Channel Url,Channel Title\n UCHnyfMqiRRG1u-2MsSQLbXA ,u, One \n",
+        )
+        .unwrap();
+        assert_eq!(rows[0].id.as_str(), "UCHnyfMqiRRG1u-2MsSQLbXA");
         assert_eq!(rows[0].name, "One");
     }
 }

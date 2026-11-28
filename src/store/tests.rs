@@ -100,16 +100,6 @@ fn the_view_round_trips_and_a_broken_file_is_the_default() {
 }
 
 #[test]
-fn load_erases_the_legacy_feeds_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = paths(dir.path());
-    std::fs::create_dir_all(&paths.cache_dir).unwrap();
-    std::fs::write(paths.legacy_feeds_file(), "[]").unwrap();
-    Store::load(&paths).unwrap();
-    assert!(!paths.legacy_feeds_file().exists());
-}
-
-#[test]
 fn missing_files_are_an_empty_store() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::load(&paths(dir.path())).unwrap();
@@ -249,11 +239,4 @@ fn save_writes_the_watched_marks_when_the_feeds_file_fails() {
     assert!(store.save(&paths).is_err());
     let written: BTreeSet<VideoId> = files::read_json(&paths.watched_file()).unwrap().unwrap();
     assert_eq!(written, store.watched);
-}
-
-#[test]
-fn sync_keeps_one_feed_for_a_repeated_channel_id() {
-    let mut store = Store::default();
-    store.sync_channels(&[channel("UCa"), channel("UCb"), channel("UCa")]);
-    assert_eq!(store.feeds.len(), 2);
 }

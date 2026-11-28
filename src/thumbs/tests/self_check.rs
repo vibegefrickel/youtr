@@ -30,7 +30,6 @@ fn flush_at(cache: &mut ThumbCache, key: &str, row: u16) -> String {
 fn missing(id: u32) -> Answer {
     Answer {
         id,
-        placement: Some(1),
         error: "ENOENT: image not found".into(),
     }
 }

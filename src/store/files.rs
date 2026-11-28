@@ -25,16 +25,6 @@ pub(super) fn write_json<T: Serialize>(path: &Path, value: &T) -> anyhow::Result
         .with_context(|| format!("write {}", path.display()))
 }
 
-/// The `feeds.json` of the Atom feeds holds live streams. It is a cache of public data, so an
-/// error goes to the log only.
-pub(super) fn remove_legacy_feeds(path: &Path) {
-    match std::fs::remove_file(path) {
-        Ok(()) => tracing::info!(path = %path.display(), "erased the old feeds file"),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => tracing::warn!(path = %path.display(), %error, "erase the old feeds file"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,22 +66,5 @@ mod tests {
     #[test]
     fn a_path_without_a_parent_is_a_write_error() {
         assert!(write_json(Path::new("/"), &1_u8).is_err());
-    }
-
-    #[test]
-    fn the_legacy_feeds_file_goes_away_and_a_missing_one_is_fine() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("feeds.json");
-        std::fs::write(&path, "[]").unwrap();
-        remove_legacy_feeds(&path);
-        assert!(!path.exists());
-        remove_legacy_feeds(&path);
-    }
-
-    #[test]
-    fn a_legacy_path_that_cannot_go_stays() {
-        let dir = tempfile::tempdir().unwrap();
-        remove_legacy_feeds(dir.path());
-        assert!(dir.path().exists());
     }
 }

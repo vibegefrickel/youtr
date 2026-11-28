@@ -74,7 +74,7 @@ async fn a_refresh_round_lists_the_videos_and_loads_the_channel_pages() {
     let (mut session, mut messages) = wired(dir.path(), true);
     session.site = server.base().to_owned();
     let list = "printf 'aaaaaaaaaaa\\t60\\tNA\\tNA\\t1600000000\\tOld video\\n'";
-    session.config.yt_dlp = script(dir.path(), "yt-dlp", list);
+    session.config.yt_dlp = fake_program(dir.path(), "yt-dlp", list);
     session.app.store.sync_channels(&session.channels);
     assert!(!session.run(Some(Command::Refresh)));
     assert!(session.app.refreshing);

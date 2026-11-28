@@ -1,9 +1,12 @@
 //! `config.toml` (how youtr behaves) and `channels.toml` (which channels it follows). Both
 //! files are optional. A missing file means the defaults, or no channels.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
-use anyhow::Context;
+use anyhow::{Context, bail};
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 
 use tuilibr::frame::Layout;
@@ -15,7 +18,8 @@ use crate::{model::Channel, paths::Paths};
 pub(crate) struct Config {
     /// Where yt-dlp writes the video files. `~` is the home directory.
     pub(crate) download_dir: PathBuf,
-    /// The yt-dlp program and the extra arguments before the URL.
+    /// The yt-dlp program and the extra arguments before the URL. The arguments apply to the
+    /// downloads and the streams only. Cookies for the lists go into the yt-dlp config file.
     pub(crate) yt_dlp: String,
     pub(crate) yt_dlp_args: Vec<String>,
     /// The mpv program and the extra arguments before the file.
@@ -85,9 +89,27 @@ pub(crate) struct Channels {
 }
 
 impl Channels {
-    /// No file means no channels. The TUI then shows how to import them.
+    /// No file means no channels. The TUI then shows how to import them. A hand edit can name a
+    /// channel twice, so the second entry goes away.
     pub(crate) fn load(paths: &Paths) -> anyhow::Result<Self> {
-        read_toml(&paths.channels_file())
+        let path = paths.channels_file();
+        let mut channels: Self = read_toml(&path)?;
+        if let Some(channel) = channels
+            .channels
+            .iter()
+            .find(|channel| !channel.id.is_valid())
+        {
+            bail!(
+                "{}: `{}` is no channel id, write the `UC...` id of the channel URL",
+                path.display(),
+                channel.id
+            );
+        }
+        let mut seen = HashSet::new();
+        channels
+            .channels
+            .retain(|channel| seen.insert(channel.id.clone()));
+        Ok(channels)
     }
 
     /// Writes through a temporary file, so a crash leaves the old file intact. If the parent
@@ -167,7 +189,7 @@ mod tests {
         assert!(Channels::load(&paths).unwrap().channels.is_empty());
         let channels = Channels {
             channels: vec![Channel {
-                id: ChannelId::new("UC1"),
+                id: ChannelId::new(ID),
                 name: "One".into(),
                 avatar_url: None,
             }],
@@ -175,5 +197,31 @@ mod tests {
         channels.save(&paths).unwrap();
         assert_eq!(Channels::load(&paths).unwrap().channels[0].name, "One");
         assert_eq!(std::fs::read_dir(&paths.config_dir).unwrap().count(), 1);
+    }
+
+    const ID: &str = "UCHnyfMqiRRG1u-2MsSQLbXA";
+
+    fn load_channels(text: &str) -> anyhow::Result<Channels> {
+        let dir = tempfile::tempdir()?;
+        let paths = Paths::below(dir.path(), dir.path().to_path_buf());
+        std::fs::create_dir_all(&paths.config_dir)?;
+        std::fs::write(paths.channels_file(), text)?;
+        Channels::load(&paths)
+    }
+
+    #[test]
+    fn a_handle_in_place_of_the_id_names_itself() {
+        let error = load_channels("[[channel]]\nid = \"@veritasium\"\nname = \"V\"\n").unwrap_err();
+        assert!(error.to_string().contains("`@veritasium`"), "{error}");
+    }
+
+    #[test]
+    fn a_repeated_channel_keeps_its_first_entry() {
+        let text = format!(
+            "[[channel]]\nid = \"{ID}\"\nname = \"A\"\n[[channel]]\nid = \"{ID}\"\nname = \"B\"\n"
+        );
+        let channels = load_channels(&text).unwrap().channels;
+        assert_eq!(channels.len(), 1);
+        assert_eq!(channels[0].name, "A");
     }
 }

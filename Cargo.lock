@@ -3624,7 +3624,6 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tuilibr",
- "unicode-width",
 ]
 
 [[package]]

@@ -23,6 +23,17 @@ impl ChannelId {
         &self.0
     }
 
+    /// `UC` and 22 characters of `[A-Za-z0-9_-]`. A handle or a URL in its place fails every
+    /// list run with an error that does not name the id.
+    pub(crate) fn is_valid(&self) -> bool {
+        self.0.len() == 24
+            && self.0.starts_with("UC")
+            && self
+                .0
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+    }
+
     /// The thumbnail cache key of an avatar. A short hash of the URL is part of it, so a new
     /// avatar gets a new cache file. The key stays in `[A-Za-z0-9_-]`.
     pub(crate) fn avatar_key(&self, url: &str) -> String {

@@ -122,22 +122,25 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   2026-11-08).
 - **Store**: a refresh merges into `feeds-long-form.json` in the cache directory. The file keeps its
   name from the time of the feeds. Old videos stay, at most 100 per channel, newest first. The
-  watched list is `watched.json` in the state directory. youtr erases the older `feeds.json`,
-  because its videos came from the channel feeds with the live streams.
+  watched list is `watched.json` in the state directory. A save writes `watched.json` first.
+  `youtr refresh` writes only the feeds file, so a TUI that runs at the same time keeps its marks.
+  `channels.toml` names each channel by its `UC...` id. A load stops on another id and drops a
+  second entry of the same channel.
 - **Channel order**: the channel with the newest full-length video is at the top.
 - **Channel pages** give the avatar, the handle and the description. The avatar is the `og:image` at
-  176 px, so the header picture of up to 4 rows stays sharp. A stored avatar of 88 px stays until a
-  manual `r` loads the channel pages again. The handle and the description come from
-  `"channelMetadataRenderer"`. At the start, youtr fetches the pages of the channels without an
-  avatar or without these facts, 4 pages at a time. If a manual `r` starts a new round, youtr
-  fetches all pages again in the background. An `r` without a new round fetches no page. Only one
+  176 px, so the header picture of up to 4 rows stays sharp. The handle and the description come
+  from `"channelMetadataRenderer"`. At the start and at each manual `r` that starts a new round,
+  youtr fetches the pages of the channels without an avatar or without these facts, 4 pages at a
+  time. A page is 1.3 to 2.4 MB, so youtr does not fetch a stored page again. An `r` without a
+  new round fetches no page. Only one
   pass runs at a time. The store keeps the URL, the handle and the description (`about` in
   `feeds-long-form.json`). The cache key of the picture holds a hash of the URL, so a new avatar
   gets a new file. A channel without an avatar shows its newest thumbnail.
 - **Pictures** go out as Kitty direct placements through the Kitty layer of the picture module
   (`src/pictures/kitty/`). The query of the module asks the terminal for the cell size and
   for the Kitty protocol in one write, in raw mode and before the reader of the keys starts.
-  The thumbnail cache keeps 256 decoded pictures with their Kitty ids. The draw computes
+  The thumbnail cache keeps 256 decoded pictures with their Kitty ids. At the start, it erases
+  the cache files that are older than 90 days. The draw computes
   the centered cells of each picture. After `terminal.draw`, the cache sends the frame as one
   synchronized update:
   - a new picture one time (`a=t`), as RGB, or as RGBA for a picture with transparent pixels,
@@ -406,7 +409,7 @@ the terminal or herdr can drop stored pictures while another app has the focus.
 | `Ctrl-d` / `Ctrl-u`, `PageDown` / `PageUp` | half a page | half a page |
 | `Enter` | enters the videos of the entry | plays the file. Without a file, downloads first, then plays. |
 | `p` | nothing | streams the video in mpv, without a download |
-| `r` | refreshes all channels and the avatars | refreshes all channels and the avatars |
+| `r` | refreshes all channels and the missing avatars | refreshes all channels and the missing avatars |
 | `w` | nothing | toggles the watched mark. A new mark erases the downloaded file. |
 | `d` | nothing | downloads the video without a play afterwards |
 | `s` | opens the downloads window | opens the downloads window |
@@ -572,6 +575,20 @@ the help and the downloads window too.
   row is the shared omnibox, and the filter a `TextField` of the crate (`fcdbb8a`, tuilibr
   `80054da`). youtr has 291 tests. The age, the video length, the bar time and the minute clock
   come from `tuilibr::time` (`3ad0212`, tuilibr `fd9b703`). youtr has 293 tests.
+- **M18, a repository audit** (2026-11-28): four reviewers read the whole repository and found
+  27 problems. Two herdr workers with auto review fixed the store and feed part (`b4d433e`) and
+  the TUI part (`c4a35f0`). The orchestrator fixed the shared files.
+  - The watched marks survive a failed feeds write, a parallel `youtr refresh` and a quit after
+    a failed save.
+  - If every channel fails, `youtr refresh` fails.
+  - Esc clears the filter note. When the grid gets taller, it scrolls back. Any key
+    closes the help.
+  - A manual `r` fetches only the missing channel pages.
+  - The thumbnail cache erases files older than 90 days.
+  - `channels.toml` and the import accept only `UC...` ids.
+  - The erase of the old `feeds.json`, the dead `Ctrl-c` arm and the direct `unicode-width`
+    dependency are gone.
+  - All test programs come from one `fake_program`.
 
 ## Open work
 

@@ -85,7 +85,7 @@ youtr reads its configuration from `~/.config/youtr/config.toml`. All keys are o
 ```toml
 download_dir = "~/Downloads/youtube"
 yt_dlp = "yt-dlp"
-yt_dlp_args = []
+yt_dlp_args = []        # downloads and streams only, cookies go into the yt-dlp config
 mpv = "mpv"
 mpv_args = []
 parallel_fetches = 8    # 1 to 16

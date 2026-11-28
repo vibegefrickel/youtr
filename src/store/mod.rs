@@ -28,7 +28,6 @@ pub(crate) struct Store {
 impl Store {
     /// A missing file is an empty store, and a broken file is an error.
     pub(crate) fn load(paths: &Paths) -> anyhow::Result<Self> {
-        files::remove_legacy_feeds(&paths.legacy_feeds_file());
         Ok(Self {
             feeds: files::read_json(&paths.feeds_file())?.unwrap_or_default(),
             watched: files::read_json(&paths.watched_file())?.unwrap_or_default(),
@@ -52,10 +51,7 @@ impl Store {
         let mut old = std::mem::take(&mut self.feeds);
         self.feeds = channels
             .iter()
-            .enumerate()
-            // A channel id that the file names twice keeps one feed.
-            .filter(|(index, channel)| !channels[..*index].iter().any(|seen| seen.id == channel.id))
-            .map(|(_, channel)| {
+            .map(|channel| {
                 match old.iter().position(|feed| feed.channel.id == channel.id) {
                     Some(index) => {
                         let mut feed = old.swap_remove(index);

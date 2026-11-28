@@ -107,7 +107,8 @@ src/feed/          the yt-dlp list (listing/), the refresh round (refresh.rs), t
                    pages (avatar/), the Takeout import (import.rs)
 src/store/         the store and the channel order (mod.rs), the merge (merge.rs), view.json
                    (view.rs), the JSON files (files.rs)
-src/thumbs/        the cache on `PictureStore` (mod.rs), the download and the decode (load.rs)
+src/thumbs/        the cache on `PictureStore` and its `Pictures` impl (mod.rs), the download and
+                   the decode (load.rs)
 src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the video files (files.rs), mpv (mpv.rs)
 src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
                    the helper programs), app/ (state, lists, navigation, marks, filter, queue, downloads

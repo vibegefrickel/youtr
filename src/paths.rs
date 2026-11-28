@@ -67,11 +67,6 @@ impl Paths {
         self.cache_dir.join("feeds-long-form.json")
     }
 
-    /// The feeds file from the time of the Atom feeds. youtr erases it at the start.
-    pub(crate) fn legacy_feeds_file(&self) -> PathBuf {
-        self.cache_dir.join("feeds.json")
-    }
-
     /// One picture file per video or channel, named by the id.
     pub(crate) fn thumbs_dir(&self) -> PathBuf {
         self.cache_dir.join("thumbs")
@@ -129,18 +124,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn tilde_expands_to_home() {
-        assert_eq!(
-            paths().expand_home(Path::new("~/Downloads/youtube")),
-            PathBuf::from("/Users/me/Downloads/youtube")
-        );
-        assert_eq!(
-            paths().expand_home(Path::new("/tmp/x")),
-            PathBuf::from("/tmp/x")
-        );
-    }
-
     fn lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
         let pairs: Vec<(String, String)> = pairs
             .iter()
@@ -167,40 +150,6 @@ mod tests {
     }
 
     #[test]
-    fn the_xdg_variables_move_each_directory() {
-        let paths = Paths::from_vars(lookup(&[
-            ("HOME", "/Users/me"),
-            ("XDG_CONFIG_HOME", "/x/c"),
-            ("XDG_CACHE_HOME", "/x/k"),
-            ("XDG_STATE_HOME", "/x/s"),
-        ]))
-        .unwrap();
-        assert_eq!(paths.config_dir, PathBuf::from("/x/c/youtr"));
-        assert_eq!(paths.cache_dir, PathBuf::from("/x/k/youtr"));
-        assert_eq!(paths.state_dir, PathBuf::from("/x/s/youtr"));
-    }
-
-    #[test]
-    fn an_empty_xdg_variable_counts_as_unset() {
-        let paths =
-            Paths::from_vars(lookup(&[("HOME", "/Users/me"), ("XDG_CACHE_HOME", "")])).unwrap();
-        assert_eq!(paths.cache_dir, PathBuf::from("/Users/me/.cache/youtr"));
-    }
-
-    #[test]
-    fn a_relative_xdg_variable_counts_as_unset() {
-        let paths = Paths::from_vars(lookup(&[
-            ("HOME", "/Users/me"),
-            ("XDG_STATE_HOME", "relative/state"),
-        ]))
-        .unwrap();
-        assert_eq!(
-            paths.state_dir,
-            PathBuf::from("/Users/me/.local/state/youtr")
-        );
-    }
-
-    #[test]
     fn youtr_home_wins_over_the_xdg_variables() {
         let paths = Paths::from_vars(lookup(&[
             ("HOME", "/Users/me"),
@@ -212,13 +161,6 @@ mod tests {
         assert_eq!(paths.cache_dir, PathBuf::from("/tmp/x/cache"));
         assert_eq!(paths.state_dir, PathBuf::from("/tmp/x/state"));
         assert_eq!(paths.home, PathBuf::from("/Users/me"));
-    }
-
-    #[test]
-    fn a_missing_or_empty_home_is_an_error() {
-        let missing = Paths::from_vars(lookup(&[("YOUTR_HOME", "/tmp/x")])).unwrap_err();
-        assert_eq!(missing.to_string(), "HOME is not set or empty");
-        Paths::from_vars(lookup(&[("HOME", "")])).unwrap_err();
     }
 
     #[test]

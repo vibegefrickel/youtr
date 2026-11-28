@@ -101,7 +101,7 @@ async fn a_download_reports_its_progress_and_the_file() {
     session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
     let folder = files(&session, &["One video 0 [UC1-0].mp4"]);
     let file = folder.join("One video 0 [UC1-0].mp4");
-    session.config.yt_dlp = script(
+    session.config.yt_dlp = fake_program(
         dir.path(),
         "yt-dlp",
         &format!("echo 'youtr-progress  50.0% x'\necho '{}'", file.display()),
@@ -127,7 +127,7 @@ async fn a_download_of_an_upcoming_video_ends_as_not_out_yet() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages) = wired(dir.path(), true);
     session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
-    session.config.yt_dlp = script(dir.path(), "yt-dlp", "echo 'youtr-status is_upcoming'");
+    session.config.yt_dlp = fake_program(dir.path(), "yt-dlp", "echo 'youtr-status is_upcoming'");
     session.app.downloads.request(VideoId::new("UC1-0"));
     assert!(session.start_next_download());
     let message = next(&mut messages).await;
@@ -141,7 +141,7 @@ async fn a_failing_yt_dlp_fails_the_download_and_the_queue_moves_on() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages) = wired(dir.path(), true);
     session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
-    session.config.yt_dlp = script(dir.path(), "yt-dlp", "echo 'ERROR: boom' >&2\nexit 1");
+    session.config.yt_dlp = fake_program(dir.path(), "yt-dlp", "echo 'ERROR: boom' >&2\nexit 1");
     session.app.downloads.request(VideoId::new("UC1-0"));
     assert!(session.start_next_download());
     let message = next(&mut messages).await;
@@ -180,7 +180,7 @@ async fn several_downloads_run_at_once_up_to_the_config() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, _messages) = wired(dir.path(), true);
     session.on_message(Msg::FeedFetched(feed("UC1", "One", 4, 1)));
-    session.config.yt_dlp = script(dir.path(), "yt-dlp", "sleep 30");
+    session.config.yt_dlp = fake_program(dir.path(), "yt-dlp", "sleep 30");
     session.config.parallel_downloads = 3;
     for index in 0..4 {
         session
@@ -204,7 +204,7 @@ async fn c_stops_yt_dlp_and_erases_the_partial_files() {
     let (mut session, mut messages) = wired(dir.path(), true);
     session.on_message(Msg::FeedFetched(feed("UC1", "One", 1, 1)));
     let folder = files(&session, &["One video 0 [UC1-0].mp4.part"]);
-    session.config.yt_dlp = script(dir.path(), "yt-dlp", "sleep 30");
+    session.config.yt_dlp = fake_program(dir.path(), "yt-dlp", "sleep 30");
     session.app.downloads.request(VideoId::new("UC1-0"));
     assert!(session.start_next_download());
     session.app.apply(Action::Downloads);
