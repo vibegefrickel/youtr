@@ -35,7 +35,7 @@ pub(crate) async fn fetch_all(
     if channels.is_empty() {
         return;
     }
-    let client = match page_client() {
+    let client = match crate::http::http_client(PAGE_TIMEOUT) {
         Ok(client) => client,
         Err(error) => {
             tracing::warn!(error = format!("{error:#}"), "fetch the avatars");
@@ -71,11 +71,6 @@ pub(crate) async fn fetch_all(
     }
 }
 
-/// The HTTP client of the channel pages.
-fn page_client() -> anyhow::Result<reqwest::Client> {
-    crate::http::http_client(PAGE_TIMEOUT)
-}
-
 async fn fetch(
     client: &reqwest::Client,
     base: &str,
@@ -108,8 +103,8 @@ struct Metadata {
     vanity_channel_url: Option<String>,
 }
 
-/// The handle and the description. A page without the metadata gives an empty `ChannelAbout`,
-/// so the start does not load the page again.
+/// The handle and the description. A page without the metadata gives an empty `ChannelAbout`.
+/// `fetch` still fails when the page names no avatar, so the start loads such a page again.
 fn about(html: &str) -> ChannelAbout {
     let Some(metadata) = html.split_once(METADATA).and_then(|(_, rest)| {
         // The object ends inside the page, so only the first JSON value counts.

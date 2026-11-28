@@ -35,9 +35,15 @@ impl Store {
         })
     }
 
+    /// The watched marks go first, so an unwritable feeds file does not lose them.
     pub(crate) fn save(&self, paths: &Paths) -> anyhow::Result<()> {
-        files::write_json(&paths.feeds_file(), &self.feeds)?;
-        files::write_json(&paths.watched_file(), &self.watched)
+        files::write_json(&paths.watched_file(), &self.watched)?;
+        self.save_feeds(paths)
+    }
+
+    /// Writes only the feeds file, so a long refresh round does not overwrite newer marks.
+    pub(crate) fn save_feeds(&self, paths: &Paths) -> anyhow::Result<()> {
+        files::write_json(&paths.feeds_file(), &self.feeds)
     }
 
     /// Lines the feeds up with `channels.toml`: a new channel gets an empty feed, a removed
@@ -46,8 +52,11 @@ impl Store {
         let mut old = std::mem::take(&mut self.feeds);
         self.feeds = channels
             .iter()
-            .map(
-                |channel| match old.iter().position(|feed| feed.channel.id == channel.id) {
+            .enumerate()
+            // A channel id that the file names twice keeps one feed.
+            .filter(|(index, channel)| !channels[..*index].iter().any(|seen| seen.id == channel.id))
+            .map(|(_, channel)| {
+                match old.iter().position(|feed| feed.channel.id == channel.id) {
                     Some(index) => {
                         let mut feed = old.swap_remove(index);
                         let avatar = feed.channel.avatar_url.take();
@@ -59,8 +68,8 @@ impl Store {
                         feed
                     }
                     None => ChannelFeed::new(channel.clone()),
-                },
-            )
+                }
+            })
             .collect();
     }
 

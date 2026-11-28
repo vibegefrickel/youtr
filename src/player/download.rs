@@ -160,6 +160,7 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
+    use crate::player::fake_program;
 
     #[test]
     fn yt_dlp_arguments_builds_command() {
@@ -206,23 +207,20 @@ mod tests {
 
     #[tokio::test]
     async fn download_runs_fake_yt_dlp() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempdir().unwrap();
-        let script = dir.path().join("yt-dlp");
         let output = dir.path().join("Video [abc123].mp4");
-        fs::write(
-            &script,
-            format!(
-                "#!/bin/sh\necho 'youtr-progress  42.3% 00:51'\necho 'youtr-progress 100% NA'\n\
+        let script = fake_program(
+            dir.path(),
+            "yt-dlp",
+            &format!(
+                "echo 'youtr-progress  42.3% 00:51'\necho 'youtr-progress 100% NA'\n\
                  echo 'youtr-progress   3.0% 00:02'\necho 'youtr-progress 100% NA'\necho '{}'\n",
                 output.display()
             ),
-        )
-        .unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        );
         fs::write(&output, b"").unwrap();
         let config = Config {
-            yt_dlp: script.display().to_string(),
+            yt_dlp: script,
             ..Default::default()
         };
         let (tx, mut rx) = mpsc::unbounded_channel();
@@ -245,25 +243,22 @@ mod tests {
 
     #[tokio::test]
     async fn a_dropped_download_stops_the_children_of_yt_dlp() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempdir().unwrap();
-        let script = dir.path().join("yt-dlp");
         let late = dir.path().join("late.temp.mp4");
         let started = dir.path().join("started");
         // The child stands in for the ffmpeg of a merge: it writes a file after two seconds. The
         // margin lets the cancel kill it also on a busy machine.
-        fs::write(
-            &script,
-            format!(
-                "#!/bin/sh\n(sleep 2; touch '{}') &\ntouch '{}'\nsleep 30\n",
+        let script = fake_program(
+            dir.path(),
+            "yt-dlp",
+            &format!(
+                "(sleep 2; touch '{}') &\ntouch '{}'\nsleep 30\n",
                 late.display(),
                 started.display()
             ),
-        )
-        .unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        );
         let config = Config {
-            yt_dlp: script.display().to_string(),
+            yt_dlp: script,
             ..Default::default()
         };
         let (tx, _rx) = mpsc::unbounded_channel();

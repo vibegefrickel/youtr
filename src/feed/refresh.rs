@@ -86,8 +86,8 @@ async fn fetch_and_send(
     fetched && failed
 }
 
-/// `youtr refresh`: one round without the TUI. The function merges the lists into the store
-/// and saves the store.
+/// `youtr refresh`: one round without the TUI. The function merges the lists into the store,
+/// saves only the feeds file and fails when every channel fails.
 #[expect(clippy::print_stdout, reason = "`youtr refresh` is a CLI command")]
 pub(crate) async fn refresh_once(base: &str, config: &Config, paths: &Paths) -> anyhow::Result<()> {
     let channels = Channels::load(paths)?.channels;
@@ -112,9 +112,11 @@ pub(crate) async fn refresh_once(base: &str, config: &Config, paths: &Paths) -> 
             _ => {}
         }
     }
-    store.save(paths)?;
+    // Only the feeds: the TUI can save marks while the round runs.
+    store.save_feeds(paths)?;
     let videos: usize = store.feeds.iter().map(|feed| feed.videos.len()).sum();
     println!("{listed} channels listed, {errors} errors, {videos} videos");
+    anyhow::ensure!(listed > 0, "every channel failed: update yt-dlp");
     Ok(())
 }
 
@@ -266,5 +268,23 @@ mod tests {
             .await
             .unwrap_err();
         assert!(error.to_string().contains("no channels"));
+    }
+
+    #[tokio::test]
+    async fn the_once_run_fails_when_every_channel_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path(), dir.path().to_path_buf());
+        Channels {
+            channels: vec![channel("UCbad")],
+        }
+        .save(&paths)
+        .unwrap();
+        let error = refresh_once("https://site", &fake_yt_dlp(dir.path(), 8), &paths)
+            .await
+            .unwrap_err();
+        assert!(
+            error.to_string().contains("every channel failed"),
+            "{error}"
+        );
     }
 }

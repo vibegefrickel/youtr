@@ -116,6 +116,7 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
+    use crate::player::fake_program;
 
     #[tokio::test]
     async fn play_runs_program_and_reports_exit() {
@@ -144,20 +145,14 @@ mod tests {
     #[tokio::test]
     async fn stream_pipes_yt_dlp_into_mpv() {
         let dir = tempdir().unwrap();
-        let executable = |name: &str, body: String| {
-            use std::os::unix::fs::PermissionsExt;
-            let path = dir.path().join(name);
-            fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-            path.display().to_string()
-        };
         let arguments = dir.path().join("arguments");
         let input = dir.path().join("input");
         let config = Config {
-            yt_dlp: executable("yt-dlp", "echo \"stream of $@\"\n".into()),
-            mpv: executable(
+            yt_dlp: fake_program(dir.path(), "yt-dlp", "echo \"stream of $@\"\n"),
+            mpv: fake_program(
+                dir.path(),
                 "mpv",
-                format!(
+                &format!(
                     "printf '%s\\n' \"$@\" > '{}'\ncat > '{}'\n",
                     arguments.display(),
                     input.display()
@@ -183,22 +178,16 @@ mod tests {
 
     #[tokio::test]
     async fn the_end_of_mpv_stops_the_children_of_yt_dlp() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempdir().unwrap();
         let late = dir.path().join("late");
-        let script = dir.path().join("yt-dlp");
         // The child stands in for the ffmpeg of a merge: it writes a file after a second.
-        fs::write(
-            &script,
-            format!(
-                "#!/bin/sh\n(sleep 1; touch '{}') &\nsleep 30\n",
-                late.display()
-            ),
-        )
-        .unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let script = fake_program(
+            dir.path(),
+            "yt-dlp",
+            &format!("(sleep 1; touch '{}') &\nsleep 30\n", late.display()),
+        );
         let config = Config {
-            yt_dlp: script.display().to_string(),
+            yt_dlp: script,
             mpv: "/usr/bin/true".into(),
             ..Default::default()
         };

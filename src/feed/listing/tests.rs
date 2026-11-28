@@ -166,6 +166,21 @@ async fn a_failed_date_run_names_its_reason_and_keeps_the_dates_that_came() {
     assert_eq!(fetched.date_error, None, "one date is enough");
 }
 
+#[tokio::test]
+async fn a_date_run_that_times_out_keeps_the_dates_that_came() {
+    let dir = tempfile::tempdir().unwrap();
+    // `exec` makes the sleep the yt-dlp process, so the kill closes the pipes.
+    let run = "printf 'aaaaaaaaaaa\\t1793640048\\tnot_live\\n'; exec sleep 30";
+    let config = scripted_yt_dlp(dir.path(), "", run);
+    let ids = [VideoId::new("aaaaaaaaaaa")];
+    let started = std::time::Instant::now();
+    let found = details_within(&config, &[&ids[0]], Duration::from_millis(1500))
+        .await
+        .unwrap();
+    assert!(started.elapsed() < Duration::from_secs(3));
+    assert_eq!(found.len(), 1);
+}
+
 #[test]
 fn the_lines_parse_only_with_a_valid_id() {
     assert_eq!(parse_listed("short\t1\tNA\tNA\tNA\tx"), None);

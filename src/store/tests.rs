@@ -238,3 +238,22 @@ fn merge_caps_a_known_channel() {
     assert_eq!(store.feeds[0].videos.len(), MAX_VIDEOS);
     assert_eq!(store.feeds[0].videos[0].id.as_str(), "new0");
 }
+
+#[test]
+fn save_writes_the_watched_marks_when_the_feeds_file_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths(dir.path());
+    std::fs::create_dir_all(paths.feeds_file()).unwrap();
+    let mut store = Store::default();
+    store.watched.insert(VideoId::new("aaaaaaaaaaa"));
+    assert!(store.save(&paths).is_err());
+    let written: BTreeSet<VideoId> = files::read_json(&paths.watched_file()).unwrap().unwrap();
+    assert_eq!(written, store.watched);
+}
+
+#[test]
+fn sync_keeps_one_feed_for_a_repeated_channel_id() {
+    let mut store = Store::default();
+    store.sync_channels(&[channel("UCa"), channel("UCb"), channel("UCa")]);
+    assert_eq!(store.feeds.len(), 2);
+}

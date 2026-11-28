@@ -145,7 +145,7 @@ fn a_url_without_a_size_stays() {
 #[ignore = "calls youtube.com; run with `just test-online`"]
 async fn fetches_a_real_channel_page() {
     crate::install_tls_provider();
-    let client = page_client().unwrap();
+    let client = crate::http::http_client(PAGE_TIMEOUT).unwrap();
     let page = fetch(
         &client,
         YOUTUBE_URL,

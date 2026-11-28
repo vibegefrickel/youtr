@@ -155,6 +155,15 @@ impl Details {
 /// one, so a timeout keeps the dates that came before it. A run without any line is an error
 /// with the last line of stderr, for example a bot check of YouTube.
 async fn details(config: &Config, ids: &[&VideoId]) -> anyhow::Result<HashMap<VideoId, Details>> {
+    details_within(config, ids, DATE_TIMEOUT_PER_VIDEO).await
+}
+
+/// `details` with the timeout per video as a parameter, so a test needs no 20 s wait.
+async fn details_within(
+    config: &Config,
+    ids: &[&VideoId],
+    per_video: Duration,
+) -> anyhow::Result<HashMap<VideoId, Details>> {
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
@@ -187,7 +196,7 @@ async fn details(config: &Config, ids: &[&VideoId]) -> anyhow::Result<HashMap<Vi
             found.extend(parse_details(&line));
         }
     };
-    let timeout = DATE_TIMEOUT_PER_VIDEO * u32::try_from(ids.len()).unwrap_or(u32::MAX);
+    let timeout = per_video * u32::try_from(ids.len()).unwrap_or(u32::MAX);
     let finished = tokio::time::timeout(timeout, read).await.is_ok();
     let success = finished && child.wait().await.is_ok_and(|status| status.success());
     // A timeout drops the child here, and `kill_on_drop` ends it.
