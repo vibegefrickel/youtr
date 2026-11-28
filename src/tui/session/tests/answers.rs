@@ -7,6 +7,7 @@ use super::*;
 use crate::{
     pictures::kitty::answers::ANSWER_WAIT,
     terminal::{answers::LateAnswerFilter, start::Start},
+    tui::Pictures as _,
 };
 
 const FIXTURE: &[u8] = include_bytes!("../../../thumbs/fixtures/thumbnail.jpg");
@@ -77,7 +78,7 @@ fn input(
 
 /// Places the picture `a` and flushes the frame.
 fn flush(thumbs: &mut ThumbCache) -> String {
-    thumbs.place_picture("a", Rect::new(0, 0, 8, 3));
+    thumbs.place("a", Rect::new(0, 0, 8, 3));
     let mut out = Vec::new();
     thumbs.flush(&mut out).unwrap();
     String::from_utf8(out).unwrap()

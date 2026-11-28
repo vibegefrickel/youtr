@@ -125,6 +125,7 @@ fn a_thumbnail_message_changes_no_state() {
     session.on_message(Msg::ThumbFailed {
         key: "a".into(),
         error: "x".into(),
+        dead_url: None,
     });
     assert_eq!(session.app.status.error, None);
 }

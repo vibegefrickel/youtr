@@ -24,6 +24,8 @@ pub(crate) enum Msg {
     ThumbFailed {
         key: String,
         error: String,
+        /// The URL, if the server answered 404 or 410. An avatar with a dead URL loses it.
+        dead_url: Option<String>,
     },
     /// yt-dlp reported progress. `percent` is 0 to 100.
     DownloadProgress {

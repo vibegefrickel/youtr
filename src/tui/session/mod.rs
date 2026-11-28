@@ -253,7 +253,19 @@ impl Session {
 
     /// A failed save keeps the TUI running, because the next save writes everything again.
     fn save(&mut self) {
-        if let Err(error) = self.app.store.save(&self.paths) {
+        let result = self.app.store.save(&self.paths);
+        self.show_save_error(result);
+    }
+
+    /// One disk flush instead of two, for a change that leaves the watched marks alone.
+    fn save_feeds(&mut self) {
+        let result = self.app.store.save_feeds(&self.paths);
+        self.show_save_error(result);
+    }
+
+    /// A failed save keeps the TUI running, and the message row names the error.
+    fn show_save_error(&mut self, result: anyhow::Result<()>) {
+        if let Err(error) = result {
             tracing::error!(error = format!("{error:#}"), "save the store");
             self.app.status.error = Some(format!("save: {error:#}"));
         }

@@ -208,3 +208,42 @@ async fn a_terminal_without_the_kitty_protocol_says_so_beside_the_first_round() 
     session.note_no_pictures(&kitty);
     assert_eq!(session.app.status.left(0), NO_CHANNELS);
 }
+
+/// The failed load of an avatar.
+fn dead_avatar(url: &str) -> Msg {
+    Msg::ThumbFailed {
+        key: "UC1-avatar".to_owned(),
+        error: "404".to_owned(),
+        dead_url: Some(url.to_owned()),
+    }
+}
+
+#[test]
+fn a_dead_avatar_url_leaves_the_store_so_the_page_loads_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.app.store.sync_channels(&session.channels);
+    session.app.store.feeds[0].channel.avatar_url = Some("https://yt3/old".to_owned());
+    assert!(!session.on_message(dead_avatar("https://yt3/other")));
+    assert!(session.on_message(dead_avatar("https://yt3/old")));
+    assert_eq!(session.app.store.feeds[0].channel.avatar_url, None);
+    assert_eq!(
+        session.app.store.channels_without_page(),
+        [ChannelId::new("UC1")]
+    );
+    let saved = Store::load(&session.paths).unwrap();
+    assert_eq!(saved.feeds[0].channel.avatar_url, None);
+}
+
+#[test]
+fn a_dead_avatar_of_the_channel_list_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.channels[0].avatar_url = Some("https://mine/avatar".to_owned());
+    session.app.store.sync_channels(&session.channels);
+    assert!(!session.on_message(dead_avatar("https://mine/avatar")));
+    assert_eq!(
+        session.app.store.feeds[0].channel.avatar_url.as_deref(),
+        Some("https://mine/avatar")
+    );
+}

@@ -34,7 +34,7 @@ async fn loaded(dir: &Path, capacity: usize, keys: &[&str]) -> ThumbCache {
 /// Places `keys` on the same cells and flushes the frame.
 fn flush(cache: &mut ThumbCache, keys: &[&str]) -> String {
     for key in keys {
-        cache.place_picture(key, Rect::new(0, 0, 8, 3));
+        cache.place(key, Rect::new(0, 0, 8, 3));
     }
     let mut out = Vec::new();
     cache.flush(&mut out).unwrap();
@@ -78,7 +78,7 @@ async fn an_unchanged_placement_goes_out_once() {
     // The terminal keeps a placement until a delete, so the same frame sends nothing.
     assert_eq!(flush(&mut cache, &["a"]), "");
     // A move places the stored picture again, without its pixels.
-    cache.place_picture("a", Rect::new(0, 4, 8, 3));
+    cache.place("a", Rect::new(0, 4, 8, 3));
     let mut out = Vec::new();
     cache.flush(&mut out).unwrap();
     let out = String::from_utf8(out).unwrap();
@@ -90,14 +90,14 @@ async fn an_unchanged_placement_goes_out_once() {
 async fn a_hidden_frame_places_no_picture_and_the_next_frame_does() {
     let dir = tempfile::tempdir().unwrap();
     let mut cache = loaded(dir.path(), 2, &["a"]).await;
-    cache.hide_pictures();
+    cache.hide();
     assert_eq!(
         flush(&mut cache, &["a"]),
         "",
         "the overlay hides the picture"
     );
     assert!(flush(&mut cache, &["a"]).contains(&sent(1)));
-    cache.hide_pictures();
+    cache.hide();
     let out = flush(&mut cache, &["a"]);
     assert!(
         out.contains("a=d,d=i,i=1,p=1"),
@@ -206,7 +206,7 @@ async fn a_picture_under_an_overlay_keeps_both_forms() {
     assert!(cache.get(&dark, NEVER).is_some());
     flush(&mut cache, &["a"]);
     flush(&mut cache, &[&dark]);
-    cache.hide_pictures();
+    cache.hide();
     let out = flush(&mut cache, &[&dark]);
     assert!(!out.contains("d=I"), "the overlay deletes no copy: {out:?}");
     assert!(cache.pictures.get("a").is_some() && cache.pictures.get(&dark).is_some());

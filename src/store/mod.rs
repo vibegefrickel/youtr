@@ -10,6 +10,7 @@ mod view;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use jiff::Timestamp;
+use tuilibr::files::write_atomic;
 
 pub(crate) use view::View;
 
@@ -36,13 +37,13 @@ impl Store {
 
     /// The watched marks go first, so an unwritable feeds file does not lose them.
     pub(crate) fn save(&self, paths: &Paths) -> anyhow::Result<()> {
-        files::write_json(&paths.watched_file(), &self.watched)?;
+        files::write_json(&paths.watched_file(), &self.watched, write_atomic)?;
         self.save_feeds(paths)
     }
 
     /// Writes only the feeds file, so a long refresh round does not overwrite newer marks.
     pub(crate) fn save_feeds(&self, paths: &Paths) -> anyhow::Result<()> {
-        files::write_json(&paths.feeds_file(), &self.feeds)
+        files::write_json(&paths.feeds_file(), &self.feeds, write_atomic)
     }
 
     /// Lines the feeds up with `channels.toml`: a new channel gets an empty feed, a removed
@@ -93,6 +94,18 @@ impl Store {
             .filter(|feed| feed.channel.avatar_url.is_none() || feed.about.is_none())
             .map(|feed| feed.channel.id.clone())
             .collect()
+    }
+
+    /// Clears each avatar with this URL, so `channels_without_page` names its channel again.
+    pub(crate) fn forget_avatar(&mut self, url: &str) -> bool {
+        let mut forgot = false;
+        for feed in &mut self.feeds {
+            if feed.channel.avatar_url.as_deref() == Some(url) {
+                feed.channel.avatar_url = None;
+                forgot = true;
+            }
+        }
+        forgot
     }
 
     /// The publish date of every stored video, so a refresh round asks yt-dlp only for the

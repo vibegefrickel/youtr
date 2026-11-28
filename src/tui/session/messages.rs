@@ -26,9 +26,13 @@ impl Session {
                 self.scan_downloads();
             }
             Msg::ThumbReady { key } => tracing::trace!(%key, "a thumbnail is ready"),
-            Msg::ThumbFailed { key, error } => {
+            Msg::ThumbFailed {
+                key,
+                error,
+                dead_url,
+            } => {
                 tracing::warn!(%key, %error, "a thumbnail failed");
-                return false;
+                return dead_url.is_some_and(|url| self.forget_avatar(&url));
             }
             Msg::DownloadProgress { video, percent } => {
                 self.app.downloads.progress(&video, percent);
@@ -61,8 +65,9 @@ impl Session {
                 {
                     page.avatar_url = url;
                 }
+                // The watched marks did not change, so only the feeds file goes to the disk.
                 if self.app.store.set_page(&channel, page) {
-                    self.save();
+                    self.save_feeds();
                 }
             }
             Msg::PartialErased { video } => {
@@ -74,6 +79,21 @@ impl Session {
                 text.clone_into(&mut self.app.status.text);
             }
         }
+        true
+    }
+
+    /// A dead avatar URL leaves the store, so the next start or `r` fetches the channel page
+    /// again. An avatar of `channels.toml` stays: the page would not replace it.
+    fn forget_avatar(&mut self, url: &str) -> bool {
+        let named = self
+            .channels
+            .iter()
+            .any(|channel| channel.avatar_url.as_deref() == Some(url));
+        if named || !self.app.store.forget_avatar(url) {
+            return false;
+        }
+        tracing::info!(%url, "the avatar is gone, the next round fetches the channel page");
+        self.save_feeds();
         true
     }
 }

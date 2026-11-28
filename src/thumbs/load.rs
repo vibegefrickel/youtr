@@ -5,7 +5,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result};
 use tokio::sync::mpsc;
 
 use crate::{
@@ -50,11 +50,16 @@ impl Task {
         let (image, message) = match self.load().await {
             Ok(image) => (Some(image), Msg::ThumbReady { key: key.clone() }),
             Err(error) => {
+                let dead_url = error
+                    .downcast_ref::<HttpStatus>()
+                    .is_some_and(HttpStatus::gone)
+                    .then(|| self.url.clone());
                 let error = format!("{error:#}");
                 tracing::debug!(%key, %error, "load a thumbnail");
                 let failed = Msg::ThumbFailed {
                     key: key.clone(),
                     error,
+                    dead_url,
                 };
                 (None, failed)
             }
@@ -102,7 +107,7 @@ impl Task {
             .context("fetch the picture")?;
         let status = response.status();
         if !status.is_success() {
-            bail!("the picture answered with HTTP status {status}");
+            return Err(HttpStatus(status).into());
         }
         let bytes = response.bytes().await.context("read the picture")?;
         tokio::fs::create_dir_all(&self.dir)
@@ -120,6 +125,28 @@ impl Task {
             .with_context(|| format!("rename to {}", path.display()))
     }
 }
+
+/// A download that the server answered with an error status.
+#[derive(Debug)]
+struct HttpStatus(reqwest::StatusCode);
+
+impl HttpStatus {
+    /// 404 and 410 say that the URL is dead. Another status can pass.
+    fn gone(&self) -> bool {
+        matches!(
+            self.0,
+            reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::GONE
+        )
+    }
+}
+
+impl std::fmt::Display for HttpStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the picture answered with HTTP status {}", self.0)
+    }
+}
+
+impl std::error::Error for HttpStatus {}
 
 /// The key of the dark copy of `key`. A box key wraps it: `<key>:dim:box-<width>x<height>`.
 pub(crate) fn dimmed_key(key: &str) -> String {

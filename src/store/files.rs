@@ -17,12 +17,16 @@ pub(super) fn read_json<T: DeserializeOwned>(path: &Path) -> anyhow::Result<Opti
         .with_context(|| format!("parse {}", path.display()))
 }
 
-/// Writes through a temporary file, so a crash leaves the old file intact.
-pub(super) fn write_json<T: Serialize>(path: &Path, value: &T) -> anyhow::Result<()> {
+/// Writes through a temporary file, so a crash of the app leaves the old file intact. `write` is
+/// `write_atomic` for data, or `write_atomic_unsynced` for a file that holds nothing to lose.
+pub(super) fn write_json<T: Serialize>(
+    path: &Path,
+    value: &T,
+    write: fn(&Path, &[u8], Option<u32>) -> std::io::Result<()>,
+) -> anyhow::Result<()> {
     let text =
         serde_json::to_vec(value).with_context(|| format!("serialize {}", path.display()))?;
-    tuilibr::files::write_atomic(path, &text, None)
-        .with_context(|| format!("write {}", path.display()))
+    write(path, &text, None).with_context(|| format!("write {}", path.display()))
 }
 
 #[cfg(test)]
@@ -55,7 +59,7 @@ mod tests {
     fn write_creates_the_directory_and_leaves_no_temporary_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("below/a.json");
-        write_json(&path, &vec![1_u8, 2]).unwrap();
+        write_json(&path, &vec![1_u8, 2], tuilibr::files::write_atomic).unwrap();
         assert_eq!(read_json::<Vec<u8>>(&path).unwrap(), Some(vec![1, 2]));
         assert_eq!(
             std::fs::read_dir(path.parent().unwrap()).unwrap().count(),
@@ -65,6 +69,6 @@ mod tests {
 
     #[test]
     fn a_path_without_a_parent_is_a_write_error() {
-        assert!(write_json(Path::new("/"), &1_u8).is_err());
+        assert!(write_json(Path::new("/"), &1_u8, tuilibr::files::write_atomic).is_err());
     }
 }

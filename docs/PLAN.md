@@ -2,7 +2,7 @@
 
 ## Handoff
 
-- Date: 2026-11-28
+- Date: 2026-11-29
 - Commit: bae2b8e
 - Done: youtr uses the plumbing of tuilibr: `AppDirs`, `write_atomic`, `CappedLog`, the reader
   thread with the late-answer filter, the helper programs, and `PictureStore` for the cache.
@@ -11,15 +11,12 @@
 - Done: M18, the repository audit: 27 findings, fixed in `b4d433e`, `c4a35f0` and `bae2b8e`.
 - Done: the catch-up of 2026-11-28 added the stand-ins and `Ctrl-B` to this plan and removed
   the old path `src/pictures/kitty/`.
-- Open (agent): the review findings below, after the decision of the maintainer.
-- Open (user): commit the plan update. Decide on the two review findings of 2026-11-28:
-  1. Each store save runs two `F_FULLFSYNC` calls on the event loop, also at each `PageFound`.
-     The fix: `write_atomic_unsynced` for the feeds file and `view.json`.
-  2. Since a manual `r` fetches only the missing pages and the cache erases files after 90
-     days, an avatar with a dead URL never comes back. The fix: clear `avatar_url` on a 4xx.
-- Health: `just check` passes with 293 tests on 2026-11-28. Two smaller review findings: the
-  start sweep can race a first load for 60 s, and two `ThumbCache` methods exist only for the
-  tests.
+- Done: the four review findings of 2026-11-28, uncommitted on 2026-11-29. A found page writes
+  only the feeds file, `view.json` goes unsynced, and a 404 or 410 avatar URL leaves the store.
+  The thumbnail clean-up runs before the first load, and `place` and `hide` live in the trait.
+- Open (agent): none.
+- Open (user): commit the plan update and the review fixes.
+- Health: `just check` passes with 295 tests on 2026-11-29. No open finding.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
@@ -121,6 +118,8 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
 - **Store**: a refresh merges into `feeds-long-form.json` in the cache directory. The file keeps its
   name from the time of the feeds. Old videos stay, at most 100 per channel, newest first. The
   watched list is `watched.json` in the state directory. A save writes `watched.json` first.
+  A found channel page or a dead avatar writes only the feeds file. `view.json` goes to the
+  disk without a flush, because a broken file loads as the defaults.
   `youtr refresh` writes only the feeds file, so a TUI that runs at the same time keeps its marks.
   `channels.toml` names each channel by its `UC...` id. A load stops on another id and drops a
   second entry of the same channel.
@@ -133,7 +132,9 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   new round fetches no page. Only one
   pass runs at a time. The store keeps the URL, the handle and the description (`about` in
   `feeds-long-form.json`). The cache key of the picture holds a hash of the URL, so a new avatar
-  gets a new file. A channel without an avatar shows its newest thumbnail.
+  gets a new file. A channel without an avatar shows its newest thumbnail. If the avatar URL
+  answers 404 or 410, the store forgets it, so the next start or `r` fetches the page again. An
+  avatar of `channels.toml` stays.
 - **Stand-ins**: until a thumbnail or an avatar is ready, its box shows a grey Phosphor icon
   from the picture store of the crate: the user icon for a channel, the video icon for a
   pinned entry. Without the Kitty protocol, the box shows the matching Nerd Font glyph.

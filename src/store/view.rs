@@ -22,6 +22,11 @@ impl View {
     }
 
     pub(crate) fn save(&self, paths: &Paths) -> anyhow::Result<()> {
-        files::write_json(&paths.view_file(), self)
+        // `load` takes a broken file as the defaults, so the write needs no disk flush.
+        files::write_json(
+            &paths.view_file(),
+            self,
+            tuilibr::files::write_atomic_unsynced,
+        )
     }
 }

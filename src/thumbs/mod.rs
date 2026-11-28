@@ -92,10 +92,9 @@ impl ThumbCache {
         let pictures = PictureStore::new(terminal.backend, self_check)
             .with_capacity(capacity)
             .with_retry_after(RETRY_AFTER);
+        // The clean-up runs before the first load, so it cannot delete a file that a load opens.
+        load::delete_stale(&dir, SystemTime::now());
         let runtime = tokio::runtime::Handle::current();
-        // The start does not wait for the clean-up of the old files.
-        let stale = dir.clone();
-        runtime.spawn_blocking(move || load::delete_stale(&stale, SystemTime::now()));
         Self {
             terminal,
             dir,
@@ -147,18 +146,6 @@ impl ThumbCache {
         self.pictures
             .in_flight()
             .any(|other| load::file_key(other) == file)
-    }
-
-    /// Puts the picture on these cells of the frame that the TUI draws now. Under an overlay,
-    /// the picture counts as placed, so it keeps both forms.
-    pub(crate) fn place_picture(&mut self, key: &str, cells: Rect) {
-        self.pictures.place(key, cells);
-    }
-
-    /// An overlay covers the screen, so the frame that the TUI draws now places no picture.
-    /// The loads go on as usual.
-    pub(crate) fn hide_pictures(&mut self) {
-        self.pictures.hide();
     }
 
     /// Sends the placements of the drawn frame, after `terminal.draw`. A picture that the frame
@@ -249,12 +236,14 @@ impl Pictures for ThumbCache {
         self.terminal.palette
     }
 
+    /// Under an overlay, the picture counts as placed, so it keeps both forms.
     fn place(&mut self, key: &str, cells: Rect) {
-        self.place_picture(key, cells);
+        self.pictures.place(key, cells);
     }
 
+    /// An overlay covers the screen, so the frame places no picture. The loads go on.
     fn hide(&mut self) {
-        self.hide_pictures();
+        self.pictures.hide();
     }
 
     fn cell_size(&self) -> CellSize {

@@ -21,7 +21,7 @@ fn flush(cache: &mut ThumbCache, key: &str) -> String {
 /// Places `key` on the row `row` and flushes the frame. A new row moves the placement, so the
 /// placement goes out again. Only a placement asks for the errors, a transfer stays silent.
 fn flush_at(cache: &mut ThumbCache, key: &str, row: u16) -> String {
-    cache.place_picture(key, Rect::new(0, row, 8, 3));
+    cache.place(key, Rect::new(0, row, 8, 3));
     let mut out = Vec::new();
     cache.flush(&mut out).unwrap();
     String::from_utf8(out).unwrap()

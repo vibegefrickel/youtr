@@ -75,11 +75,16 @@ async fn a_download_with_status_404_fails_and_leaves_no_file() {
     let dir = tempfile::tempdir().unwrap();
     let server = Server::start(Vec::new()).await;
     let (mut cache, mut rx) = cache(dir.path(), 4);
-    cache.get("x", &format!("{}/x.jpg", server.base()));
-    let Msg::ThumbFailed { error, .. } = next(&mut rx).await else {
+    let url = format!("{}/x.jpg", server.base());
+    cache.get("x", &url);
+    let Msg::ThumbFailed {
+        error, dead_url, ..
+    } = next(&mut rx).await
+    else {
         panic!("expected a failure");
     };
     assert!(error.contains("404"), "{error}");
+    assert_eq!(dead_url, Some(url));
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
 
@@ -89,7 +94,10 @@ async fn a_download_that_is_no_picture_fails_and_the_file_goes_away() {
     let server = Server::start(vec![("/x.jpg", Reply::ok("<html>"))]).await;
     let (mut cache, mut rx) = cache(dir.path(), 4);
     cache.get("x", &format!("{}/x.jpg", server.base()));
-    assert!(matches!(next(&mut rx).await, Msg::ThumbFailed { key, .. } if key == "x"));
+    assert!(matches!(
+        next(&mut rx).await,
+        Msg::ThumbFailed { key, dead_url: None, .. } if key == "x"
+    ));
     assert!(!dir.path().join("x.jpg").exists());
 }
 
