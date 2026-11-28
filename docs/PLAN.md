@@ -2,26 +2,24 @@
 
 ## Handoff
 
-- Date: 2026-11-20
-- Commit: 018f847
-- Done: M17, the crate `tuilibr`: the frame, the pictures, the terminal session, the dialog
-  box, the white accent with a dim green unread pill, the omnibox with the question row and the
-  filter `TextField`, the shared `Layout` with maximal as default, and the time texts with the
-  minute clock. Three herdr workers with auto review (`da7afeb`, `fcdbb8a`, `3ad0212`).
-- Done: the checks of the crate plan, the shared `audit` in `just check`, the shared
-  pre-commit hook, and the audit line that skips a deleted script (`7ffad30`).
-- Done: the question row shows only the question; no short timer after a Mac wake. The help
-  fits 80 columns with the padded dialog body: the text column has 25 cells (`c44db32`).
-- Done: a stable start wait in the cancel test of the downloads, and the recipes read
-  `test_profile` (`018f847`). The Lottie renderer of the crate sits behind its own feature, so
-  youtr builds from crates.io only.
-- Open (agent): none. The next crate step comes from the orchestrating session.
-- Done: the maintainer ran youtr in Ghostty and in Ghostty inside herdr on 2026-11-20. Every
-  picture loads with the temp file transfer; the white highlights, the green pills, the omnibox
-  row and the maximal default are right.
-- Open (user): none.
-- Health: `just check` passes with 293 tests on 2026-11-20, the audit and cargo deny without a
-  warning. No known failure.
+- Date: 2026-11-28
+- Commit: bae2b8e
+- Done: youtr uses the plumbing of tuilibr: `AppDirs`, `write_atomic`, `CappedLog`, the reader
+  thread with the late-answer filter, the helper programs, and `PictureStore` for the cache.
+- Done: Phosphor icons as stand-ins (`7df1c8b`), `Ctrl-B` hides the channel list, and the
+  resvg lock of tuilibr (`c0444a4`).
+- Done: M18, the repository audit: 27 findings, fixed in `b4d433e`, `c4a35f0` and `bae2b8e`.
+- Done: the catch-up of 2026-11-28 added the stand-ins and `Ctrl-B` to this plan and removed
+  the old path `src/pictures/kitty/`.
+- Open (agent): the review findings below, after the decision of the maintainer.
+- Open (user): commit the plan update. Decide on the two review findings of 2026-11-28:
+  1. Each store save runs two `F_FULLFSYNC` calls on the event loop, also at each `PageFound`.
+     The fix: `write_atomic_unsynced` for the feeds file and `view.json`.
+  2. Since a manual `r` fetches only the missing pages and the cache erases files after 90
+     days, an avatar with a dead URL never comes back. The fix: clear `avatar_url` on a 4xx.
+- Health: `just check` passes with 293 tests on 2026-11-28. Two smaller review findings: the
+  start sweep can race a first load for 60 s, and two `ThumbCache` methods exist only for the
+  tests.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
@@ -136,8 +134,11 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   pass runs at a time. The store keeps the URL, the handle and the description (`about` in
   `feeds-long-form.json`). The cache key of the picture holds a hash of the URL, so a new avatar
   gets a new file. A channel without an avatar shows its newest thumbnail.
+- **Stand-ins**: until a thumbnail or an avatar is ready, its box shows a grey Phosphor icon
+  from the picture store of the crate: the user icon for a channel, the video icon for a
+  pinned entry. Without the Kitty protocol, the box shows the matching Nerd Font glyph.
 - **Pictures** go out as Kitty direct placements through the Kitty layer of the picture module
-  (`src/pictures/kitty/`). The query of the module asks the terminal for the cell size and
+  of `tuilibr`. The query of the module asks the terminal for the cell size and
   for the Kitty protocol in one write, in raw mode and before the reader of the keys starts.
   The thumbnail cache keeps 256 decoded pictures with their Kitty ids. At the start, it erases
   the cache files that are older than 90 days. The draw computes
@@ -420,6 +421,7 @@ the terminal or herdr can drop stored pictures while another app has the focus.
 | `/` | filters the channel list by name | moves to the channel pane and filters |
 | `+` / `-`, `0` | one grid column fewer / more, the columns of the config | the same |
 | `B` | toggles the minimal and the maximal layout for this run | the same |
+| `Ctrl-B` | hides the channel list in the minimal layout and focuses the videos. The next `Ctrl-B` shows the list in the layout from before. | the same |
 | `?` | opens the help screen | opens the help screen |
 | `q`, `Esc`, `Ctrl-c` | quits. With a filter, `Esc` clears it. | `Esc` returns to the channels, `q` quits |
 
