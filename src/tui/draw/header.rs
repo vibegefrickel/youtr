@@ -41,12 +41,10 @@ pub(super) fn draw_header(
 ) -> Rect {
     let entry = channels::entry(app, app.channel_cursor);
     let mut picture = EntryPicture::new(pictures, entry.picture_source(), entry.icon());
-    let draw = if videos_dimmed(app) {
-        frame::draw_dimmed_header
-    } else {
-        frame::draw_header
-    };
-    let Some(areas) = draw(frame, Some(&mut picture), area, PICTURE_MIN_HEIGHT) else {
+    let dimmed = videos_dimmed(app);
+    let Some(areas) =
+        frame::draw_header(frame, Some(&mut picture), area, PICTURE_MIN_HEIGHT, dimmed)
+    else {
         return area;
     };
     let width = usize::from(areas.text.width);
