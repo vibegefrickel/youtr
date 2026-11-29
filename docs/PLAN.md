@@ -197,9 +197,10 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   only the pictures on screen keep both forms. A picture under an overlay keeps both forms.
 - **Downloads** run through `yt-dlp`, `parallel_downloads` at a time (default 4, at most 8),
   into `~/Downloads/youtube`. The output template is `%(title)s [%(id)s].%(ext)s`, so youtr
-  finds a file by its id. A file counts only with a video container extension. Each run gets
-  `--match-filter "!is_live & live_status!=is_upcoming"`, so a live stream or a premiere writes
-  no file.
+  finds a file by its id. A file counts only with a media container extension, video or audio.
+  Each run gets `--match-filter "!is_live & live_status!=is_upcoming"`, so a live stream or a
+  premiere writes no file. youtr adds `--part` after the user arguments, so a `--no-part` in the
+  yt-dlp config cannot make a cut file look complete.
 - **Not out yet**: the player reports a premiere, a live stream or a video for the members
   first as `NotOutYet`. It reads the live status that yt-dlp prints before the filter, and the
   error texts of an announced or members-only video. The TUI hides such a video from the grid,
