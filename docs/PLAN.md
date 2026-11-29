@@ -3,7 +3,7 @@
 ## Handoff
 
 - Date: 2026-11-29
-- Commit: 9b74c54
+- Commit: f9685c9
 - Done: the event loop wakes at `next_held_release()` of tuilibr (`7b700f3`). `run_loop` takes
   the terminal and the event channel, so tests run it. Lines: 95.42 % (`715b2f6`, `6f34136`).
 - Done: the ponytail audit of the repository. 3 herdr workers fixed 11 findings, and the
@@ -15,7 +15,7 @@
 - Skipped audit findings: the one-line App wrappers (dispatcher rule) and the
   `kitty_protocol` trait impl.
 - Open (agent): none. No test covers the wake arm of a held loss or a real SIGTERM.
-- Open (user): commit this handoff. Make sure that YouTube lists a collaboration video on both
+- Open (user): make sure that YouTube lists a collaboration video on both
   channels. If it does not, the fix for the double count does nothing.
 - Health: `just check` passes with 314 tests and 3 skipped on 2026-11-29. No open finding. No
   live worker.
