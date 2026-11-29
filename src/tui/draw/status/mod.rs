@@ -127,7 +127,7 @@ fn right_groups(app: &App, now: &ZonedDateTime) -> (Vec<String>, String) {
         channels::name(app, app.channel_cursor),
         NAME_CELLS,
     ));
-    let unwatched: usize = app.store.feeds.iter().map(|feed| app.unwatched(feed)).sum();
+    let unwatched: usize = app.unwatched_all().count();
     if unwatched > 0 {
         groups.push(format!("{unwatched} unwatched"));
     }

@@ -74,3 +74,20 @@ fn the_help_and_the_zoom_keys_cancel_a_question_too() {
         assert_eq!(app.columns, 2);
     }
 }
+
+#[test]
+fn a_video_in_two_feeds_counts_once() {
+    let mut store = Store::default();
+    store.merge(feed("UC1", "One", 2, 1));
+    let mut two = feed("UC2", "Two", 1, 1);
+    two.videos[0].id = VideoId::new("UC1-0");
+    store.merge(two);
+    let mut app = App::new(store, 2);
+    assert_eq!(app.videos().len(), 2);
+    assert_eq!(app.unwatched_all().count(), 2);
+    app.apply(Action::MarkAllWatched);
+    assert_eq!(
+        app.status.question.as_deref(),
+        Some("mark 2 videos as watched?")
+    );
+}

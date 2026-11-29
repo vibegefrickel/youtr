@@ -1,6 +1,6 @@
 //! What the panes list: the selected channel, the videos of the grid and the counts.
 
-use std::cmp::Reverse;
+use std::{cmp::Reverse, collections::HashSet};
 
 use crate::{
     model::{ChannelFeed, ChannelId, Video, VideoId},
@@ -26,10 +26,7 @@ impl App {
     pub(crate) fn videos(&self) -> Vec<&Video> {
         let mut videos: Vec<&Video> = match self.selected_channel() {
             None => self
-                .store
-                .feeds
-                .iter()
-                .flat_map(ChannelFeed::full_length)
+                .all_channels()
                 .filter(|video| {
                     self.channel_cursor != UNWATCHED || !self.store.watched.contains(&video.id)
                 })
@@ -45,6 +42,28 @@ impl App {
             usize::MAX
         };
         newest(videos, limit)
+    }
+
+    /// The full-length videos of all channels. A video in two feeds counts once, so the lists,
+    /// the counts and the marks agree.
+    fn all_channels(&self) -> impl Iterator<Item = &Video> {
+        let mut seen = HashSet::new();
+        self.store
+            .feeds
+            .iter()
+            .flat_map(ChannelFeed::full_length)
+            .filter(move |video| seen.insert(&video.id))
+    }
+
+    /// The unwatched videos over all channels, each video once.
+    pub(crate) fn unwatched_all(&self) -> impl Iterator<Item = &Video> {
+        self.all_channels()
+            .filter(|video| self.shown_and_unwatched(video))
+    }
+
+    /// The one rule for the counts, the marks and the downloads.
+    fn shown_and_unwatched(&self, video: &Video) -> bool {
+        !self.store.watched.contains(&video.id) && !self.not_out_yet.contains(&video.id)
     }
 
     pub(crate) fn selected_video(&self) -> Option<&Video> {
@@ -79,8 +98,7 @@ impl App {
         feed: &'a ChannelFeed,
     ) -> impl Iterator<Item = &'a Video> {
         feed.full_length()
-            .filter(|video| !self.store.watched.contains(&video.id))
-            .filter(|video| !self.not_out_yet.contains(&video.id))
+            .filter(|video| self.shown_and_unwatched(video))
     }
 }
 

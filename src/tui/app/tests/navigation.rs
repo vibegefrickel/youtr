@@ -159,6 +159,20 @@ fn a_hidden_newest_video_moves_its_channel_down_and_keeps_the_cursor() {
 }
 
 #[test]
+fn a_hidden_video_hands_the_cursor_to_the_next_video() {
+    let mut store = Store::default();
+    store.merge(feed("a", "A", 3, 1));
+    let mut app = App::new(store, 2);
+    app.apply(Action::Down);
+    app.hide_not_out_yet(VideoId::new("a-0"));
+    assert_eq!(app.video_cursor, 0);
+    assert_eq!(
+        app.selected_video().map(|video| video.id.as_str()),
+        Some("a-1")
+    );
+}
+
+#[test]
 fn the_newest_videos_of_a_long_list_keep_the_order_of_a_full_sort() {
     let mut channel = feed("UC1", "One", 9, 1);
     for (index, video) in channel.videos.iter_mut().enumerate() {
@@ -175,4 +189,31 @@ fn the_newest_videos_of_a_long_list_keep_the_order_of_a_full_sort() {
             .collect::<Vec<_>>()
     };
     assert_eq!(ids(&lists::newest(videos, 5)), ids(&sorted));
+}
+
+#[test]
+fn a_merge_keeps_the_cursor_on_its_video() {
+    let mut store = Store::default();
+    store.merge(feed("a", "A", 6, 5));
+    let mut app = App::new(store, 2);
+    app.video_cursor = 3;
+    let before = app.selected_video().map(|video| video.id.clone());
+    app.merge(feed("n", "N", 2, 0));
+    assert_eq!(app.video_cursor, 5);
+    assert_eq!(app.selected_video().map(|video| video.id.clone()), before);
+}
+
+#[test]
+fn a_video_pushed_past_the_limit_moves_the_cursor_to_the_last_video() {
+    let mut store = Store::default();
+    // The store keeps 100 videos per feed, so three feeds pass the limit of `All`.
+    store.merge(feed("a", "A", 100, 1));
+    store.merge(feed("b", "B", 100, 101));
+    store.merge(feed("c", "C", 100, 201));
+    let mut app = App::new(store, 2);
+    app.video_cursor = ALL_LIMIT - 2;
+    let before = app.selected_video().map(|video| video.id.clone());
+    app.merge(feed("n", "N", 3, 0));
+    assert_eq!(app.video_cursor, ALL_LIMIT - 1);
+    assert_ne!(app.selected_video().map(|video| video.id.clone()), before);
 }

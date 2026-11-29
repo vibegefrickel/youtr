@@ -179,9 +179,17 @@ impl App {
             None => self.channel_cursor.min(PINNED - 1),
         };
         let videos = self.videos();
-        let index = video.and_then(|video| videos.iter().position(|known| known.id == video));
         let last = videos.len().saturating_sub(1);
-        self.video_cursor = index.unwrap_or(self.video_cursor).min(last);
+        self.video_cursor = match video {
+            Some(video) => match videos.iter().position(|known| known.id == video) {
+                Some(index) => index,
+                // A hidden video: the next one takes its place. A pushed-out video: the end.
+                None if self.not_out_yet.contains(&video) => self.video_cursor,
+                None => last,
+            },
+            None => self.video_cursor,
+        }
+        .min(last);
     }
 
     /// `B` switches between the two layouts. The config file keeps its own value.

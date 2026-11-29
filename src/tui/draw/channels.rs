@@ -181,7 +181,7 @@ pub(super) fn entry(app: &App, index: usize) -> Entry<'_> {
                 .filter_map(latest)
                 .max_by_key(|video| video.published),
             avatar: None,
-            unwatched: app.store.feeds.iter().map(|feed| app.unwatched(feed)).sum(),
+            unwatched: app.unwatched_all().count(),
             feed: None,
         };
     };

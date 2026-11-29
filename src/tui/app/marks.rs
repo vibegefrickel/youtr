@@ -1,7 +1,7 @@
 //! The watched marks: `w` for one video, `W` for every unwatched video of an entry.
 
 use crate::{
-    model::{ChannelFeed, VideoId},
+    model::{Video, VideoId},
     tui::{
         app::{App, Command, Overlay},
         frame,
@@ -26,15 +26,15 @@ impl App {
     /// The unwatched videos of the selected entry that the grid can show, also past the
     /// limit of `All`.
     fn entry_unwatched(&self) -> Vec<VideoId> {
-        let feeds: Vec<&ChannelFeed> = match self.selected_channel() {
-            Some(channel) => self.feed(channel).into_iter().collect(),
-            None => self.store.feeds.iter().collect(),
+        let videos: Box<dyn Iterator<Item = &Video> + '_> = match self.selected_channel() {
+            Some(channel) => Box::new(
+                self.feed(channel)
+                    .into_iter()
+                    .flat_map(|feed| self.shown_unwatched(feed)),
+            ),
+            None => Box::new(self.unwatched_all()),
         };
-        feeds
-            .into_iter()
-            .flat_map(|feed| self.shown_unwatched(feed))
-            .map(|video| video.id.clone())
-            .collect()
+        videos.map(|video| video.id.clone()).collect()
     }
 
     /// `W` asks first, because the marks erase the downloaded files.
