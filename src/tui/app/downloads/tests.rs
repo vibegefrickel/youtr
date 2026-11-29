@@ -7,6 +7,18 @@ use crate::{
 };
 
 #[test]
+fn a_video_in_two_feeds_enters_the_queue_once() {
+    let mut store = Store::default();
+    store.merge(feed("UC1", "One", 1, 1));
+    let mut two = feed("UC2", "Two", 1, 1);
+    two.videos[0].id = VideoId::new("UC1-0");
+    store.merge(two);
+    let mut app = App::new(store, 2);
+    app.rebuild_queue(7, Timestamp::now());
+    assert_eq!(app.downloads.queue, [VideoId::new("UC1-0")]);
+}
+
+#[test]
 fn the_queue_takes_only_new_unwatched_videos_without_a_file() {
     let mut store = Store::default();
     store.merge(feed("UC1", "One", 3, 1));

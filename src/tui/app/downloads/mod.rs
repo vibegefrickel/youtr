@@ -54,10 +54,7 @@ impl App {
                 .saturating_sub(SignedDuration::from_hours(24 * i64::from(days)))
                 .unwrap_or(Timestamp::MIN);
             automatic = self
-                .store
-                .feeds
-                .iter()
-                .flat_map(|feed| self.shown_unwatched(feed))
+                .unwatched_all()
                 .filter(|video| video.published >= since)
                 .collect();
             automatic.sort_by_key(|video| std::cmp::Reverse(video.published));
