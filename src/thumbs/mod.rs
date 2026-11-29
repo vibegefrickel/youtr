@@ -10,7 +10,7 @@ mod tests;
 use std::{
     num::NonZeroUsize,
     path::PathBuf,
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 use ratatui::layout::Rect;
@@ -200,6 +200,11 @@ impl ThumbCache {
     /// The terminal lost a picture since the last flush, so the TUI must draw again soon.
     pub(crate) const fn has_lost(&self) -> bool {
         self.pictures.has_lost()
+    }
+
+    /// The loop wakes at this time, so a picture that the loss limit held shows again without a key.
+    pub(crate) fn next_held_release(&self) -> Option<Instant> {
+        self.pictures.next_held_release()
     }
 
     /// The terminal keeps a picture until a delete. When youtr quits, it deletes all pictures.

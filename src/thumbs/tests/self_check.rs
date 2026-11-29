@@ -71,6 +71,22 @@ async fn a_lost_picture_sends_its_pixels_with_the_next_flush() {
 }
 
 #[tokio::test]
+async fn a_held_loss_gives_the_loop_a_wake_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cache = checked(dir.path(), true, "a").await;
+    flush(&mut cache, "a");
+    for _ in 0..3 {
+        cache.answer(&missing(1));
+        flush(&mut cache, "a");
+    }
+    assert_eq!(cache.next_held_release(), None, "three losses go out again");
+    cache.answer(&missing(1));
+    assert!(!cache.has_lost(), "the loss limit holds the fourth loss");
+    let release = cache.next_held_release().expect("a held loss");
+    assert!(release > Instant::now());
+}
+
+#[tokio::test]
 async fn other_answers_lose_no_picture() {
     let dir = tempfile::tempdir().unwrap();
     let mut cache = checked(dir.path(), true, "a").await;

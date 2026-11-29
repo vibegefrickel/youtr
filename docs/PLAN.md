@@ -3,20 +3,18 @@
 ## Handoff
 
 - Date: 2026-11-29
-- Commit: bae2b8e
+- Commit: 70bafbb
 - Done: youtr uses the plumbing of tuilibr: `AppDirs`, `write_atomic`, `CappedLog`, the reader
   thread with the late-answer filter, the helper programs, and `PictureStore` for the cache.
-- Done: Phosphor icons as stand-ins (`7df1c8b`), `Ctrl-B` hides the channel list, and the
-  resvg lock of tuilibr (`c0444a4`).
 - Done: M18, the repository audit: 27 findings, fixed in `b4d433e`, `c4a35f0` and `bae2b8e`.
-- Done: the catch-up of 2026-11-28 added the stand-ins and `Ctrl-B` to this plan and removed
-  the old path `src/pictures/kitty/`.
-- Done: the four review findings of 2026-11-28, uncommitted on 2026-11-29. A found page writes
-  only the feeds file, `view.json` goes unsynced, and a 404 or 410 avatar URL leaves the store.
-  The thumbnail clean-up runs before the first load, and `place` and `hide` live in the trait.
+  The four review findings of 2026-11-28 are in `bc4ff08` and `70bafbb`.
+- Done: `just check` passes against tuilibr `232d87e`, the fifth tuilibr audit. youtr needs
+  no change. The new cache keys (loop v2, still v24) refetch the thumbnails at the first start.
+- Done: the event loop wakes at `next_held_release()` of tuilibr, so a held Kitty loss
+  shows again at the end of its window, not at the next key or minute.
 - Open (agent): none.
-- Open (user): commit the plan update and the review fixes.
-- Health: `just check` passes with 295 tests on 2026-11-29. No open finding.
+- Open (user): commit this handoff and the wake at `next_held_release()`.
+- Health: `just check` passes with 296 tests on 2026-11-29. No open finding. No live worker.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent

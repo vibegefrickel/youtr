@@ -111,7 +111,7 @@ impl Session {
 
     /// Runs until the user quits. The loop draws after each event that can change the screen. It
     /// draws at each full minute for the clock of the status bar. It also draws while pictures
-    /// wait for a flush, and after the terminal lost a picture. The answers of the terminal come
+    /// wait for a flush, after the terminal lost a picture, and when a held loss ends. The answers of the terminal come
     /// in as keys, so the reader thread filters the late answers first, which also swallows the
     /// answers that the start still `owed`. A held key comes back after its wait.
     pub(crate) async fn event_loop(
@@ -139,6 +139,7 @@ impl Session {
             // A frame with more new pixels than one flush carries sends the rest with the next
             // draws. The events still get their turn between two draws.
             let waiting = thumbs.has_waiting();
+            let held = thumbs.next_held_release();
             let flow = tokio::select! {
                 event = events.recv() => match event {
                     Some(Ok(read)) => self.on_input(thumbs, read),
@@ -151,6 +152,9 @@ impl Session {
                 () = tokio::time::sleep(frame::until_next_minute(SystemTime::now())) => {
                     ControlFlow::Continue(true)
                 }
+                // The draw releases the held loss, and its flush sends the picture again.
+                () = tokio::time::sleep_until(held.unwrap_or_else(Instant::now).into()),
+                    if held.is_some() => ControlFlow::Continue(true),
                 () = std::future::ready(()), if waiting => ControlFlow::Continue(true),
             };
             let ControlFlow::Continue(draw) = flow else {
