@@ -63,7 +63,7 @@ fn files(download_dir: &Path) -> impl Iterator<Item = PathBuf> {
         .filter(|path| path.is_file())
 }
 
-/// Only a video container counts, so a thumbnail or a temporary file of yt-dlp (`.part`,
+/// Only a media container counts, so a thumbnail or a temporary file of yt-dlp (`.part`,
 /// `.part-Frag1`, `.ytdl`) gives no id.
 fn video_id_of(path: &Path) -> Option<VideoId> {
     let extension = path.extension()?.to_str()?;
@@ -78,7 +78,24 @@ fn video_id_of(path: &Path) -> Option<VideoId> {
 fn is_video_extension(extension: &str) -> bool {
     matches!(
         extension.to_ascii_lowercase().as_str(),
-        "mp4" | "mkv" | "webm" | "avi" | "mov" | "flv" | "wmv" | "mpeg" | "mpg" | "m4v" | "3gp"
+        "mp4"
+            | "mkv"
+            | "webm"
+            | "avi"
+            | "mov"
+            | "flv"
+            | "wmv"
+            | "mpeg"
+            | "mpg"
+            | "m4v"
+            | "3gp"
+            | "m4a"
+            | "mp3"
+            | "opus"
+            | "ogg"
+            | "aac"
+            | "flac"
+            | "wav"
     )
 }
 
@@ -113,6 +130,14 @@ mod tests {
         fs::write(dir.path().join("Title [abc123].mp4"), b"").unwrap();
         let found = find_downloaded(dir.path(), &VideoId::new("abc123"));
         assert_eq!(found, Some(dir.path().join("Title [abc123].mp4")));
+    }
+
+    #[test]
+    fn find_downloaded_finds_audio_file() {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join("Title [abcdefghijk].m4a"), b"").unwrap();
+        let found = find_downloaded(dir.path(), &VideoId::new("abcdefghijk"));
+        assert_eq!(found, Some(dir.path().join("Title [abcdefghijk].m4a")));
     }
 
     #[test]
@@ -152,6 +177,8 @@ mod tests {
             "Done [abc12345678].mp4",
             "Done [abc12345678].f399.mp4.part",
             "Done [abc12345678].f251.webm",
+            "Done [abc12345678].f140.m4a",
+            "Done [abc12345678].m4a.part",
             "Done [abc12345678].mp4.ytdl",
             "Other [xyz12345678].mp4.part",
             "Reaction to [abc12345678] [xyz12345678].mp4.part",
@@ -159,7 +186,7 @@ mod tests {
         for name in names {
             fs::write(dir.path().join(name), b"x").unwrap();
         }
-        assert_eq!(erase_partial(dir.path(), &VideoId::new("abc12345678")), 3);
+        assert_eq!(erase_partial(dir.path(), &VideoId::new("abc12345678")), 5);
         let mut left: Vec<String> = fs::read_dir(dir.path())
             .unwrap()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())

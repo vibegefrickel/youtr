@@ -122,6 +122,8 @@ impl Drop for ProcessGroup {
 fn yt_dlp_arguments(config: &Config, dir: &Path, video: &VideoId) -> Vec<String> {
     let mut args = config.yt_dlp_args.clone();
     args.extend([
+        // A cut file must keep its partial name, even with `--no-part` in the user config.
+        "--part".to_owned(),
         "--no-playlist".to_owned(),
         // A running live stream records for hours, and an upcoming premiere fails.
         "--match-filter".to_owned(),
@@ -176,6 +178,7 @@ mod tests {
             vec![
                 "--format",
                 "best",
+                "--part",
                 "--no-playlist",
                 "--match-filter",
                 "!is_live & live_status!=is_upcoming",
