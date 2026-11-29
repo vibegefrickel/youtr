@@ -183,6 +183,9 @@ async fn a_terminal_without_the_kitty_protocol_says_so_beside_the_first_round() 
     let (tx, _messages) = mpsc::unbounded_channel();
     let thumbs = ThumbCache::new(Start::without_kitty(), dir.path().join("thumbs"), tx, true);
     let (mut session, _session_messages) = wired(dir.path(), true);
+    session.note_no_pictures(&thumbs);
+    assert_eq!(session.app.status.left(0), NO_PICTURES);
+    session.app.status.text.clear();
     assert!(session.start_round());
     session.note_no_pictures(&thumbs);
     assert_eq!(

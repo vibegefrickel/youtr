@@ -93,10 +93,13 @@ async fn other_answers_lose_no_picture() {
     flush(&mut cache, "a");
     // The terminal holds no picture 9, and an error other than `ENOENT` says nothing of a loss.
     cache.answer(&missing(9));
-    cache.answer(&Answer {
+    let refusal = Answer {
         error: "EINVAL: bad placement".into(),
         ..missing(1)
-    });
+    };
+    // The same refusal twice logs one warning.
+    cache.answer(&refusal);
+    cache.answer(&refusal);
     assert!(!cache.has_lost());
     let out = flush(&mut cache, "a");
     assert!(!out.contains("a=T"), "{out:?}");

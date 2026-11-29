@@ -207,3 +207,51 @@ async fn a_resize_inside_an_answer_lets_no_letter_through() {
     );
     assert_eq!(answer_keys.wait(Instant::now()), None, "the answer ended");
 }
+
+#[tokio::test]
+async fn a_drawn_frame_sends_the_stand_in_through_the_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    let (mut thumbs, _messages) = thumbs(dir.path());
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    let mut frame = |thumbs: &mut ThumbCache| {
+        terminal
+            .draw(|frame| draw::draw(frame, &mut session.app, thumbs))
+            .unwrap();
+        let mut out = Vec::new();
+        thumbs.flush(&mut out).unwrap();
+        String::from_utf8(out).unwrap()
+    };
+    // The thumbnails cannot load, so the icon stands in for each of them.
+    let first = frame(&mut thumbs);
+    assert!(first.contains("a=T,"), "{first:?}");
+    // The icon stays in the cache, and the terminal keeps its placements.
+    assert_eq!(frame(&mut thumbs), "");
+}
+
+#[tokio::test]
+async fn ctrl_c_in_the_input_ends_the_loop() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    let (mut thumbs, _messages) = thumbs(dir.path());
+    let key = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    let read = LateAnswerFilter::new(LateAnswers::default()).read(Event::Key(key), Instant::now());
+    assert_eq!(session.on_input(&mut thumbs, read), ControlFlow::Break(()));
+}
+
+#[tokio::test]
+async fn a_burst_of_messages_costs_one_drain() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = wired(dir.path(), true);
+    session
+        .tx
+        .send(Msg::FeedFetched(feed("UC1", "One", 2, 1)))
+        .unwrap();
+    let first = Msg::ThumbReady {
+        key: "a".to_owned(),
+    };
+    assert!(session.drain_messages(first, &mut messages));
+    assert_eq!(session.app.videos().len(), 2, "the queued feed arrived");
+    messages.try_recv().unwrap_err();
+}
