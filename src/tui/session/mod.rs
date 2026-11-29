@@ -19,7 +19,11 @@ use std::{
 use anyhow::Context;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind};
 use ratatui::{DefaultTerminal, Terminal, backend::Backend};
-use tokio::{sync::mpsc, task::JoinHandle};
+use tokio::{
+    signal::unix::{SignalKind, signal},
+    sync::mpsc,
+    task::JoinHandle,
+};
 use tuilibr::time::MinuteClock;
 
 use crate::{
@@ -40,12 +44,6 @@ use crate::{
 
 const NO_CHANNELS: &str = "no channels: run youtr import <subscriptions.csv>";
 const NO_PICTURES: &str = "no pictures: the terminal has no Kitty graphics protocol";
-
-/// The sleep of the loop runs on `Instant`, which stops while the Mac sleeps. The wall clock
-/// decides whether the minute of the bar changed, also after a wake or a step back.
-fn needs_draw(changed: bool, clock: &MinuteClock, now: SystemTime) -> bool {
-    changed || clock.is_due(now)
-}
 
 /// The app state plus what the loop needs to start work.
 pub(crate) struct Session {
@@ -121,31 +119,45 @@ impl Session {
         owed: LateAnswers,
     ) -> anyhow::Result<()> {
         let events = spawn_events(owed)?;
+        let mut terminate = signal(SignalKind::terminate()).context("listen for SIGTERM")?;
+        let mut hangup = signal(SignalKind::hangup()).context("listen for SIGHUP")?;
+        let shutdown = async move {
+            tokio::select! {
+                _ = terminate.recv() => {}
+                _ = hangup.recv() => {}
+            }
+        };
         self.scan_downloads();
         self.start_round();
         self.note_no_pictures(thumbs);
         self.fetch_channel_pages(self.app.store.channels_without_page());
-        self.run_loop(terminal, thumbs, messages, events).await
+        self.run_loop(terminal, thumbs, messages, events, shutdown)
+            .await
     }
 
     /// The loop draws after each event that can change the screen. It draws at each full minute
     /// for the clock of the status bar. It also draws while pictures wait for a flush, after the
-    /// terminal lost a picture, and when a held loss ends. A test feeds the events and reads the
-    /// output.
+    /// terminal lost a picture, and when a held loss ends. When `shutdown` ends (SIGTERM or
+    /// SIGHUP), the loop quits as `q` does, so the caller restores the terminal. A test feeds the
+    /// events and reads the output.
     async fn run_loop<B: Backend<Error = io::Error> + io::Write>(
         &mut self,
         terminal: &mut Terminal<B>,
         thumbs: &mut ThumbCache,
         mut messages: mpsc::UnboundedReceiver<Msg>,
         mut events: mpsc::UnboundedReceiver<io::Result<Filtered>>,
+        shutdown: impl Future<Output = ()>,
     ) -> anyhow::Result<()> {
+        tokio::pin!(shutdown);
         let mut changed = true;
         let mut clock = MinuteClock::drawn_at(SystemTime::now());
         loop {
             changed |= self.start_next_download();
             // One reading before the draw: a draw that crosses a minute then draws again.
             let now = SystemTime::now();
-            if needs_draw(changed, &clock, now) {
+            // The sleep of the loop runs on `Instant`, which stops while the Mac sleeps. The wall
+            // clock decides whether the minute of the bar changed, also after a wake or a step back.
+            if changed || clock.is_due(now) {
                 self.draw_frame(terminal, thumbs)?;
                 clock = MinuteClock::drawn_at(now);
             }
@@ -156,9 +168,20 @@ impl Session {
             let flow = tokio::select! {
                 event = events.recv() => match event {
                     Some(Ok(read)) => self.on_input(thumbs, read),
-                    Some(Err(error)) => return Err(error).context("read the terminal"),
-                    None => return Ok(()),
+                    Some(Err(error)) => {
+                        self.save();
+                        return Err(error).context("read the terminal");
+                    }
+                    None => {
+                        self.save();
+                        return Ok(());
+                    }
                 },
+                () = &mut shutdown => {
+                    tracing::info!("a signal ends youtr");
+                    self.run(Some(Command::Quit));
+                    ControlFlow::Break(())
+                }
                 Some(message) = messages.recv() => {
                     ControlFlow::Continue(self.drain_messages(message, &mut messages))
                 }
@@ -271,6 +294,12 @@ impl Session {
     /// A failed save keeps the TUI running, because the next save writes everything again.
     fn save(&mut self) {
         let result = self.app.store.save(&self.paths);
+        self.show_save_error(result);
+    }
+
+    /// Writes only the watched file, for a mark.
+    fn save_watched(&mut self) {
+        let result = self.app.store.save_watched(&self.paths);
         self.show_save_error(result);
     }
 

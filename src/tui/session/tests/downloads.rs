@@ -54,6 +54,43 @@ async fn a_finished_download_plays_only_the_video_of_enter() {
 }
 
 #[test]
+fn d_on_a_watched_video_keeps_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 1, 1)));
+    let folder = files(&session, &["a [UC1-0].mp4"]);
+    let video = VideoId::new("UC1-0");
+    session.app.store.watched.insert(video.clone());
+    assert!(session.app.downloads.want(video.clone()));
+    session.app.downloads.running = vec![running(&video)];
+    session.on_message(Msg::DownloadDone {
+        video: video.clone(),
+        path: folder.join("a [UC1-0].mp4"),
+    });
+    assert!(folder.join("a [UC1-0].mp4").exists());
+    assert_eq!(session.app.downloads.files, HashSet::from([video]));
+}
+
+#[test]
+fn w_during_the_run_of_d_deletes_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 1, 1)));
+    let folder = files(&session, &["a [UC1-0].mp4"]);
+    let video = VideoId::new("UC1-0");
+    assert!(session.app.downloads.want(video.clone()));
+    session.app.downloads.running = vec![running(&video)];
+    session.app.store.watched.insert(video.clone());
+    session.app.downloads.forget(std::slice::from_ref(&video));
+    session.on_message(Msg::DownloadDone {
+        video,
+        path: folder.join("a [UC1-0].mp4"),
+    });
+    assert!(!folder.join("a [UC1-0].mp4").exists());
+    assert!(session.app.downloads.files.is_empty());
+}
+
+#[test]
 fn a_video_that_is_not_out_yet_leaves_the_grid_and_the_queue() {
     let dir = tempfile::tempdir().unwrap();
     let mut session = session(dir.path(), true);

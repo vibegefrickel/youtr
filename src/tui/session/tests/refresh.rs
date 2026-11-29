@@ -121,6 +121,7 @@ fn a_quit_outside_a_round_saves_too() {
 fn a_failed_save_shows_the_error_and_the_tui_goes_on() {
     let dir = tempfile::tempdir().unwrap();
     let mut session = session(dir.path(), true);
+    session.app.store.sync_channels(&session.channels);
     std::fs::write(&session.paths.cache_dir, b"a file, not a directory").unwrap();
     session.on_message(Msg::RefreshDone);
     assert!(

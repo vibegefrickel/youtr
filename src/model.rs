@@ -132,6 +132,10 @@ pub(crate) struct ChannelFeed {
     /// The facts of the channel page. The value is `None` until a channel page loads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) about: Option<ChannelAbout>,
+    /// The avatar that the channel page named. `channel.avatar_url` is the avatar of
+    /// `channels.toml` if it names one, else this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) page_avatar_url: Option<String>,
 }
 
 /// The facts of the channel page that the yt-dlp list does not name, for the header of the grid.
@@ -159,6 +163,7 @@ impl ChannelFeed {
             videos: Vec::new(),
             fetched_at: None,
             about: None,
+            page_avatar_url: None,
         }
     }
 

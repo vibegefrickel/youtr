@@ -99,11 +99,12 @@ pub(crate) async fn refresh_once(base: &str, config: &Config, paths: &Paths) -> 
     let (tx, mut rx) = mpsc::unbounded_channel();
     refresh_all(base, config, channels, store.dates(), tx).await;
     let (mut listed, mut errors) = (0_usize, 0_usize);
+    let mut cut = Vec::new();
     while let Ok(msg) = rx.try_recv() {
         match msg {
             Msg::FeedFetched(feed) => {
                 listed += 1;
-                store.merge(feed);
+                cut.extend(store.merge(feed));
             }
             Msg::FeedFailed { channel, error } => {
                 errors += 1;
@@ -112,8 +113,9 @@ pub(crate) async fn refresh_once(base: &str, config: &Config, paths: &Paths) -> 
             _ => {}
         }
     }
-    // Only the feeds: the TUI can save marks while the round runs.
+    // Only the feeds and a fresh prune of the marks: the TUI can save marks while the round runs.
     store.save_feeds(paths)?;
+    Store::forget_watched(paths, &cut)?;
     let videos: usize = store.feeds.iter().map(|feed| feed.videos.len()).sum();
     println!("{listed} channels listed, {errors} errors, {videos} videos");
     anyhow::ensure!(listed > 0, "every channel failed: update yt-dlp");
@@ -122,10 +124,13 @@ pub(crate) async fn refresh_once(base: &str, config: &Config, paths: &Paths) -> 
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::{collections::BTreeSet, path::Path};
 
     use super::*;
-    use crate::{model::ChannelId, player::fake_program};
+    use crate::{
+        model::{ChannelFeed, ChannelId, Video},
+        player::fake_program,
+    };
 
     /// A fake yt-dlp in `dir`: the channel `UCbad` fails, every other channel lists one old
     /// video, so no date run follows.
@@ -259,6 +264,44 @@ mod tests {
         };
         assert_eq!(videos(GOOD), 1);
         assert_eq!(videos(BAD), 0);
+    }
+
+    /// The listed video of the fake yt-dlp is newer than every stored one, so the cap cuts the
+    /// oldest stored video, and its mark leaves watched.json.
+    #[tokio::test]
+    async fn the_once_run_drops_the_marks_of_the_cut_videos() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path(), dir.path().to_path_buf());
+        Channels {
+            channels: vec![channel(GOOD)],
+        }
+        .save(&paths)
+        .unwrap();
+        // The cap of the store, `store::merge::MAX_VIDEOS`.
+        let cap: i64 = 100;
+        let mut feed = ChannelFeed::new(channel(GOOD));
+        let base = Timestamp::from_second(1_500_000_000).unwrap();
+        for day in 0..cap {
+            feed.videos.push(Video {
+                id: VideoId::new(format!("old{day}")),
+                channel: ChannelId::new(GOOD),
+                title: String::new(),
+                published: base - jiff::SignedDuration::from_hours(24 * day),
+                is_short: false,
+                duration: None,
+            });
+        }
+        let last = VideoId::new(format!("old{}", cap - 1));
+        let store = Store {
+            feeds: vec![feed],
+            watched: BTreeSet::from([VideoId::new("old0"), last]),
+        };
+        store.save(&paths).unwrap();
+        refresh_once("https://site", &fake_yt_dlp(dir.path(), 8), &paths)
+            .await
+            .unwrap();
+        let watched = Store::load(&paths).unwrap().watched;
+        assert_eq!(watched, BTreeSet::from([VideoId::new("old0")]));
     }
 
     #[tokio::test]

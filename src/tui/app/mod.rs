@@ -151,7 +151,9 @@ impl App {
     }
 
     pub(crate) fn merge(&mut self, feed: ChannelFeed) {
-        self.keep_selection(|app| app.store.merge(feed));
+        self.keep_selection(|app| {
+            app.store.merge(feed);
+        });
     }
 
     /// A premiere, a live stream or a video for the members first leaves the grid, the counts

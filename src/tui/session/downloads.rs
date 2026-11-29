@@ -111,14 +111,17 @@ impl Session {
         };
     }
 
-    /// Plays the video of `Enter`. A video that `w` marked during its download loses the file.
-    /// A late message after a cancel only records the file, because the file is complete.
+    /// Plays the video of `Enter`. A video that `w` marked during its download loses the file,
+    /// but a watched video of `d` keeps it. A late message after a cancel only records the file,
+    /// because the file is complete.
     pub(super) fn download_done(&mut self, video: &VideoId, path: &Path) {
+        // `end` clears the videos of `d`, so the request counts before it. `w` clears it too.
+        let wanted = self.app.downloads.wanted.contains(video);
         let finished = self.finish_download(video);
         if finished == Some(true) {
             self.app.downloads.files.insert(video.clone());
             self.play(video, path);
-        } else if self.app.store.watched.contains(video) {
+        } else if !wanted && self.app.store.watched.contains(video) {
             self.delete_file(video, path);
         } else {
             self.app.downloads.files.insert(video.clone());
@@ -152,7 +155,7 @@ impl Session {
     /// Saves the new mark. A watched video loses its known file, by the same rule as `W`. An
     /// unwatched video can go back into the automatic queue at once.
     pub(super) fn marked(&mut self, video: &VideoId, watched: bool) {
-        self.save();
+        self.save_watched();
         if !watched {
             self.app
                 .rebuild_queue(self.config.auto_download_days, Timestamp::now());
@@ -167,7 +170,7 @@ impl Session {
 
     /// Saves the marks of `W` one time and erases the files of the videos.
     pub(super) fn marked_all(&mut self, videos: &[VideoId]) {
-        self.save();
+        self.save_watched();
         let dir = self.download_dir();
         for video in videos {
             if self.app.downloads.files.contains(video)

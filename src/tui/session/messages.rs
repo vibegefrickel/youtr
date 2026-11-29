@@ -31,7 +31,12 @@ impl Session {
                 error,
                 dead_url,
             } => {
-                tracing::warn!(%key, %error, "a thumbnail failed");
+                // A dead URL fails again at each retry, so it logs below the default level.
+                if dead_url.is_some() {
+                    tracing::debug!(%key, %error, "a thumbnail failed");
+                } else {
+                    tracing::warn!(%key, %error, "a thumbnail failed");
+                }
                 return dead_url.is_some_and(|url| self.forget_avatar(&url));
             }
             Msg::DownloadProgress { video, percent } => {
@@ -55,18 +60,14 @@ impl Session {
                     format!("\"{}\" is not out yet", self.app.title_or_id(&video));
                 self.app.hide_not_out_yet(video);
             }
-            Msg::PageFound { channel, mut page } => {
-                // An avatar of `channels.toml` wins over the avatar of the channel page.
-                if let Some(url) = self
+            Msg::PageFound { channel, page } => {
+                let listed = self
                     .channels
                     .iter()
                     .find(|known| known.id == channel)
-                    .and_then(|known| known.avatar_url.clone())
-                {
-                    page.avatar_url = url;
-                }
+                    .and_then(|known| known.avatar_url.clone());
                 // The watched marks did not change, so only the feeds file goes to the disk.
-                if self.app.store.set_page(&channel, page) {
+                if self.app.store.set_page(&channel, page, listed) {
                     self.save_feeds();
                 }
             }

@@ -106,6 +106,10 @@ fn a_mark_command_saves_the_watched_list() {
             .watched
             .contains(&VideoId::new("UC1-0"))
     );
+    assert!(
+        !session.paths.feeds_file().exists(),
+        "a mark writes only the watched file"
+    );
     session.app.store.watched.remove(&VideoId::new("UC1-0"));
     session.run(Some(Command::Marked {
         video: VideoId::new("UC1-0"),

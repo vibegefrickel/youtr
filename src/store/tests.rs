@@ -61,9 +61,9 @@ fn merge_and_sync_keep_what_the_channel_page_found() {
             description: None,
         },
     };
-    assert!(store.set_page(&ChannelId::new("UC1"), page.clone()));
-    assert!(!store.set_page(&ChannelId::new("UC1"), page.clone()));
-    assert!(!store.set_page(&ChannelId::new("UC9"), page));
+    assert!(store.set_page(&ChannelId::new("UC1"), page.clone(), None));
+    assert!(!store.set_page(&ChannelId::new("UC1"), page.clone(), None));
+    assert!(!store.set_page(&ChannelId::new("UC9"), page, None));
     store.merge(feed("UC1", 1));
     let renamed = Channel {
         name: "renamed".into(),
@@ -235,8 +235,118 @@ fn save_writes_the_watched_marks_when_the_feeds_file_fails() {
     let paths = paths(dir.path());
     std::fs::create_dir_all(paths.feeds_file()).unwrap();
     let mut store = Store::default();
+    store.merge(feed("UC1", 1));
     store.watched.insert(VideoId::new("aaaaaaaaaaa"));
     assert!(store.save(&paths).is_err());
     let written: BTreeSet<VideoId> = files::read_json(&paths.watched_file()).unwrap().unwrap();
     assert_eq!(written, store.watched);
+}
+
+#[test]
+fn no_channels_keep_the_feeds_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths(dir.path());
+    let mut store = Store::default();
+    store.merge(feed("UC1", 1));
+    store.save(&paths).unwrap();
+    store.sync_channels(&[]);
+    store.save(&paths).unwrap();
+    assert_eq!(ids(&Store::load(&paths).unwrap().feeds[0]), ["UC1-video"]);
+}
+
+#[test]
+fn merge_drops_the_marks_of_the_videos_past_the_cap() {
+    let mut store = Store::default();
+    let old = (1..=i64::try_from(MAX_VIDEOS).unwrap())
+        .map(|day| video("UC1", &format!("old{day}"), day))
+        .collect();
+    store.merge(feed_of("UC1", old));
+    store.watched.insert(VideoId::new("old1"));
+    store
+        .watched
+        .insert(VideoId::new(format!("old{MAX_VIDEOS}")));
+    store.merge(feed("UC1", 0));
+    assert_eq!(store.watched, BTreeSet::from([VideoId::new("old1")]));
+}
+
+fn page(avatar_url: &str) -> ChannelPage {
+    ChannelPage {
+        avatar_url: avatar_url.to_owned(),
+        about: ChannelAbout::default(),
+    }
+}
+
+#[test]
+fn a_removed_avatar_of_the_channel_list_falls_back_to_the_page() {
+    let listed = Channel {
+        avatar_url: Some("https://mine".to_owned()),
+        ..channel("UC1")
+    };
+    let mut store = Store::default();
+    store.sync_channels(std::slice::from_ref(&listed));
+    store.set_page(&listed.id, page("https://page"), listed.avatar_url.clone());
+    assert_eq!(
+        store.feeds[0].channel.avatar_url.as_deref(),
+        Some("https://mine")
+    );
+    store.merge(ChannelFeed::new(listed));
+    assert_eq!(
+        store.feeds[0].channel.avatar_url.as_deref(),
+        Some("https://mine")
+    );
+    store.sync_channels(&[channel("UC1")]);
+    assert_eq!(
+        store.feeds[0].channel.avatar_url.as_deref(),
+        Some("https://page")
+    );
+    store.merge(feed_of("UC1", Vec::new()));
+    assert_eq!(
+        store.feeds[0].channel.avatar_url.as_deref(),
+        Some("https://page")
+    );
+}
+
+#[test]
+fn a_dead_page_avatar_loads_the_page_again() {
+    let mut store = Store::default();
+    store.sync_channels(&[channel("UC1")]);
+    store.set_page(&ChannelId::new("UC1"), page("https://page"), None);
+    assert!(store.channels_without_page().is_empty());
+    assert!(store.forget_avatar("https://page"));
+    assert_eq!(store.feeds[0].channel.avatar_url, None);
+    assert_eq!(store.channels_without_page(), [ChannelId::new("UC1")]);
+}
+
+#[test]
+fn an_old_feeds_entry_keeps_its_avatar_and_loads_no_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths(dir.path());
+    let old = r#"[{"channel":{"id":"UC1","name":"UC1","avatar_url":"https://old"},"videos":[],"about":{}}]"#;
+    std::fs::create_dir_all(paths.feeds_file().parent().unwrap()).unwrap();
+    std::fs::write(paths.feeds_file(), old).unwrap();
+    let mut store = Store::load(&paths).unwrap();
+    store.sync_channels(&[channel("UC1")]);
+    assert_eq!(
+        store.feeds[0].channel.avatar_url.as_deref(),
+        Some("https://old")
+    );
+    assert_eq!(
+        store.feeds[0].page_avatar_url.as_deref(),
+        Some("https://old")
+    );
+    assert!(store.channels_without_page().is_empty());
+}
+
+#[test]
+fn forget_watched_drops_only_the_named_ids_from_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths(dir.path());
+    let store = Store {
+        watched: BTreeSet::from([VideoId::new("cut"), VideoId::new("kept")]),
+        ..Store::default()
+    };
+    store.save(&paths).unwrap();
+    Store::forget_watched(&paths, &[VideoId::new("cut"), VideoId::new("other")]).unwrap();
+    let watched = Store::load(&paths).unwrap().watched;
+    assert_eq!(watched, BTreeSet::from([VideoId::new("kept")]));
 }

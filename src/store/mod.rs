@@ -37,12 +37,35 @@ impl Store {
 
     /// The watched marks go first, so an unwritable feeds file does not lose them.
     pub(crate) fn save(&self, paths: &Paths) -> anyhow::Result<()> {
-        files::write_json(&paths.watched_file(), &self.watched, write_atomic)?;
+        self.save_watched(paths)?;
         self.save_feeds(paths)
     }
 
-    /// Writes only the feeds file, so a long refresh round does not overwrite newer marks.
+    /// Writes only the watched file, so a mark does not rewrite every feed.
+    pub(crate) fn save_watched(&self, paths: &Paths) -> anyhow::Result<()> {
+        files::write_json(&paths.watched_file(), &self.watched, write_atomic)
+    }
+
+    /// Drops `ids` from the watched file on the disk. The read and the write sit next to each
+    /// other, so a running TUI has only a short window to save a mark in between.
+    pub(crate) fn forget_watched(paths: &Paths, ids: &[VideoId]) -> anyhow::Result<()> {
+        let file = paths.watched_file();
+        let mut watched: BTreeSet<VideoId> = files::read_json(&file)?.unwrap_or_default();
+        let before = watched.len();
+        watched.retain(|id| !ids.contains(id));
+        if watched.len() == before {
+            return Ok(());
+        }
+        files::write_json(&file, &watched, write_atomic)
+    }
+
+    /// Writes only the feeds file, so a long refresh round does not overwrite newer marks. An
+    /// empty or missing `channels.toml` empties the feeds, and that writes nothing: the feeds
+    /// stay on the disk for the channels that come back.
     pub(crate) fn save_feeds(&self, paths: &Paths) -> anyhow::Result<()> {
+        if self.feeds.is_empty() {
+            return Ok(());
+        }
         files::write_json(&paths.feeds_file(), &self.feeds, write_atomic)
     }
 
@@ -56,11 +79,15 @@ impl Store {
                 match old.iter().position(|feed| feed.channel.id == channel.id) {
                     Some(index) => {
                         let mut feed = old.swap_remove(index);
-                        let avatar = feed.channel.avatar_url.take();
+                        // A feeds file from before `page_avatar_url` keeps the page avatar in
+                        // `channel.avatar_url`. It moves one time, so no avatar goes blank.
+                        if feed.page_avatar_url.is_none() && channel.avatar_url.is_none() {
+                            feed.page_avatar_url = feed.channel.avatar_url.take();
+                        }
                         feed.channel = channel.clone();
-                        // A found avatar stays until `channels.toml` names one.
+                        // The avatar of `channels.toml` wins over the avatar of the page.
                         if feed.channel.avatar_url.is_none() {
-                            feed.channel.avatar_url = avatar;
+                            feed.channel.avatar_url.clone_from(&feed.page_avatar_url);
                         }
                         feed
                     }
@@ -70,9 +97,14 @@ impl Store {
             .collect();
     }
 
-    /// Keeps what a channel page found. If something is new, the result is `true`, so the
-    /// caller saves.
-    pub(crate) fn set_page(&mut self, channel: &ChannelId, page: ChannelPage) -> bool {
+    /// Keeps what a channel page found. `listed` is the avatar of `channels.toml`, and it wins.
+    /// If something is new, the result is `true`, so the caller saves.
+    pub(crate) fn set_page(
+        &mut self,
+        channel: &ChannelId,
+        page: ChannelPage,
+        listed: Option<String>,
+    ) -> bool {
         let Some(feed) = self
             .feeds
             .iter_mut()
@@ -80,9 +112,12 @@ impl Store {
         else {
             return false;
         };
-        let changed = feed.channel.avatar_url.as_deref() != Some(page.avatar_url.as_str())
+        let avatar_url = listed.unwrap_or_else(|| page.avatar_url.clone());
+        let changed = feed.page_avatar_url.as_deref() != Some(page.avatar_url.as_str())
+            || feed.channel.avatar_url.as_deref() != Some(avatar_url.as_str())
             || feed.about.as_ref() != Some(&page.about);
-        feed.channel.avatar_url = Some(page.avatar_url);
+        feed.page_avatar_url = Some(page.avatar_url);
+        feed.channel.avatar_url = Some(avatar_url);
         feed.about = Some(page.about);
         changed
     }
@@ -91,7 +126,7 @@ impl Store {
     pub(crate) fn channels_without_page(&self) -> Vec<ChannelId> {
         self.feeds
             .iter()
-            .filter(|feed| feed.channel.avatar_url.is_none() || feed.about.is_none())
+            .filter(|feed| feed.page_avatar_url.is_none() || feed.about.is_none())
             .map(|feed| feed.channel.id.clone())
             .collect()
     }
@@ -100,9 +135,11 @@ impl Store {
     pub(crate) fn forget_avatar(&mut self, url: &str) -> bool {
         let mut forgot = false;
         for feed in &mut self.feeds {
-            if feed.channel.avatar_url.as_deref() == Some(url) {
-                feed.channel.avatar_url = None;
-                forgot = true;
+            for avatar in [&mut feed.channel.avatar_url, &mut feed.page_avatar_url] {
+                if avatar.as_deref() == Some(url) {
+                    *avatar = None;
+                    forgot = true;
+                }
             }
         }
         forgot

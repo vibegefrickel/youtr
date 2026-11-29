@@ -1,6 +1,6 @@
 //! The merge of a fetched feed into the stored one.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use crate::{
     model::{ChannelFeed, Video, VideoId},
@@ -12,16 +12,17 @@ pub(super) const MAX_VIDEOS: usize = 100;
 
 impl Store {
     /// The listed videos and the stored videos outside the list, newest first, at most
-    /// `MAX_VIDEOS` per channel.
-    pub(crate) fn merge(&mut self, mut feed: ChannelFeed) {
+    /// `MAX_VIDEOS` per channel. A video past the cap loses its watched mark, so the watched
+    /// file does not grow without limit. The result holds the ids that the cap cut off.
+    pub(crate) fn merge(&mut self, mut feed: ChannelFeed) -> Vec<VideoId> {
         let Some(known) = self
             .feeds
             .iter_mut()
             .find(|known| known.channel.id == feed.channel.id)
         else {
-            sort_and_cap(&mut feed.videos);
+            let cut = cap(&mut self.watched, &mut feed.videos);
             self.feeds.push(feed);
-            return;
+            return cut;
         };
         let mut videos = std::mem::take(&mut feed.videos);
         let listed: HashSet<VideoId> = videos.iter().map(|video| video.id.clone()).collect();
@@ -30,22 +31,32 @@ impl Store {
                 .into_iter()
                 .filter(|video| !listed.contains(&video.id)),
         );
-        sort_and_cap(&mut videos);
-        let avatar = known.channel.avatar_url.take();
-        let about = known.about.take();
+        let cut = cap(&mut self.watched, &mut videos);
         *known = ChannelFeed {
             videos,
-            about,
+            about: known.about.take(),
+            page_avatar_url: known.page_avatar_url.take(),
             ..feed
         };
-        // The list carries no avatar, so a refresh keeps the one that the store found.
+        // The list carries the avatar of `channels.toml` only, so the page avatar fills the gap.
         if known.channel.avatar_url.is_none() {
-            known.channel.avatar_url = avatar;
+            known.channel.avatar_url.clone_from(&known.page_avatar_url);
         }
+        cut
     }
 }
 
-fn sort_and_cap(videos: &mut Vec<Video>) {
+/// Sorts newest first, cuts at `MAX_VIDEOS` and drops the marks of the cut videos. Returns
+/// their ids.
+fn cap(watched: &mut BTreeSet<VideoId>, videos: &mut Vec<Video>) -> Vec<VideoId> {
     videos.sort_by_key(|video| std::cmp::Reverse(video.published));
-    videos.truncate(MAX_VIDEOS);
+    let cut: Vec<VideoId> = videos
+        .split_off(MAX_VIDEOS.min(videos.len()))
+        .into_iter()
+        .map(|video| video.id)
+        .collect();
+    for id in &cut {
+        watched.remove(id);
+    }
+    cut
 }
