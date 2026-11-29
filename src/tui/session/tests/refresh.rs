@@ -1,10 +1,7 @@
 //! The refresh rounds, the channel pages and the store saves.
 
 use super::*;
-use crate::{
-    model::{ChannelAbout, ChannelPage},
-    terminal::start::Start,
-};
+use crate::model::{ChannelAbout, ChannelPage};
 
 #[test]
 fn a_refresh_round_merges_and_saves_at_its_end() {

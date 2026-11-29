@@ -3,18 +3,21 @@
 ## Handoff
 
 - Date: 2026-11-29
-- Commit: 70bafbb
+- Commit: 715b2f6
 - Done: youtr uses the plumbing of tuilibr: `AppDirs`, `write_atomic`, `CappedLog`, the reader
   thread with the late-answer filter, the helper programs, and `PictureStore` for the cache.
 - Done: M18, the repository audit: 27 findings, fixed in `b4d433e`, `c4a35f0` and `bae2b8e`.
-  The four review findings of 2026-11-28 are in `bc4ff08` and `70bafbb`.
-- Done: `just check` passes against tuilibr `232d87e`, the fifth tuilibr audit. youtr needs
-  no change. The new cache keys (loop v2, still v24) refetch the thumbnails at the first start.
-- Done: the event loop wakes at `next_held_release()` of tuilibr, so a held Kitty loss
+- Done: `just check` passes against tuilibr `232d87e`. The new cache keys (loop v2, still v24)
+  refetch the thumbnails at the first start.
+- Done: the event loop wakes at `next_held_release()` of tuilibr (`7b700f3`). A held Kitty loss
   shows again at the end of its window, not at the next key or minute.
-- Open (agent): none.
-- Open (user): commit this handoff and the wake at `next_held_release()`.
-- Health: `just check` passes with 296 tests on 2026-11-29. No open finding. No live worker.
+- Done: three coverage tests (`715b2f6`): the draw path through the real `ThumbCache`, Ctrl-C in
+  `on_input`, and the message drain. Line coverage went from 94.14 % to 94.72 %.
+- Done: `run_loop` holds the loop and takes the terminal and the event channel, so three
+  tests run it. The draw test reads fixture files and downloads nothing. Lines: 95.42 %.
+- Open (agent): none. The wake arm of a held loss has no test, because the window is 10 s.
+- Open (user): commit the loop refactor, its tests and this handoff.
+- Health: `just check` passes with 302 tests on 2026-11-29. No open finding. No live worker.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent

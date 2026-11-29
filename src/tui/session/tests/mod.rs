@@ -10,6 +10,7 @@ pub(super) use crate::player::fake_program;
 use crate::{
     http::server::{Reply, Server},
     model::ChannelId,
+    terminal::start::Start,
     tui::{
         app::{Mode, Pane, Running, tests::feed},
         keys::Action,
@@ -23,6 +24,7 @@ mod downloads;
 mod events;
 mod marks;
 mod refresh;
+mod run_loop;
 
 /// Writes empty files into the download directory of the session.
 fn files(session: &Session, names: &[&str]) -> PathBuf {
@@ -84,4 +86,22 @@ fn running(video: &VideoId) -> Running {
         video: video.clone(),
         percent: None,
     }
+}
+
+/// A cache with the self check on a Kitty terminal. Its files go into `dir`.
+fn thumbs(dir: &Path) -> (ThumbCache, mpsc::UnboundedReceiver<Msg>) {
+    crate::install_tls_provider();
+    let (tx, messages) = mpsc::unbounded_channel();
+    (
+        ThumbCache::new(
+            Start::for_kitty(frame::CellSize {
+                width: 8,
+                height: 16,
+            }),
+            dir.to_path_buf(),
+            tx,
+            true,
+        ),
+        messages,
+    )
 }

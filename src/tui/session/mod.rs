@@ -18,7 +18,7 @@ use std::{
 
 use anyhow::Context;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind};
-use ratatui::DefaultTerminal;
+use ratatui::{DefaultTerminal, Terminal, backend::Backend};
 use tokio::{sync::mpsc, task::JoinHandle};
 use tuilibr::time::MinuteClock;
 
@@ -109,23 +109,36 @@ impl Session {
         };
     }
 
-    /// Runs until the user quits. The loop draws after each event that can change the screen. It
-    /// draws at each full minute for the clock of the status bar. It also draws while pictures
-    /// wait for a flush, after the terminal lost a picture, and when a held loss ends. The answers of the terminal come
-    /// in as keys, so the reader thread filters the late answers first, which also swallows the
-    /// answers that the start still `owed`. A held key comes back after its wait.
+    /// Starts the reader thread and the first background work, then runs the loop until the user
+    /// quits. The answers of the terminal come in as keys, so the reader thread filters the late
+    /// answers first, which also swallows the answers that the start still `owed`. A held key
+    /// comes back after its wait.
     pub(crate) async fn event_loop(
         &mut self,
         terminal: &mut DefaultTerminal,
         thumbs: &mut ThumbCache,
-        mut messages: mpsc::UnboundedReceiver<Msg>,
+        messages: mpsc::UnboundedReceiver<Msg>,
         owed: LateAnswers,
     ) -> anyhow::Result<()> {
-        let mut events = spawn_events(owed)?;
+        let events = spawn_events(owed)?;
         self.scan_downloads();
         self.start_round();
         self.note_no_pictures(thumbs);
         self.fetch_channel_pages(self.app.store.channels_without_page());
+        self.run_loop(terminal, thumbs, messages, events).await
+    }
+
+    /// The loop draws after each event that can change the screen. It draws at each full minute
+    /// for the clock of the status bar. It also draws while pictures wait for a flush, after the
+    /// terminal lost a picture, and when a held loss ends. A test feeds the events and reads the
+    /// output.
+    async fn run_loop<B: Backend<Error = io::Error> + io::Write>(
+        &mut self,
+        terminal: &mut Terminal<B>,
+        thumbs: &mut ThumbCache,
+        mut messages: mpsc::UnboundedReceiver<Msg>,
+        mut events: mpsc::UnboundedReceiver<io::Result<Filtered>>,
+    ) -> anyhow::Result<()> {
         let mut changed = true;
         let mut clock = MinuteClock::drawn_at(SystemTime::now());
         loop {
@@ -165,9 +178,9 @@ impl Session {
     }
 
     /// The pictures go out after the text, as direct placements on their cells.
-    fn draw_frame(
+    fn draw_frame<B: Backend<Error = io::Error> + io::Write>(
         &mut self,
-        terminal: &mut DefaultTerminal,
+        terminal: &mut Terminal<B>,
         thumbs: &mut ThumbCache,
     ) -> anyhow::Result<()> {
         terminal

@@ -5,9 +5,7 @@ use ratatui::layout::Rect;
 
 use super::*;
 use crate::{
-    pictures::kitty::answers::ANSWER_WAIT,
-    terminal::{answers::LateAnswerFilter, start::Start},
-    tui::Pictures as _,
+    pictures::kitty::answers::ANSWER_WAIT, terminal::answers::LateAnswerFilter, tui::Pictures as _,
 };
 
 const FIXTURE: &[u8] = include_bytes!("../../../thumbs/fixtures/thumbnail.jpg");
@@ -17,24 +15,6 @@ const NEVER: &str = "http://127.0.0.1:1/never";
 const LOST_ONE: &str = "\x1b_Gi=1,p=1;ENOENT: image not found\x1b\\";
 /// An answer for a picture that youtr never sent.
 const LOST_NINE: &str = "\x1b_Gi=9,p=1;ENOENT: image not found\x1b\\";
-
-/// A cache with the self check on a Kitty terminal. Its files go into `dir`.
-fn thumbs(dir: &Path) -> (ThumbCache, mpsc::UnboundedReceiver<Msg>) {
-    crate::install_tls_provider();
-    let (tx, messages) = mpsc::unbounded_channel();
-    (
-        ThumbCache::new(
-            Start::for_kitty(frame::CellSize {
-                width: 8,
-                height: 16,
-            }),
-            dir.to_path_buf(),
-            tx,
-            true,
-        ),
-        messages,
-    )
-}
 
 /// The key events that crossterm reads for `bytes`: an `ESC` makes the next key an Alt key.
 fn keys(bytes: &str) -> Vec<Event> {
@@ -214,7 +194,11 @@ async fn a_drawn_frame_sends_the_stand_in_through_the_cache() {
     let mut session = session(dir.path(), true);
     session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
     let (mut thumbs, _messages) = thumbs(dir.path());
-    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    // The cache files stop a download from youtube.com, also when a load task runs.
+    for id in ["UC1-0", "UC1-1"] {
+        std::fs::write(dir.path().join(format!("{id}.jpg")), FIXTURE).unwrap();
+    }
+    let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
     let mut frame = |thumbs: &mut ThumbCache| {
         terminal
             .draw(|frame| draw::draw(frame, &mut session.app, thumbs))
