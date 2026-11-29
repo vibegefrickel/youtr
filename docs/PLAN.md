@@ -3,21 +3,22 @@
 ## Handoff
 
 - Date: 2026-11-29
-- Commit: 715b2f6
-- Done: youtr uses the plumbing of tuilibr: `AppDirs`, `write_atomic`, `CappedLog`, the reader
-  thread with the late-answer filter, the helper programs, and `PictureStore` for the cache.
-- Done: M18, the repository audit: 27 findings, fixed in `b4d433e`, `c4a35f0` and `bae2b8e`.
-- Done: `just check` passes against tuilibr `232d87e`. The new cache keys (loop v2, still v24)
-  refetch the thumbnails at the first start.
-- Done: the event loop wakes at `next_held_release()` of tuilibr (`7b700f3`). A held Kitty loss
-  shows again at the end of its window, not at the next key or minute.
-- Done: three coverage tests (`715b2f6`): the draw path through the real `ThumbCache`, Ctrl-C in
-  `on_input`, and the message drain. Line coverage went from 94.14 % to 94.72 %.
-- Done: `run_loop` holds the loop and takes the terminal and the event channel, so three
-  tests run it. The draw test reads fixture files and downloads nothing. Lines: 95.42 %.
-- Open (agent): none. The wake arm of a held loss has no test, because the window is 10 s.
-- Open (user): commit the loop refactor, its tests and this handoff.
-- Health: `just check` passes with 302 tests on 2026-11-29. No open finding. No live worker.
+- Commit: 9b74c54
+- Done: the event loop wakes at `next_held_release()` of tuilibr (`7b700f3`). `run_loop` takes
+  the terminal and the event channel, so tests run it. Lines: 95.42 % (`715b2f6`, `6f34136`).
+- Done: the ponytail audit of the repository. 3 herdr workers fixed 11 findings, and the
+  automatic review approved them: lists `7d3b1e1`, player `62ca441`, store and session `0560d4b`.
+- Done: a video in two feeds counts once, also in the automatic download queue (`9b74c54`).
+- Decision: a "not out yet" video that leaves the list hands the cursor to the next video.
+- Decision: `ChannelFeed::page_avatar_url` stays in `src/model.rs`. It was a one-time exception
+  to the worker rules.
+- Skipped audit findings: the one-line App wrappers (dispatcher rule) and the
+  `kitty_protocol` trait impl.
+- Open (agent): none. No test covers the wake arm of a held loss or a real SIGTERM.
+- Open (user): commit this handoff. Make sure that YouTube lists a collaboration video on both
+  channels. If it does not, the fix for the double count does nothing.
+- Health: `just check` passes with 314 tests and 3 skipped on 2026-11-29. No open finding. No
+  live worker.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
