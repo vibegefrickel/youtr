@@ -119,9 +119,14 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
 - **Store**: a refresh merges into `feeds-long-form.json` in the cache directory. The file keeps its
   name from the time of the feeds. Old videos stay, at most 100 per channel, newest first. The
   watched list is `watched.json` in the state directory. A save writes `watched.json` first.
-  A found channel page or a dead avatar writes only the feeds file. `view.json` goes to the
-  disk without a flush, because a broken file loads as the defaults.
-  `youtr refresh` writes only the feeds file, so a TUI that runs at the same time keeps its marks.
+  A found channel page or a dead avatar writes only the feeds file, and a `w` or `W` writes only
+  `watched.json`. A store without feeds writes no feeds file, so an empty or missing
+  `channels.toml` does not erase the stored videos. A merge removes the marks of the videos that
+  the cap of 100 cuts off. youtr never prunes the marks against the whole store, so a missing
+  feeds file keeps every mark. `view.json` goes to the disk without a flush, because a broken
+  file loads as the defaults.
+  `youtr refresh` writes the feeds file, then reads `watched.json` fresh and removes only the
+  marks of the cut videos, so a TUI that runs at the same time keeps its marks.
   `channels.toml` names each channel by its `UC...` id. A load stops on another id and drops a
   second entry of the same channel.
 - **Channel order**: the channel with the newest full-length video is at the top.
@@ -134,8 +139,13 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   pass runs at a time. The store keeps the URL, the handle and the description (`about` in
   `feeds-long-form.json`). The cache key of the picture holds a hash of the URL, so a new avatar
   gets a new file. A channel without an avatar shows its newest thumbnail. If the avatar URL
-  answers 404 or 410, the store forgets it, so the next start or `r` fetches the page again. An
-  avatar of `channels.toml` stays.
+  answers 404 or 410, the store forgets it, so the next start or `r` fetches the page again. The
+  avatar of the page is `page_avatar_url` in the store. An avatar of `channels.toml` wins over it,
+  and when the user removes that avatar, the avatar of the page shows again. A feeds file from
+  before this field moves its stored avatar into the field once, so no page loads again.
+- **Quit on signals**: SIGTERM and SIGHUP end the loop through the quit path. youtr saves the
+  store, restores the terminal, and the runtime drop stops the download process groups. A read
+  error of the terminal also saves before youtr exits.
 - **Stand-ins**: until a thumbnail or an avatar is ready, its box shows a grey Phosphor icon
   from the picture store of the crate: the user icon for a channel, the video icon for a
   pinned entry. Without the Kitty protocol, the box shows the matching Nerd Font glyph.
