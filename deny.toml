@@ -11,8 +11,8 @@ unmaintained = "workspace"
 ignore = []
 
 [licenses]
-# youtr is MIT, so dependencies must be permissive. ISC covers ring, rustls-webpki and
-# untrusted. youtr links no native library and starts yt-dlp and mpv as programs.
+# youtr is MIT, so dependencies must be permissive. ISC covers aws-lc-rs, aws-lc-sys and
+# rustls-webpki. youtr links no system library and starts yt-dlp and mpv as programs.
 # Add a license here only when a new dependency needs it: unused entries are warnings.
 allow = [
   "MIT",
@@ -43,7 +43,6 @@ highlight = "all"
 # the crate that holds the old one, so a dependency update that drops it shows up as an unused
 # skip. The list keeps `just check` and the pre-commit hook free of warnings.
 skip = [
-  { crate = "getrandom@0.2.17", reason = "ring uses getrandom 0.2, tempfile 0.4" },
   { crate = "lru@0.18.5", reason = "ratatui-core uses lru 0.18, youtr and the shared crate lru 0.19" },
   { crate = "miniz_oxide@0.8.9", reason = "exr and png use miniz_oxide 0.8, flate2 0.9" },
   { crate = "moxcms@0.8.1", reason = "image uses moxcms 0.8, the shared crate 0.9 for the ICC curves" },

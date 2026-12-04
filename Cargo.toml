@@ -159,8 +159,9 @@ reqwest = { version = "0.13", default-features = false, features = [
   "http2",
   "charset",
 ] }
-# The TLS provider of reqwest. ring builds without cmake, aws-lc does not.
-rustls = { version = "0.23", default-features = false, features = ["ring"] }
+# The TLS provider of reqwest: aws-lc-rs, because it has post-quantum key exchange. rustls 0.23.48
+# deprecates its ring provider. aws-lc-sys builds C code in each clean build.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = [

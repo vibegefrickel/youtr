@@ -47,10 +47,11 @@ enum Command {
     Paths,
 }
 
-/// reqwest with `rustls-no-provider` needs a process-level TLS provider. ring is the one that
-/// `Cargo.toml` enables. A second install returns an error, and the first provider stays.
+/// reqwest with `rustls-no-provider` needs a process-level TLS provider. aws-lc-rs is the one
+/// that `Cargo.toml` enables, because it has post-quantum key exchange. A second install returns
+/// an error, and the first provider stays.
 pub(crate) fn install_tls_provider() {
-    if rustls::crypto::ring::default_provider()
+    if rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .is_err()
     {

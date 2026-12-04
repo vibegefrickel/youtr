@@ -91,7 +91,7 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
 
 ## Decisions
 
-- **Rust binary crate**: ratatui 0.30, crossterm 0.29, tokio, reqwest with rustls (ring), clap,
+- **Rust binary crate**: ratatui 0.30, crossterm 0.29, tokio, reqwest with rustls (aws-lc-rs), clap,
   serde, toml, tracing. The repository sets the lint table, the formatter,
   `just check`, cargo-deny and the pre-commit hook.
 - **No release**: youtr has no release, and none comes before Q1 2027. youtr has no Homebrew
