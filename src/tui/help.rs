@@ -100,6 +100,7 @@ const VIEW: HelpView<'static> = HelpView {
     columns: COLUMNS,
     key_width: KEY_WIDTH,
     text_width: TEXT_WIDTH,
+    hint: None,
 };
 
 /// The `:help` page: the commands with the `about` texts of the table.
@@ -108,6 +109,7 @@ const COMMANDS_VIEW: HelpView<'static> = HelpView {
     columns: [&[(": then a name, tab completes", &COMMAND_ROWS)], &[]],
     key_width: KEY_WIDTH,
     text_width: TEXT_WIDTH,
+    hint: None,
 };
 
 /// The help box in the middle of the screen, over the panes. `commands` picks the `:help` page.
