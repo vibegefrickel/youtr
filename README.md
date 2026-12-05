@@ -58,9 +58,9 @@ terminal has 60 columns or more, the channel list sits left of the grid.
 | `r` | Refresh all channels and channel avatars |
 | `w` | Mark the video as watched, or unmark it. A new mark deletes the downloaded file. |
 | `d` | Download the video without playback |
-| `s` | Show the downloads. `j` / `k` select a download, and `c` cancels it. |
+| `z` `d` | Show the downloads. `j` / `k` select a download, and `x` cancels it. |
 | `W` | Mark all unwatched videos of the selected entry as watched. youtr asks first. |
-| `o` | Open the video or the channel in the browser |
+| `o` `b` | Open the video or the channel in the browser |
 | `y` | Copy the URL of the video or the channel |
 | `/` | Filter the channel list by name. `Esc` clears the filter. The readline keys edit it. |
 | `+` / `-` | Larger / smaller thumbnails. youtr keeps the size. |
@@ -68,6 +68,9 @@ terminal has 60 columns or more, the channel list sits left of the grid.
 | `B` | Toggle the maximal (default) and the minimal layout for this run |
 | `Ctrl-B` | Hide the channel list and use the minimal layout. The next `Ctrl-B` shows the list in the layout from before. |
 | `?` | Show all keys |
+| `:` | Open the command line. Tab completes a name, Enter runs it, and Esc closes the line. |
+| `:delete` | Delete the selected channel from `channels.toml`. youtr asks first, and `:delete!` does not ask. The comments in the file stay. |
+| `:help` | Show the commands |
 | `q` | Quit |
 
 | Mouse | Action |

@@ -1,8 +1,23 @@
-//! The help screen (`?`): every key in two columns of sections. Any key or click closes it.
+//! The help screens: every key in two columns of sections (`?`), and the commands of the command
+//! line (`:help`). Any key or click closes them.
 
 use ratatui::{Frame, layout::Rect};
 
-use crate::tui::frame::{self, HelpView, Section};
+use crate::tui::{
+    app::COMMANDS,
+    frame::{self, HelpView, Section},
+};
+
+/// The `:` commands with their `about` texts, from the table of the command line.
+const COMMAND_ROWS: [(&str, &str); COMMANDS.len()] = {
+    let mut rows = [("", ""); COMMANDS.len()];
+    let mut index = 0;
+    while index < rows.len() {
+        rows[index] = (COMMANDS[index].name, COMMANDS[index].about);
+        index += 1;
+    }
+    rows
+};
 
 /// Two columns of sections. The whole help fits the box that an 80x26 terminal gives it.
 const COLUMNS: [&[Section<'static>]; 2] = [
@@ -31,8 +46,8 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("+ -", "larger / smaller pictures"),
                 ("0", "the size of the config"),
                 ("B ctrl+b", "boxes / hide the channels"),
-                ("?", "this help"),
-                ("s", "downloads, c cancels"),
+                ("? :", "this help / commands"),
+                ("z d", "downloads, x cancels"),
                 ("q ctrl+c", "quit"),
                 ("y", "confirm, any key cancels"),
             ],
@@ -47,7 +62,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("w", "watched on / off"),
                 ("d", "download, no play"),
                 ("W", "mark all as watched"),
-                ("o y", "open in browser, copy URL"),
+                ("o b  y", "open in browser, copy URL"),
             ],
         ),
         (
@@ -87,9 +102,18 @@ const VIEW: HelpView<'static> = HelpView {
     text_width: TEXT_WIDTH,
 };
 
-/// The help box in the middle of the screen, over the panes.
-pub(crate) fn draw(frame: &mut Frame<'_>) {
-    frame::draw_help(frame, frame.area(), &VIEW);
+/// The `:help` page: the commands with the `about` texts of the table.
+const COMMANDS_VIEW: HelpView<'static> = HelpView {
+    title: "youtr commands",
+    columns: [&[(": then a name, tab completes", &COMMAND_ROWS)], &[]],
+    key_width: KEY_WIDTH,
+    text_width: TEXT_WIDTH,
+};
+
+/// The help box in the middle of the screen, over the panes. `commands` picks the `:help` page.
+pub(crate) fn draw(frame: &mut Frame<'_>, commands: bool) {
+    let view = if commands { &COMMANDS_VIEW } else { &VIEW };
+    frame::draw_help(frame, frame.area(), view);
 }
 
 /// The size of the help box in `area`. The downloads window takes the same size, so both
@@ -114,7 +138,7 @@ mod tests {
     fn an_80x26_screen_shows_every_key() {
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 26)).unwrap();
-        terminal.draw(draw).unwrap();
+        terminal.draw(|frame| draw(frame, false)).unwrap();
         let buffer = terminal.backend().buffer();
         let rows: Vec<String> = (0..26)
             .map(|y| (0..80).map(|x| buffer[(x, y)].symbol()).collect())
@@ -132,10 +156,28 @@ mod tests {
     }
 
     #[test]
+    fn the_commands_page_lists_each_command_with_its_about_text() {
+        assert_eq!(COMMANDS_VIEW.first_misfit(), None);
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 26)).unwrap();
+        terminal.draw(|frame| draw(frame, true)).unwrap();
+        let text = frame::buffer::text(terminal.backend().buffer());
+        for spec in COMMANDS {
+            let entry = format!(
+                "{:<width$}{}",
+                spec.name,
+                spec.about,
+                width = usize::from(KEY_WIDTH)
+            );
+            assert!(text.contains(&entry), "{entry:?} is missing in\n{text}");
+        }
+    }
+
+    #[test]
     fn a_narrow_screen_gets_one_column() {
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 50)).unwrap();
-        terminal.draw(draw).unwrap();
+        terminal.draw(|frame| draw(frame, false)).unwrap();
         let text: String = terminal
             .backend()
             .buffer()

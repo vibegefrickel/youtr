@@ -50,7 +50,7 @@ impl Session {
         started
     }
 
-    /// Frees the place of the download. The end message of a run that `c` cancelled comes late.
+    /// Frees the place of the download. The end message of a run that `x` cancelled comes late.
     /// It must not touch a new `Enter` or `d` of the same video, so the result is `None`.
     /// Otherwise, when `Enter` asked for this video, the result is `Some(true)` and it plays now.
     pub(super) fn finish_download(&mut self, video: &VideoId) -> Option<bool> {
@@ -68,7 +68,7 @@ impl Session {
         )
     }
 
-    /// The `c` of the downloads window on a running download. The abort drops the download
+    /// The `x` of the downloads window on a running download. The abort drops the download
     /// future, and its `ProcessGroup` kills yt-dlp and its children. The partial files go after
     /// the process ends, and the video does not download again before that.
     pub(super) fn cancel_download(&mut self, video: &VideoId) {

@@ -225,9 +225,9 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   ones. When a refresh round fills the queue again, the videos of `d` keep their place. When
   its run ends, when `w` or `W` marks it, or when it is not out yet, a video of `d` leaves this
   list. So a `w` that erases its file does not start a new download in the next round.
-- **Downloads window**: `s` opens a window with the size of the help. It lists the running
-  downloads with a progress bar, then the queue. `j` and `k` select an entry, `c` cancels it,
-  and `Esc`, `q` or `s` close it. The selection follows its video, because the entries move up
+- **Downloads window**: `z` `d` opens a window with the size of the help. It lists the running
+  downloads with a progress bar, then the queue. `j` and `k` select an entry, `x` cancels it,
+  and `Esc`, `q` or `z` `d` close it. The selection follows its video, because the entries move up
   at the end of a download. A cancel stops yt-dlp and its children, for example the ffmpeg of
   a merge: yt-dlp runs in its own process group, and youtr kills the whole group. Then youtr
   erases the partial files of the video. The
@@ -249,13 +249,20 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   `grid_columns`, and youtr clamps that value to 1 to 6. youtr keeps the size in `view.json` in the
   state directory. The terminal scales the pictures to their new cells, so no picture goes out
   again.
-- **Video URL**: `o`, `y`, the downloads and the streams use
+- **Video URL**: `o` `b`, `y`, the downloads and the streams use
   `https://www.youtube-nocookie.com/embed/<id>`. The browser gets no tracking cookies from
-  it, and yt-dlp reads it as a normal video. The channel page has no nocookie form, so `o` on
+  it, and yt-dlp reads it as a normal video. The channel page has no nocookie form, so `o` `b` on
   a channel opens `youtube.com`.
-- **Viewer only**: the TUI adds, removes and edits no channel. `youtr import` writes
-  `channels.toml` from a Takeout CSV. If it adds no channel, it does not write the file, so the
-  comments of the user stay. The user edits `channels.toml` by hand for the rest.
+- **Viewer only**: the TUI adds and edits no channel. `:delete` cuts the `[[channel]]` table of
+  the selected channel out of the text of `channels.toml`. The table ends at the next line that
+  starts with `[`. The comment lines directly above the table go with it, except a
+  comment block at the top of the file: that is the heading of the file. The blank and comment
+  lines at its end stay, so a heading or a commented-out channel stays. A parse of the result
+  must give the old channels without that one, else the file stays. The
+  feed and the queued downloads of the channel go, and its files and watched marks stay.
+  `youtr import` writes `channels.toml` from a Takeout CSV. If it adds no channel, it does not
+  write the file, so the comments of the user stay. The user edits `channels.toml` by hand for
+  the rest.
 - **Files** follow XDG also on macOS: `~/.config/youtr/`, `~/.cache/youtr/` and
   `~/.local/state/youtr/`. `YOUTR_HOME` moves all three for tests and for a second profile.
   A relative `XDG_*_HOME` counts as unset. The writes go through `tuilibr::files::write_atomic`,
@@ -376,7 +383,7 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
 - The first of the two bottom rows is the status bar on a black ground. At the left, it holds the
   mode block: bold reverse video in the mode color, one letter below 60 columns. The modes are
   `NORMAL` red, `FILTER` blue, `CONFIRM` light red, `HELP` and `DOWNLOADS` light cyan. In the
-  center, it shows the hint of the mode, for example `j k select  c cancels  esc closes`. At the
+  center, it shows the hint of the mode, for example `j k select  x cancels  esc closes`. At the
   right, it shows the entry of the grid, the unwatched total and the local date and time. If the
   hint does not fit whole, the right edge removes its groups from the left, and the time stays. The
   loop redraws at each full minute, so the clock stays current. `tuilibr::time::MinuteClock`
@@ -416,6 +423,14 @@ the terminal or herdr can drop stored pictures while another app has the focus.
 
 ## Keys
 
+The keys follow the shared keymap rule of tuilibr (`../tuilibr/docs/plan.md`, decision 14). A
+single key is a frequent action, and `x` removes. The prefix `g` goes, `o` opens outside the app,
+and `z` switches a view. After a prefix key, the bar names the second keys
+(`frame::prefix_hint` over `keys::PREFIX_KEYS`). `B` stays the layout key. `:` opens the command
+line in the message row: Tab completes, Enter runs and Esc closes. `:delete` asks in the question
+row, and `:delete!` asks nothing. `:help` shows the commands with the `about` texts of
+`app::COMMANDS`.
+
 | Key | Channel pane | Video pane |
 |-----|--------------|------------|
 | `j` / `k`, `Down` / `Up` | next / previous entry | next / previous row |
@@ -427,16 +442,19 @@ the terminal or herdr can drop stored pictures while another app has the focus.
 | `r` | refreshes all channels and the missing avatars | refreshes all channels and the missing avatars |
 | `w` | nothing | toggles the watched mark. A new mark erases the downloaded file. |
 | `d` | nothing | downloads the video without a play afterwards |
-| `s` | opens the downloads window | opens the downloads window |
-| `c` | in the downloads window: cancels the selected download | the same |
+| `z` `d` | opens the downloads window | opens the downloads window |
+| `x` | in the downloads window: cancels the selected download | the same |
 | `W` | marks every unwatched video of the entry, after a `y` | the same for the entry of the grid |
-| `o` | opens the channel page in the browser | opens the video in the browser |
+| `o` `b` | opens the channel page in the browser | opens the video in the browser |
 | `y` | copies the URL of the channel. During a question, answers it with yes. | copies the URL of the video. During a question, answers it with yes. |
 | `/` | filters the channel list by name | moves to the channel pane and filters |
 | `+` / `-`, `0` | one grid column fewer / more, the columns of the config | the same |
 | `B` | toggles the minimal and the maximal layout for this run | the same |
 | `Ctrl-B` | hides the channel list in the minimal layout and focuses the videos. The next `Ctrl-B` shows the list in the layout from before. | the same |
 | `?` | opens the help screen | opens the help screen |
+| `:` | opens the command line | the same |
+| `:delete`, `:delete!` | deletes the selected channel, after a `y` or without a question | deletes the channel of the grid in the same way |
+| `:help` | lists the commands | the same |
 | `q`, `Esc`, `Ctrl-c` | quits. With a filter, `Esc` clears it. | `Esc` returns to the channels, `q` quits |
 
 During a question, every key other than `y` cancels it. During the filter input, the letters

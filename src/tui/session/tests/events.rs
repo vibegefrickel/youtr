@@ -61,9 +61,9 @@ fn ctrl_c_quits_also_during_the_filter_input() {
 fn ctrl_c_quits_also_in_the_help_and_the_downloads_window() {
     let dir = tempfile::tempdir().unwrap();
     let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
-    for (key, mode) in [('?', Mode::Help), ('s', Mode::Downloads)] {
+    for (keys, mode) in [("?", Mode::Help), ("zd", Mode::Downloads)] {
         let mut session = session(dir.path(), true);
-        press(&mut session, key);
+        keys.chars().for_each(|key| press(&mut session, key));
         assert_eq!(session.app.mode(), mode);
         assert!(session.on_event(&Event::Key(ctrl_c)));
     }

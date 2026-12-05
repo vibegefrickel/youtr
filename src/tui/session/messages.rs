@@ -9,6 +9,15 @@ impl Session {
     /// When the message changes nothing on the screen, the result is `false`, so the loop does
     /// not draw.
     pub(super) fn on_message(&mut self, message: Msg) -> bool {
+        // A round that started before a `:delete` can still send the deleted channel.
+        let channel = match &message {
+            Msg::FeedFetched(feed) => Some(&feed.channel.id),
+            Msg::FeedFailed { channel, .. } => Some(channel),
+            _ => None,
+        };
+        if channel.is_some_and(|id| !self.channels.iter().any(|known| known.id == *id)) {
+            return false;
+        }
         match message {
             Msg::FeedFetched(feed) => self.app.merge(feed),
             Msg::FeedFailed { channel, error } => {

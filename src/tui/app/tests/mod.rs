@@ -6,6 +6,7 @@ use jiff::{SignedDuration, Timestamp};
 use super::*;
 use crate::model::{Channel, Video};
 
+mod commands;
 mod keys;
 mod marks;
 mod navigation;

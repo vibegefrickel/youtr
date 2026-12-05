@@ -32,6 +32,7 @@ impl App {
             | Action::Yes
             | Action::OpenInBrowser
             | Action::Filter
+            | Action::CommandLine
             | Action::Stream
             | Action::Help
             | Action::ZoomIn
@@ -105,6 +106,7 @@ impl App {
             | Action::Yes
             | Action::OpenInBrowser
             | Action::Filter
+            | Action::CommandLine
             | Action::Help
             | Action::ZoomIn
             | Action::ZoomOut

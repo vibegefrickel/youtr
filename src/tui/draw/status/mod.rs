@@ -1,7 +1,7 @@
 //! The two bottom rows. The status bar works as the status line of vim. It shows the
-//! mode block and, in the center, the hint of the mode. At the right, it shows the entry of the
+//! mode block and, in the center, the hint of the mode or the second keys of a prefix. At the right, it shows the entry of the
 //! grid, the unwatched total and the date and time. Under it, the message row shows the filter
-//! input, the question or the status text. Two spaces separate the parts, never a divider.
+//! input, the command line, the question or the status text. Two spaces separate the parts, never a divider.
 
 use jiff::ZonedDateTime;
 use ratatui::{
@@ -14,8 +14,9 @@ use tuilibr::time;
 
 use super::channels;
 use crate::tui::{
-    app::{App, Mode},
+    app::{App, Mode, Overlay},
     frame::{self, BarText, BarView, ModeView, OmniboxView, QuestionView, Tone, truncate_width},
+    keys::PREFIX_KEYS,
 };
 
 /// How many cells of the entry name the right edge shows.
@@ -39,16 +40,26 @@ fn render_bar(frame: &mut Frame<'_>, app: &App, area: Rect, now: &ZonedDateTime)
             color: mode_color(mode),
         },
         left: Vec::new(),
-        middle: vec![BarText {
-            parts: hint(mode).iter().map(|part| (*part).to_owned()).collect(),
-            style: Style::new(),
-            keep_end: false,
-        }],
+        middle: vec![middle(app)],
         right,
         time,
         icons: Vec::new(),
     };
     frame::draw_bar(frame, view, area, 0);
+}
+
+/// After a prefix key, the second keys. Else the hint of the mode.
+fn middle(app: &App) -> BarText {
+    if let Some(prefix) = app.keys.pending()
+        && let Some(text) = frame::prefix_hint(&PREFIX_KEYS, prefix, Style::new())
+    {
+        return text;
+    }
+    BarText {
+        parts: hint(app).iter().map(|part| (*part).to_owned()).collect(),
+        style: Style::new(),
+        keep_end: false,
+    }
 }
 
 /// The message row goes through the shared omnibox. It shows the question or the typed filter.
@@ -80,6 +91,13 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
             right: None,
             cursor: true,
         }
+    } else if let Some(Overlay::Command(line)) = &app.overlay {
+        OmniboxView::Typed {
+            prompt: Span::raw(":"),
+            field: &line.field,
+            right: (!line.candidates.is_empty()).then(|| Span::raw(line.candidates.join("  "))),
+            cursor: true,
+        }
     } else {
         let tone = if app.status.error.is_some() {
             Tone::Alert
@@ -102,20 +120,24 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
 const fn mode_color(mode: Mode) -> Color {
     match mode {
         Mode::Normal => Color::Red,
-        Mode::Filter => Color::Blue,
+        Mode::Filter | Mode::Command => Color::Blue,
         Mode::Confirm => Color::LightRed,
         Mode::Help | Mode::Downloads => Color::LightCyan,
     }
 }
 
 /// The parts of the hint: the keys of the mode and what they do.
-const fn hint(mode: Mode) -> &'static [&'static str] {
-    match mode {
-        Mode::Normal => &[],
-        Mode::Filter => &["enter keeps", "esc clears"],
-        Mode::Confirm => &["y marks all", "other key cancels"],
-        Mode::Help => &["any key closes"],
-        Mode::Downloads => &["j k select", "c cancels", "esc closes"],
+fn hint(app: &App) -> Vec<&'static str> {
+    match (app.mode(), &app.overlay) {
+        (Mode::Confirm, Some(Overlay::Confirm(question))) => {
+            vec![question.hint(), "other key cancels"]
+        }
+        // A question without its overlay does not happen: the mode follows the overlay.
+        (Mode::Normal | Mode::Confirm, _) => Vec::new(),
+        (Mode::Filter, _) => vec!["enter keeps", "esc clears"],
+        (Mode::Command, _) => vec!["tab completes", "enter runs", "esc closes"],
+        (Mode::Help, _) => vec!["any key closes"],
+        (Mode::Downloads, _) => vec!["j k select", "x cancels", "esc closes"],
     }
 }
 

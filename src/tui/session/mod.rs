@@ -38,7 +38,6 @@ use crate::{
     tui::{
         app::{App, Command, MAX_COLUMNS, Mode},
         draw, frame,
-        keys::KeyMap,
     },
 };
 
@@ -52,10 +51,9 @@ pub(crate) struct Session {
     channels: Vec<Channel>,
     tx: mpsc::UnboundedSender<Msg>,
     app: App,
-    keys: KeyMap,
     /// The running avatar pass.
     avatars: Option<JoinHandle<()>>,
-    /// The yt-dlp task of each running download, so `c` can stop it.
+    /// The yt-dlp task of each running download, so `x` can stop it.
     download_tasks: HashMap<VideoId, JoinHandle<()>>,
     /// The site of the channel pages. A test points it at a local server.
     site: String,
@@ -85,7 +83,6 @@ impl Session {
             channels,
             tx,
             app,
-            keys: KeyMap::default(),
             avatars: None,
             download_tasks: HashMap::new(),
             site: YOUTUBE_URL.into(),
@@ -266,6 +263,14 @@ impl Session {
             self.app.filter_key(*key);
             return false;
         }
+        if self.app.commanding() {
+            if key.kind == KeyEventKind::Release {
+                return false;
+            }
+            self.app.status.error = None;
+            let command = self.app.command_key(*key);
+            return self.run(command);
+        }
         if let Some(view) = self.app.question_view() {
             if key.kind == KeyEventKind::Release {
                 return false;
@@ -283,7 +288,7 @@ impl Session {
             }
             return false;
         }
-        let Some(action) = self.keys.action(*key) else {
+        let Some(action) = self.app.keys.action(*key) else {
             return false;
         };
         self.app.status.error = None;

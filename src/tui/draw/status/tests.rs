@@ -14,7 +14,7 @@ use crate::{
     model::VideoId,
     store::Store,
     tui::{
-        app::{Overlay, PINNED, WindowCursor, tests::feed},
+        app::{CommandLine, PINNED, Question, WindowCursor, tests::feed},
         frame::split::NARROW_BELOW,
         keys::Action,
     },
@@ -51,7 +51,10 @@ fn in_mode(mode: Mode) -> App {
     match mode {
         Mode::Normal => {}
         Mode::Filter => app.overlay = Some(Overlay::Filter),
-        Mode::Confirm => app.overlay = Some(Overlay::Confirm(vec![VideoId::new("v")])),
+        Mode::Command => app.overlay = Some(Overlay::Command(CommandLine::default())),
+        Mode::Confirm => {
+            app.overlay = Some(Overlay::Confirm(Question::MarkAll(vec![VideoId::new("v")])));
+        }
         Mode::Help => app.overlay = Some(Overlay::Help),
         Mode::Downloads => app.overlay = Some(Overlay::Downloads(WindowCursor::default())),
     }
@@ -59,9 +62,10 @@ fn in_mode(mode: Mode) -> App {
     app
 }
 
-const MODES: [(Mode, &str, char, Color); 5] = [
+const MODES: [(Mode, &str, char, Color); 6] = [
     (Mode::Normal, "NORMAL", 'N', Color::Red),
     (Mode::Filter, "FILTER", 'F', Color::Blue),
+    (Mode::Command, "COMMAND", 'C', Color::Blue),
     (Mode::Confirm, "CONFIRM", '?', Color::LightRed),
     (Mode::Help, "HELP", 'H', Color::LightCyan),
     (Mode::Downloads, "DOWNLOADS", 'D', Color::LightCyan),
@@ -110,9 +114,10 @@ fn each_mode_shows_its_hint() {
     for (mode, hint) in [
         (Mode::Normal, None),
         (Mode::Filter, Some("enter keeps  esc clears")),
+        (Mode::Command, Some("tab completes  enter runs  esc closes")),
         (Mode::Confirm, Some("y marks all  other key cancels")),
         (Mode::Help, Some("any key closes")),
-        (Mode::Downloads, Some("j k select  c cancels  esc closes")),
+        (Mode::Downloads, Some("j k select  x cancels  esc closes")),
     ] {
         let line = text(&bar(&in_mode(mode), 100));
         match hint {
@@ -220,6 +225,43 @@ fn the_message_row_shows_the_filter_input() {
         frame::alert().fg.unwrap_or_default()
     );
     assert!(text(&bar(&app, 100)).starts_with(" FILTER "));
+}
+
+#[test]
+fn the_message_row_shows_the_command_line_and_the_tab_names() {
+    let mut app = App::new(Store::default(), 2);
+    app.apply(Action::CommandLine);
+    app.command_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+    assert_eq!(row(&message(&app, 30)).trim_end(), " :d");
+    app.command_key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
+    app.command_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+    let line = row(&message(&app, 30));
+    assert!(line.starts_with(" :"), "{line:?}");
+    assert!(line.trim_end().ends_with("delete  help"), "{line:?}");
+    assert!(text(&bar(&app, 100)).starts_with(" COMMAND "));
+}
+
+#[test]
+fn a_prefix_key_shows_its_second_keys_in_the_bar() {
+    let mut app = App::new(Store::default(), 2);
+    app.keys
+        .action(KeyEvent::new(KeyCode::Char('o'), KeyModifiers::NONE));
+    let line = text(&bar(&app, 100));
+    assert!(line.contains("o:  b browser"), "{line:?}");
+    app.keys
+        .action(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
+    let line = text(&bar(&app, 100));
+    assert!(line.contains("z:  d downloads"), "{line:?}");
+}
+
+#[test]
+fn the_delete_question_names_its_own_answer() {
+    let mut app = in_mode(Mode::Normal);
+    app.overlay = Some(Overlay::Confirm(Question::Delete(
+        crate::model::ChannelId::new("UC1"),
+    )));
+    let line = text(&bar(&app, 100));
+    assert!(line.contains("y deletes  other key cancels"), "{line:?}");
 }
 
 #[test]

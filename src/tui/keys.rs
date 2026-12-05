@@ -3,7 +3,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
-use crate::tui::frame;
+use crate::tui::frame::{self, PrefixKey};
 
 /// What a key asks for, before the pane gives it a meaning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,19 +23,21 @@ pub(crate) enum Action {
     MarkAllWatched,
     /// `y`: the answer to the question in the message row. Without a question, it copies the URL.
     Yes,
-    /// `o`: opens the video or the channel in the browser.
+    /// `o b`: opens the video or the channel in the browser.
     OpenInBrowser,
     /// `/`: starts the filter of the channel list.
     Filter,
+    /// `:`: opens the command line.
+    CommandLine,
     /// `p`: plays the video as a stream, without a download.
     Stream,
     /// `?`: opens the help screen.
     Help,
     /// `d`: downloads the video without a play afterwards.
     Download,
-    /// `s`: opens the downloads window.
+    /// `z d`: opens the downloads window, or closes it.
     Downloads,
-    /// `c`: cancels the selected download in the downloads window.
+    /// `x`: removes the selected download from the downloads window and cancels it.
     Cancel,
     /// `+`: fewer grid columns, so larger thumbnails.
     ZoomIn,
@@ -51,35 +53,73 @@ pub(crate) enum Action {
     Quit,
 }
 
-/// Holds the first `g` of `g g`, because one key event alone cannot tell it.
+/// The prefix keys and their second keys. The key map and the hint of the bar read this one
+/// table. `g` goes, `o` opens outside the app, `z` switches a view.
+pub(crate) const PREFIX_KEYS: [PrefixKey<'static>; 3] = [
+    PrefixKey {
+        prefix: "g",
+        key: "g",
+        label: "first",
+    },
+    PrefixKey {
+        prefix: "o",
+        key: "b",
+        label: "browser",
+    },
+    PrefixKey {
+        prefix: "z",
+        key: "d",
+        label: "downloads",
+    },
+];
+
+/// The action of each row of `PREFIX_KEYS`, at the same index.
+const PREFIX_ACTIONS: [Action; PREFIX_KEYS.len()] =
+    [Action::First, Action::OpenInBrowser, Action::Downloads];
+
+/// Holds a prefix key until its second key comes, because one key event alone cannot tell
+/// `g g` from `g`.
 #[derive(Debug, Default)]
 pub(crate) struct KeyMap {
-    pending_g: bool,
+    pending: Option<&'static str>,
 }
 
 impl KeyMap {
-    /// `None` for a key without a meaning and for the first `g`.
+    /// The prefix that waits for its second key, for the hint of the bar.
+    pub(crate) const fn pending(&self) -> Option<&'static str> {
+        self.pending
+    }
+
+    /// `None` for a key without a meaning and for a prefix key.
     pub(crate) fn action(&mut self, key: KeyEvent) -> Option<Action> {
         if key.kind == KeyEventKind::Release {
             return None;
         }
-        let pending_g = std::mem::take(&mut self.pending_g);
+        let pending = self.pending.take();
         if frame::is_list_key(&key) {
             return Some(Action::ToggleList);
         }
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             return control_action(key.code);
         }
+        if let KeyCode::Char(typed) = key.code {
+            let rows = || PREFIX_KEYS.iter().zip(PREFIX_ACTIONS);
+            if let Some(prefix) = pending
+                && let Some((_, action)) =
+                    rows().find(|(row, _)| row.prefix == prefix && is_key(row.key, typed))
+            {
+                return Some(action);
+            }
+            if let Some((row, _)) = rows().find(|(row, _)| is_key(row.prefix, typed)) {
+                self.pending = Some(row.prefix);
+                return None;
+            }
+        }
         let action = match key.code {
             KeyCode::Char('j') | KeyCode::Down => Action::Down,
             KeyCode::Char('k') | KeyCode::Up => Action::Up,
             KeyCode::Char('h') | KeyCode::Left => Action::Left,
             KeyCode::Char('l') | KeyCode::Right => Action::Right,
-            KeyCode::Char('g') if pending_g => Action::First,
-            KeyCode::Char('g') => {
-                self.pending_g = true;
-                return None;
-            }
             KeyCode::Char('G') | KeyCode::End => Action::Last,
             KeyCode::Home => Action::First,
             KeyCode::PageDown => Action::HalfPageDown,
@@ -88,12 +128,11 @@ impl KeyMap {
             KeyCode::Char('r') => Action::Refresh,
             KeyCode::Char('w') => Action::ToggleWatched,
             KeyCode::Char('d') => Action::Download,
-            KeyCode::Char('s') => Action::Downloads,
-            KeyCode::Char('c') => Action::Cancel,
+            KeyCode::Char('x') => Action::Cancel,
             KeyCode::Char('W') => Action::MarkAllWatched,
             KeyCode::Char('y') => Action::Yes,
-            KeyCode::Char('o') => Action::OpenInBrowser,
             KeyCode::Char('/') => Action::Filter,
+            KeyCode::Char(':') => Action::CommandLine,
             KeyCode::Char('p') => Action::Stream,
             KeyCode::Char('?') => Action::Help,
             KeyCode::Char('+' | '=') => Action::ZoomIn,
@@ -106,6 +145,11 @@ impl KeyMap {
         };
         Some(action)
     }
+}
+
+/// The table names a key as text, and the event carries a `char`.
+fn is_key(name: &str, typed: char) -> bool {
+    name.chars().eq(std::iter::once(typed))
 }
 
 /// `Session::on_event` takes `Ctrl-c` before the key map, so the map has no quit.
@@ -146,12 +190,11 @@ mod tests {
             (KeyCode::Char('r'), Action::Refresh),
             (KeyCode::Char('w'), Action::ToggleWatched),
             (KeyCode::Char('d'), Action::Download),
-            (KeyCode::Char('s'), Action::Downloads),
-            (KeyCode::Char('c'), Action::Cancel),
+            (KeyCode::Char('x'), Action::Cancel),
             (KeyCode::Char('W'), Action::MarkAllWatched),
             (KeyCode::Char('y'), Action::Yes),
-            (KeyCode::Char('o'), Action::OpenInBrowser),
             (KeyCode::Char('/'), Action::Filter),
+            (KeyCode::Char(':'), Action::CommandLine),
             (KeyCode::Char('p'), Action::Stream),
             (KeyCode::Char('?'), Action::Help),
             (KeyCode::Char('+'), Action::ZoomIn),
@@ -174,6 +217,44 @@ mod tests {
         assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
         assert_eq!(keys.action(press(KeyCode::Char('j'))), Some(Action::Down));
         assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
+    }
+
+    #[test]
+    fn o_b_opens_the_browser_and_z_d_the_downloads() {
+        let mut keys = KeyMap::default();
+        assert_eq!(keys.action(press(KeyCode::Char('o'))), None);
+        assert_eq!(
+            keys.action(press(KeyCode::Char('b'))),
+            Some(Action::OpenInBrowser)
+        );
+        assert_eq!(keys.action(press(KeyCode::Char('z'))), None);
+        assert_eq!(
+            keys.action(press(KeyCode::Char('d'))),
+            Some(Action::Downloads)
+        );
+        assert_eq!(
+            keys.action(press(KeyCode::Char('d'))),
+            Some(Action::Download)
+        );
+    }
+
+    #[test]
+    fn the_pending_prefix_shows_until_the_next_key() {
+        let mut keys = KeyMap::default();
+        keys.action(press(KeyCode::Char('z')));
+        assert_eq!(keys.pending(), Some("z"));
+        keys.action(press(KeyCode::Char('q')));
+        assert_eq!(keys.pending(), None);
+    }
+
+    #[test]
+    fn a_prefix_without_its_second_key_lets_the_next_key_act() {
+        let mut keys = KeyMap::default();
+        assert_eq!(keys.action(press(KeyCode::Char('o'))), None);
+        assert_eq!(keys.action(press(KeyCode::Char('j'))), Some(Action::Down));
+        assert_eq!(keys.action(press(KeyCode::Char('z'))), None);
+        assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
+        assert_eq!(keys.action(press(KeyCode::Char('g'))), Some(Action::First));
     }
 
     #[test]

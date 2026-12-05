@@ -1,6 +1,7 @@
 //! The state of the TUI. Nothing here touches the terminal, the network or the disk, so the
 //! tests drive it with plain values.
 
+mod command;
 mod download_window;
 mod downloads;
 mod filter;
@@ -20,14 +21,15 @@ use crate::{
     store::Store,
     tui::{
         frame::{Layout, Panes},
-        keys::Action,
+        keys::{Action, KeyMap},
         mouse::MouseState,
     },
 };
 
+pub(crate) use command::{COMMANDS, CommandLine};
 pub(crate) use download_window::WindowCursor;
 pub(crate) use downloads::{Downloads, Running};
-pub(crate) use status::{Mode, Overlay, Status};
+pub(crate) use status::{Mode, Overlay, Question, Status};
 
 /// The `All` grid stops here, so a long channel list keeps the grid fast.
 const ALL_LIMIT: usize = 200;
@@ -62,8 +64,10 @@ pub(crate) enum Command {
     GridColumns(usize),
     Browse(String),
     Copy(String),
-    /// The `c` of the downloads window on a running download: yt-dlp stops.
+    /// The `x` of the downloads window on a running download: yt-dlp stops.
     CancelDownload(VideoId),
+    /// The confirmed `:delete`: the channel leaves `channels.toml`.
+    DeleteChannel(ChannelId),
 }
 
 /// How the channel pane lists its entries.
@@ -109,6 +113,8 @@ pub(crate) struct App {
     /// The layout of this run and the channel list: the config value at the start, then `B` and
     /// `Ctrl-B`.
     pub(crate) panes: Panes,
+    /// The key map with its pending prefix, so the bar can name the second keys.
+    pub(crate) keys: KeyMap,
 }
 
 impl App {
@@ -136,12 +142,13 @@ impl App {
             filter: TextField::default(),
             mouse: MouseState::default(),
             panes: Panes::new(Layout::Maximal, true),
+            keys: KeyMap::default(),
         };
         app.refresh_order();
         app
     }
 
-    /// The URL for `o` and `y`: the video in the grid, the channel in the channel pane. The
+    /// The URL for `o b` and `y`: the video in the grid, the channel in the channel pane. The
     /// pinned entries have none.
     fn cursor_url(&self) -> Option<String> {
         match self.pane {
@@ -217,7 +224,7 @@ impl App {
     pub(crate) fn apply(&mut self, action: Action) -> Option<Command> {
         match &self.overlay {
             // The help screen takes the next key, whatever it is.
-            Some(Overlay::Help) => {
+            Some(Overlay::Help | Overlay::Commands) => {
                 self.overlay = None;
                 return None;
             }
@@ -252,6 +259,10 @@ impl App {
             }
             Action::Filter => {
                 self.start_filter();
+                None
+            }
+            Action::CommandLine => {
+                self.start_command();
                 None
             }
             Action::OpenInBrowser => self.cursor_url().map(Command::Browse),

@@ -6,6 +6,7 @@ use std::io;
 use tuilibr::{cells::to_u16, programs};
 
 use crate::{
+    config::Channels,
     feed,
     model::ChannelId,
     player,
@@ -34,6 +35,7 @@ impl Session {
             }
             Some(Command::Refresh) => self.refresh(),
             Some(Command::CancelDownload(video)) => self.cancel_download(&video),
+            Some(Command::DeleteChannel(channel)) => self.delete_channel(&channel),
             Some(Command::Open(video)) => self.open(video),
             Some(Command::Marked { video, watched }) => self.marked(&video, watched),
             Some(Command::MarkedAll(videos)) => self.marked_all(&videos),
@@ -48,6 +50,24 @@ impl Session {
             None => {}
         }
         false
+    }
+
+    /// `:delete`: the channel leaves `channels.toml`, the next refresh rounds and the store.
+    /// The file keeps the comments of the user. A failed write changes nothing.
+    fn delete_channel(&mut self, channel: &ChannelId) {
+        if let Err(error) = Channels::remove(&self.paths, channel) {
+            tracing::error!(%channel, "the delete failed: {error:#}");
+            self.app.status.error = Some(format!("{error:#}"));
+            return;
+        }
+        let name = self
+            .app
+            .feed(channel)
+            .map_or_else(|| channel.to_string(), |feed| feed.channel.name.clone());
+        self.channels.retain(|known| known.id != *channel);
+        self.app.remove_channel(&self.channels, channel);
+        self.app.status.text = format!("deleted {name}");
+        self.save_feeds();
     }
 
     /// A manual refresh loads only the missing channel pages, as the start does, because each

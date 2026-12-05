@@ -11,7 +11,10 @@ use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 
 use tuilibr::frame::Layout;
 
-use crate::{model::Channel, paths::Paths};
+use crate::{
+    model::{Channel, ChannelId},
+    paths::Paths,
+};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -120,12 +123,81 @@ impl Channels {
         tuilibr::files::write_atomic(&path, text.as_bytes(), None)
             .with_context(|| format!("write {}", path.display()))
     }
+
+    /// Cuts the `[[channel]]` table of `channel` out of the text, so the comments of the user
+    /// stay. The result must parse to the old channels without this one, else the file stays.
+    pub(crate) fn remove(paths: &Paths, channel: &ChannelId) -> anyhow::Result<()> {
+        let path = paths.channels_file();
+        let text =
+            std::fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
+        let ids = |text: &str| -> anyhow::Result<Vec<ChannelId>> {
+            let channels: Self =
+                toml::from_str(text).with_context(|| format!("parse {}", path.display()))?;
+            Ok(channels
+                .channels
+                .into_iter()
+                .map(|known| known.id)
+                .collect())
+        };
+        let mut expected = ids(&text)?;
+        expected.retain(|known| known != channel);
+        let Some(cut) = without_table(&text, channel) else {
+            bail!(
+                "{}: no [[channel]] table with the id {channel}",
+                path.display()
+            );
+        };
+        if ids(&cut)? != expected {
+            bail!("{}: delete the channel {channel} by hand", path.display());
+        }
+        tuilibr::files::write_atomic(&path, cut.as_bytes(), None)
+            .with_context(|| format!("write {}", path.display()))
+    }
+}
+
+/// The text without the first `[[channel]]` table that names `channel`. A table ends at the next
+/// line that starts with `[`, so another table stays. The comment lines right above the table go
+/// with it. The blank and comment lines at its end belong to what follows, so they stay.
+fn without_table(text: &str, channel: &ChannelId) -> Option<String> {
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let is_comment = |index: usize| lines[index].trim_start().starts_with('#');
+    let quoted = [format!("\"{channel}\""), format!("'{channel}'")];
+    let names_it = |line: &&str| {
+        let line = line.trim();
+        line.starts_with("id") && quoted.iter().any(|id| line.contains(id.as_str()))
+    };
+    (0..lines.len())
+        .filter(|&index| lines[index].trim() == "[[channel]]")
+        .find_map(|header| {
+            let mut end = (header + 1..lines.len())
+                .find(|&index| lines[index].trim_start().starts_with('['))
+                .unwrap_or(lines.len());
+            if !lines[header..end].iter().any(names_it) {
+                return None;
+            }
+            while end > header + 1 && (lines[end - 1].trim().is_empty() || is_comment(end - 1)) {
+                end -= 1;
+            }
+            let mut start = header;
+            while start > 0 && is_comment(start - 1) {
+                start -= 1;
+            }
+            // A comment block at the top of the file is the heading of the file, so it stays.
+            if start == 0 {
+                start = header;
+            }
+            // A blank line on both sides of the cut stays once.
+            let blank = |index: usize| lines.get(index).is_some_and(|line| line.trim().is_empty());
+            if start > 0 && blank(start - 1) && blank(end) {
+                end += 1;
+            }
+            Some([&lines[..start], &lines[end..]].concat().concat())
+        })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::ChannelId;
 
     #[test]
     fn missing_config_is_default() {
@@ -213,6 +285,90 @@ mod tests {
     fn a_handle_in_place_of_the_id_names_itself() {
         let error = load_channels("[[channel]]\nid = \"@veritasium\"\nname = \"V\"\n").unwrap_err();
         assert!(error.to_string().contains("`@veritasium`"), "{error}");
+    }
+
+    #[test]
+    fn remove_cuts_one_table_and_keeps_the_comments() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path(), dir.path().to_path_buf());
+        std::fs::create_dir_all(&paths.config_dir).unwrap();
+        let other = "UCaaaaaaaaaaaaaaaaaaaaaa";
+        let text = format!(
+            "# my channels\n[[channel]]\nid = \"{other}\"\nname = \"A\"\n\n[[channel]]\nid = \"{ID}\"\n\
+             name = \"B\" # old\n\n# music\n[[channel]]\nid = 'UCbbbbbbbbbbbbbbbbbbbbbb'\nname = \"C\"\n"
+        );
+        std::fs::write(paths.channels_file(), &text).unwrap();
+        Channels::remove(&paths, &ChannelId::new(ID)).unwrap();
+        let kept = std::fs::read_to_string(paths.channels_file()).unwrap();
+        assert_eq!(
+            kept,
+            format!(
+                "# my channels\n[[channel]]\nid = \"{other}\"\nname = \"A\"\n\n# music\n\
+                 [[channel]]\nid = 'UCbbbbbbbbbbbbbbbbbbbbbb'\nname = \"C\"\n"
+            )
+        );
+        let error = Channels::remove(&paths, &ChannelId::new(ID)).unwrap_err();
+        assert!(
+            error.to_string().contains("no [[channel]] table"),
+            "{error}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(paths.channels_file()).unwrap(),
+            kept
+        );
+    }
+
+    /// Writes `text` as `channels.toml`, removes `ID` and returns the new text.
+    fn remove_from(text: &str) -> String {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path(), dir.path().to_path_buf());
+        std::fs::create_dir_all(&paths.config_dir).unwrap();
+        std::fs::write(paths.channels_file(), text).unwrap();
+        Channels::remove(&paths, &ChannelId::new(ID)).unwrap();
+        std::fs::read_to_string(paths.channels_file()).unwrap()
+    }
+
+    #[test]
+    fn remove_keeps_a_commented_channel_and_a_heading_after_a_blank_line() {
+        let rest = "# [[channel]]\n# id = \"UCzzzzzzzzzzzzzzzzzzzzzz\"\n\n# ---- Music ----\n\n\
+                    [[channel]]\nid = \"UCyyyyyyyyyyyyyyyyyyyyyy\"\nname = \"Y\"\n";
+        let head = "[[channel]]\nid = \"UCwwwwwwwwwwwwwwwwwwwwww\"\nname = \"W\"\n";
+        let text = format!("{head}# about X\n[[channel]]\nid = \"{ID}\"\nname = \"X\"\n{rest}");
+        assert_eq!(remove_from(&text), format!("{head}{rest}"));
+    }
+
+    #[test]
+    fn remove_keeps_the_heading_of_the_file_above_the_first_channel() {
+        let rest = "[[channel]]\nid = \"UCyyyyyyyyyyyyyyyyyyyyyy\"\nname = \"Y\"\n";
+        let text =
+            format!("# My YouTube channels\n[[channel]]\nid = \"{ID}\"\nname = \"X\"\n{rest}");
+        assert_eq!(remove_from(&text), format!("# My YouTube channels\n{rest}"));
+    }
+
+    #[test]
+    fn remove_keeps_another_table_after_the_channel() {
+        let rest =
+            "[[channel_off]]\nid = \"UCzzzzzzzzzzzzzzzzzzzzzz\"\n\n[notes]\ntext = \"keep\"\n";
+        let text = format!("[[channel]]\nid = \"{ID}\"\nname = \"X\"\n\n{rest}");
+        assert_eq!(remove_from(&text), format!("\n{rest}"));
+    }
+
+    #[test]
+    fn remove_leaves_a_file_alone_that_the_cut_cannot_handle() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path(), dir.path().to_path_buf());
+        std::fs::create_dir_all(&paths.config_dir).unwrap();
+        // The same channel twice: the cut removes one table, so the result does not match.
+        let text = format!(
+            "[[channel]]\nid = \"{ID}\"\nname = \"A\"\n[[channel]]\nid = \"{ID}\"\nname = \"B\"\n"
+        );
+        std::fs::write(paths.channels_file(), &text).unwrap();
+        let error = Channels::remove(&paths, &ChannelId::new(ID)).unwrap_err();
+        assert!(error.to_string().contains("by hand"), "{error}");
+        assert_eq!(
+            std::fs::read_to_string(paths.channels_file()).unwrap(),
+            text
+        );
     }
 
     #[test]

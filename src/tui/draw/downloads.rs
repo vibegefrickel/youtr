@@ -1,4 +1,4 @@
-//! The downloads window (`s`): the running downloads with a progress bar, then the queue. It
+//! The downloads window (`z d`): the running downloads with a progress bar, then the queue. It
 //! has the size of the help window.
 
 use ratatui::{

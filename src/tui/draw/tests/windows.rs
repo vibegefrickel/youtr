@@ -47,7 +47,7 @@ fn the_downloads_window_has_the_size_of_the_help_and_shows_bars() {
         "starting…",
         "Beta video 0",
         "queued",
-        "c cancels",
+        "x cancels",
     ] {
         assert!(
             text.contains(expected),

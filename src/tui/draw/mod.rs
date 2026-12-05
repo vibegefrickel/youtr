@@ -19,7 +19,7 @@ use ratatui::{
 pub(crate) use pictures::Pictures;
 
 use crate::tui::{
-    app::{App, Mode, PINNED, Pane},
+    app::{App, Mode, Overlay, PINNED, Pane},
     frame::{self, lines::rule},
     help,
     mouse::ScreenLayout,
@@ -108,7 +108,7 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
     status::draw_bar(frame, app, bar);
     status::draw_message(frame, app, message);
     if app.mode() == Mode::Help {
-        help::draw(frame);
+        help::draw(frame, app.overlay == Some(Overlay::Commands));
     } else if app.mode() == Mode::Downloads {
         downloads::draw_downloads(frame, app);
     }

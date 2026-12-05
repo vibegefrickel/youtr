@@ -99,3 +99,55 @@ fn a_failing_helper_shows_the_error() {
             .contains("none: No such file")
     );
 }
+
+/// Types `:` and the line, then Enter, as the keys of the terminal.
+fn command(session: &mut Session, line: &str) {
+    press(session, ':');
+    line.chars().for_each(|key| press(session, key));
+    let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+    assert!(!session.on_event(&Event::Key(enter)));
+}
+
+#[test]
+fn delete_bang_cuts_the_channel_out_of_the_file_and_the_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    std::fs::create_dir_all(&session.paths.config_dir).unwrap();
+    let file = session.paths.channels_file();
+    std::fs::write(&file, "# mine\n[[channel]]\nid = \"UC1\"\nname = \"One\"\n").unwrap();
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    session.app.apply(Action::Last);
+    command(&mut session, "delete!");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "# mine\n");
+    assert!(session.channels.is_empty());
+    assert!(session.app.order.is_empty());
+    assert_eq!(session.app.status.text, "deleted One");
+    // A round that started before the delete sends the channel late: it stays gone.
+    assert!(!session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1))));
+    assert!(session.app.feed(&ChannelId::new("UC1")).is_none());
+}
+
+#[test]
+fn a_failed_delete_keeps_the_channel_and_names_the_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    session.app.apply(Action::Last);
+    command(&mut session, "delete!");
+    let error = session.app.status.error.clone().unwrap_or_default();
+    assert!(error.contains("channels.toml"), "{error}");
+    assert_eq!(session.channels.len(), 1);
+    assert_eq!(session.app.order, [ChannelId::new("UC1")]);
+}
+
+#[test]
+fn a_late_failure_of_a_deleted_channel_shows_no_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), false);
+    let failed = Msg::FeedFailed {
+        channel: ChannelId::new("UC1"),
+        error: "gone".into(),
+    };
+    assert!(!session.on_message(failed));
+    assert_eq!(session.app.status.error, None);
+}

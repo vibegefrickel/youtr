@@ -102,7 +102,9 @@ fn a_question_keeps_its_color_next_to_an_error() {
         frame::alert().fg.unwrap_or_default()
     );
     app.status.question = Some("mark 2 videos as watched?".to_owned());
-    app.overlay = Some(Overlay::Confirm(Vec::new()));
+    app.overlay = Some(Overlay::Confirm(crate::tui::app::Question::MarkAll(
+        Vec::new(),
+    )));
     assert_ne!(
         status_color(&mut terminal, &mut app),
         frame::alert().fg.unwrap_or_default()

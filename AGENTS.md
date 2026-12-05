@@ -10,8 +10,9 @@ the full-length videos of each channel with yt-dlp, shows them as a thumbnail gr
 selected video with yt-dlp and plays the file in mpv. yt-dlp is required: youtr has no other
 source for the videos.
 
-- youtr is a viewer. It adds, edits and deletes nothing in the TUI. `youtr import` writes the
-  channel list from a Google Takeout CSV. The user edits `channels.toml` by hand for the rest.
+- youtr is a viewer. The TUI adds and edits no channel. `:delete` removes the selected channel
+  from `channels.toml` and keeps the comments of the user. `youtr import` writes the channel list
+  from a Google Takeout CSV. The user edits `channels.toml` by hand for the rest.
 - youtr shows no shorts and no live streams. The `/videos` tab of a channel holds neither.
 - youtr calls no YouTube API and needs no login. yt-dlp lists the `/videos` tab of each
   channel and gets the date of each new video. youtr itself fetches the thumbnails and, for
@@ -111,8 +112,8 @@ src/thumbs/        the cache on `PictureStore` and its `Pictures` impl (mod.rs),
                    the decode (load.rs)
 src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the video files (files.rs), mpv (mpv.rs)
 src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
-                   the helper programs), app/ (state, lists, navigation, marks, filter, queue, downloads
-                   window), mouse/ (handler, layout), draw/ (layout and pane boxes, channels,
+                   the helper programs), app/ (state, lists, navigation, marks, filter, the command
+                   line, queue, downloads window), mouse/ (handler, layout), draw/ (layout and pane boxes, channels,
                    header, grid, pictures and the frame adapter, downloads window, status bar),
                    keys, format, help
 ../tuilibr/        the shared screen frame and the picture module (decode, resize, shape, jobs,

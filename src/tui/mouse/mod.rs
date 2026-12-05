@@ -81,6 +81,11 @@ impl App {
             self.filter_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
             return None;
         }
+        // A click closes the command line without a run, as Esc does.
+        if self.commanding() {
+            self.overlay = None;
+            return None;
+        }
         let target = self.mouse.layout.target(position)?;
         match (button, target) {
             (MouseButton::Left, _) => self.click(target, now),

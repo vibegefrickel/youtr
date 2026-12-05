@@ -1,5 +1,5 @@
-//! The downloads window (`s`) shows the running downloads and the queue. `j` and `k` select an
-//! entry, and `c` cancels it.
+//! The downloads window (`z d`) shows the running downloads and the queue. `j` and `k` select an
+//! entry, and `x` cancels it.
 
 use crate::{
     model::VideoId,
@@ -10,7 +10,7 @@ use crate::{
 };
 
 /// The selection of the open window. When a download ends, the entries move up. The video wins
-/// over the index, because `c` must cancel the video that the user sees selected.
+/// over the index, because `x` must cancel the video that the user sees selected.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct WindowCursor {
     pub(crate) index: usize,
@@ -145,7 +145,7 @@ mod tests {
     }
 
     #[test]
-    fn c_cancels_a_running_download_with_a_command_and_a_queued_one_without() {
+    fn x_cancels_a_running_download_with_a_command_and_a_queued_one_without() {
         let mut app = window_with(&["a", "b", "c"], 2);
         assert_eq!(
             app.apply(Action::Cancel),

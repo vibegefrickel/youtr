@@ -205,7 +205,7 @@ impl Downloads {
         }
     }
 
-    /// The `c` of the downloads window: the video leaves the queue or the running downloads. It
+    /// The `x` of the downloads window: the video leaves the queue or the running downloads. It
     /// stays out of the automatic queue until the next start. When the video ran, the result is
     /// `true`, so the session stops yt-dlp.
     pub(crate) fn cancel(&mut self, video: &VideoId) -> bool {
