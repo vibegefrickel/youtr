@@ -118,7 +118,7 @@ impl Drop for ProcessGroup {
     }
 }
 
-/// The arguments of the config come first.
+/// The arguments of the config come first, so a later flag of youtr overrides them.
 fn yt_dlp_arguments(config: &Config, dir: &Path, video: &VideoId) -> Vec<String> {
     let mut args = config.yt_dlp_args.clone();
     args.extend([

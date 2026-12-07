@@ -6,8 +6,8 @@ export PATH := "/opt/homebrew/opt/rustup/bin:" + env("PATH")
 
 prefix := env("PREFIX", env("HOME") + "/.local")
 
-# The build profile of the test runs: empty here, `--release` in an app that tests in release.
-# youtr tests in release. The recipes `test`, `test-online` and `audit` read it.
+# The build profile of the test runs. youtr tests in release. The recipes `test`,
+# `test-online` and `audit` read it.
 test_profile := "--release"
 
 # Everything a commit must pass: formatting, lints, tests, docs, dependency policy.
@@ -21,9 +21,9 @@ fmt:
 fmt-check:
     cargo fmt --check
 
-# Clippy over all targets. Every warning is an error here through `CARGO_BUILD_WARNINGS=deny`,
-# which changes no compiler flag, so rust-analyzer and the gate share their artifacts. The lint
-# table is in Cargo.toml.
+# `CARGO_BUILD_WARNINGS=deny` makes every warning an error and changes no compiler flag, so
+# rust-analyzer and the gate share their artifacts. The lint table is in Cargo.toml.
+# Clippy over all targets.
 lint:
     CARGO_BUILD_WARNINGS=deny cargo clippy --release --all-targets
 
@@ -32,8 +32,9 @@ fix:
     cargo clippy --release --all-targets --fix --allow-dirty --allow-staged
     cargo fmt
 
-# Tests through nextest, one process per test. Without nextest, `cargo test` runs. The test
-# builds deny warnings too. youtr is a binary crate, so it has no doc tests to run.
+# Without nextest, `cargo test` runs. The test builds deny warnings too. youtr is a binary
+# crate, so it has no doc tests.
+# Tests through nextest, one process per test.
 test *ARGS:
     if command -v cargo-nextest >/dev/null; then CARGO_BUILD_WARNINGS=deny cargo nextest run {{ test_profile }} {{ ARGS }}; else CARGO_BUILD_WARNINGS=deny cargo test {{ test_profile }} {{ ARGS }}; fi
 

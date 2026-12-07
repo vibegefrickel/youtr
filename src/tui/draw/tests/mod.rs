@@ -33,7 +33,7 @@ mod screen;
 mod windows;
 
 /// Starts no download: the given keys have a picture, every other key has none.
-/// `Placements::hide` lasts for one frame, but `hide` on the fake lasts until the test makes a
+/// `Placements::cover` lasts for one frame, but `cover` on the fake lasts until the test makes a
 /// new fake. A test that draws again after an overlay closes needs a new fake.
 pub(crate) struct FakePictures {
     keys: Vec<String>,

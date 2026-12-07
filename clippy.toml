@@ -1,11 +1,11 @@
 # Thresholds for the lint table in Cargo.toml ([lints.clippy]).
-# Tests can unwrap: a failing unwrap there is the assertion.
+# A test can unwrap, because a failing unwrap in a test is the assertion.
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-dbg-in-tests = true
 allow-print-in-tests = true
 allow-panic-in-tests = true
-# Private binary: no exported API to keep stable.
+# youtr is a private binary and has no exported API to keep stable.
 avoid-breaking-exported-api = false
 # Small functions with one-line docs (AGENTS.md). The thresholds are the ones of the shared crate.
 too-many-arguments-threshold = 7

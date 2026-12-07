@@ -106,7 +106,7 @@ impl Session {
 
     /// Starts the reader thread and the first background work, then runs the loop until the user
     /// quits. The answers of the terminal come in as keys, so the reader thread filters the late
-    /// answers first, which also swallows the answers that the start still `owed`. A held key
+    /// answers first. The filter also drops the answers that the start still `owed`. A held key
     /// comes back after its wait.
     pub(crate) async fn event_loop(
         &mut self,
@@ -348,8 +348,8 @@ fn spawn_events(
 }
 
 /// `false` for the events that `on_event` ignores. Mouse capture reports every pointer move,
-/// and a draw for each move costs time but changes nothing. The focus coming back draws, so the
-/// pictures go out again.
+/// and a draw for each move costs time but changes nothing. A focus gain draws, so the pictures
+/// go out again.
 fn changes_screen(event: &Event) -> bool {
     match event {
         Event::Key(key) => key.kind != KeyEventKind::Release,

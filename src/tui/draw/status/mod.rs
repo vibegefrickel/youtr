@@ -1,7 +1,8 @@
-//! The two bottom rows. The status bar works as the status line of vim. It shows the
-//! mode block and, in the center, the hint of the mode or the second keys of a prefix. At the right, it shows the entry of the
-//! grid, the unwatched total and the date and time. Under it, the message row shows the filter
-//! input, the command line, the question or the status text. Two spaces separate the parts, never a divider.
+//! The two bottom rows. The status bar works as the status line of vim. It shows the mode
+//! block and, in the center, the hint of the mode or the second keys of a prefix. At the right,
+//! it shows the entry of the grid, the unwatched total and the date and time. Under it, the
+//! message row shows the filter input, the command line, the question or the status text. Two
+//! spaces separate the parts, never a divider.
 
 use jiff::ZonedDateTime;
 use ratatui::{
@@ -113,10 +114,8 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
     frame::draw_omnibox(frame, inset, &view);
 }
 
-/// The color of the mode block names the mode without the text. NORMAL gets red, the filter
-/// gets the selection blue, a question gets the light red of an error and the windows get the
-/// hint cyan. The colors come only from the 16-colour palette, so the theme of the terminal picks
-/// the shades.
+/// The color of the mode block names the mode without the text. The colors come only from the
+/// 16-colour palette, so the theme of the terminal picks the shades.
 const fn mode_color(mode: Mode) -> Color {
     match mode {
         Mode::Normal => Color::Red,

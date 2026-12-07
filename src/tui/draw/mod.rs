@@ -115,7 +115,7 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
 }
 
 /// Splits `area` into the two panes and draws their frame: the line of the minimal layout or
-/// the titled boxes of the maximal layout. The box of the pane with the focus is green.
+/// the titled boxes of the maximal layout. The box of the pane with the focus takes the accent.
 pub(super) fn draw_panes(
     buffer: &mut Buffer,
     layout: frame::Layout,

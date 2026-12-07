@@ -94,7 +94,7 @@ async fn fetch(
     })
 }
 
-/// The part of the channel metadata that youtr reads. serde skips the other keys.
+/// The part of the channel metadata that youtr reads.
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Metadata {

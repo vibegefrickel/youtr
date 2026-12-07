@@ -234,7 +234,7 @@ async fn run(
         .with_context(|| start_hint(config))
 }
 
-/// yt-dlp without a terminal on stdin, with both outputs piped. A dropped child ends.
+/// yt-dlp without a terminal on stdin, with both outputs piped.
 fn command(config: &Config, arguments: &[&str]) -> tokio::process::Command {
     let mut command = tokio::process::Command::new(&config.yt_dlp);
     command

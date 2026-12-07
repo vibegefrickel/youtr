@@ -118,7 +118,7 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
                    keys, format, help
 ../tuilibr/        the shared screen frame and the picture module (decode, resize, shape, jobs,
                    the Kitty layer), a sibling crate (path dependency), with its own AGENTS.md
-docs/PLAN.md       the design, the milestones and the open questions
+docs/PLAN.md       the handoff, the facts, the design and the open work
 ```
 
 ## Gotchas
@@ -129,21 +129,20 @@ docs/PLAN.md       the design, the milestones and the open questions
   them. yt-dlp lists the `/videos` tab. That list holds 15 entries, and the store keeps older
   videos after a merge. The module `feed/` and the type `ChannelFeed` keep their old names.
 - cargo denies a dependency that no target uses (`[lints.cargo] unused_dependencies`). It never
-  checks `[dev-dependencies]`; `just audit` runs cargo-shear for those.
+  checks `[dev-dependencies]`. `just audit` runs cargo-shear for those.
 - The TUI owns stdout. Never print. Use `tracing`.
-- The frame, the picture module, the terminal session, the text field and the time texts are the
-  crate `tuilibr`
-  (`pub(crate) use tuilibr::frame;` in `src/tui/mod.rs`, `pub(crate) use tuilibr::{pictures,
-  terminal};` in `src/main.rs`). `tuilibr::time` gives the age, the video length, the bar time
-  and the minute clock; `src/tui/format.rs` keeps only the rhythm and the cut title.
-  `terminal::Session` enters and restores the terminal,
-  `terminal::start::query` asks the terminal at the start, and
-  `terminal::spawn_filtered_reader` reads the events on its own thread and filters the late
-  answers of the terminal out of the key events. The probe
-  of the start picks the transfer medium of the pictures: a temp file in a local terminal,
-  direct data when the terminal reads no file. A change of a
-  shared part goes into `../tuilibr`. Run `just check` there, then `just check` here. The plan
-  of the crate is `../tuilibr/docs/plan.md`. The maintainer commits the crate before the app.
+- The frame, the picture module, the terminal session, the text field and the time texts come
+  from the crate `tuilibr`: `pub(crate) use tuilibr::frame;` in `src/tui/mod.rs` and
+  `pub(crate) use tuilibr::{pictures, terminal};` in `src/main.rs`.
+  - `tuilibr::time` gives the age, the video length, the bar time and the minute clock.
+    `src/tui/format.rs` keeps only the rhythm and the cut title.
+  - `terminal::Session` enters and restores the terminal. `terminal::start::query` asks the
+    terminal at the start. `terminal::spawn_filtered_reader` reads the events on its own thread.
+  - The start query picks the transfer medium of the pictures. A local terminal gets a temp
+    file. A terminal that reads no file gets direct data.
+  - A change of a shared part goes into `../tuilibr`. Run `just check` there, then `just check`
+    here. The plan of the crate is `../tuilibr/docs/plan.md`. The maintainer commits the crate
+    before the app.
 - The picture module gates its native decoders on the features `turbo`, `heic`, `jxl` and
   `sips`. youtr turns none of them on. The dev-dependency turns on `test-support`, which builds
   the test-only items of the module such as `Screen::self_checks`. A `#[cfg(test)]` item of the
@@ -163,7 +162,8 @@ docs/PLAN.md       the design, the milestones and the open questions
 
 ## Workflow for agents
 
-- Read `docs/PLAN.md` before a change. When a milestone closes, update `docs/PLAN.md`.
+- Read `docs/PLAN.md` before a change. When a change alters a decision or closes open work,
+  update `docs/PLAN.md`. The git log holds the history.
 - Run `just check` before you report. The shared pre-commit hook of the dotfiles
   (`core.hooksPath`) runs `just check` on every commit. `SKIP_CHECK=1 git commit` or
   `git commit -n` skips it once.

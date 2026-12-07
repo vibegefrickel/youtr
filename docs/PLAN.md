@@ -3,7 +3,7 @@
 ## Handoff
 
 - Date: 2026-12-07
-- Commit: 3066c64
+- Commit: db1ff37
 - Done: a self-checked transfer asks for the errors (`q=1`), and a transfer without the self
   check stays silent (`q=2`). `src/thumbs/tests/self_check.rs` asserts both.
 - Done: the help and the downloads window cover the pictures (`cover()`) and hide them no
@@ -15,7 +15,7 @@
 - Open (agent): none.
 - Open (user): make sure that YouTube lists a collaboration video on both channels. If it
   does not, the fix for the double count does nothing.
-- Health: `just check` passes with 337 tests and 3 skipped on 2026-12-07. The review found
+- Health: `just check` passes with 338 tests and 3 skipped on 2026-12-07. The review found
   no must-fix finding. No live worker.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
@@ -27,9 +27,9 @@ other source for the videos. youtr never calls the YouTube API, and it never nee
 
 These facts come from measurements against live YouTube pages from 2026-10-30 to 2026-11-08:
 
-- Until 2026-11-07, youtr read the public Atom feeds (`feeds/videos.xml`): the `UULF` playlist
-  feed of the full-length uploads, and the channel feed with shorts and live streams. Since
-  2026-11-07, both answer 404 or 500 for most channels. The channel feed of 5 of 7 channels from
+- Since 2026-11-07, the public Atom feeds (`feeds/videos.xml`) answer 404 or 500 for most
+  channels. This holds for the `UULF` playlist feed of the full-length uploads and for the
+  channel feed with shorts and live streams. The channel feed of 5 of 7 channels from
   the list of the maintainer failed 4 of 4 requests, and one channel got no feed in 15 requests.
   The tab `https://www.youtube.com/channel/<id>/videos` answered 200 every time, with 1.3 MB in
   0.5 s. youtr does not read the feeds.
@@ -92,6 +92,9 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
 - **Rust binary crate**: ratatui 0.30, crossterm 0.29, tokio, reqwest with rustls (aws-lc-rs), clap,
   serde, toml, tracing. The repository sets the lint table, the formatter,
   `just check`, cargo-deny and the pre-commit hook.
+- **Shared crate**: tuilibr stays a private repository, and youtr keeps the path dependency on
+  `../tuilibr` (decision of 2026-11-20). A new shared part comes as a request of the crate
+  session.
 - **No release**: youtr has no release, and none comes before Q1 2027. youtr has no Homebrew
   formula and no installer. A user clones the repository and runs `just install`.
 - **Videos** come from the `/videos` tab of each channel. `yt-dlp --flat-playlist` lists the 15
@@ -134,13 +137,12 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   from `"channelMetadataRenderer"`. At the start and at each manual `r` that starts a new round,
   youtr fetches the pages of the channels without an avatar or without these facts, 4 pages at a
   time. A page is 1.3 to 2.4 MB, so youtr does not fetch a stored page again. An `r` without a
-  new round fetches no page. Only one
-  pass runs at a time. The store keeps the URL, the handle and the description (`about` in
+  new round fetches no page. Only one pass runs at a time. The store keeps the URL, the handle and the description (`about` in
   `feeds-long-form.json`). The cache key of the picture holds a hash of the URL, so a new avatar
   gets a new file. A channel without an avatar shows its newest thumbnail. If the avatar URL
   answers 404 or 410, the store forgets it, so the next start or `r` fetches the page again. The
-  avatar of the page is `page_avatar_url` in the store. An avatar of `channels.toml` wins over it,
-  and when the user removes that avatar, the avatar of the page shows again. A feeds file from
+  avatar of the page is `page_avatar_url` in the store. An avatar of `channels.toml` wins over it.
+  When the user removes that avatar, the avatar of the page shows again. A feeds file from
   before this field moves its stored avatar into the field once, so no page loads again.
 - **Quit on signals**: SIGTERM and SIGHUP end the loop through the quit path. youtr saves the
   store, restores the terminal, and the runtime drop stops the download process groups. A read
@@ -159,6 +161,7 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
     for example a box copy or a dimmed copy. One update sends at most 4 MB of new pixels. The
     rest waits, and the loop draws again at once until no picture waits. With the self check
     on, a transfer asks for the errors too (`q=1`), so the terminal reports a refused transfer.
+    With the self check off, a transfer stays silent (`q=2`).
   - a new or a moved placement (`a=p,c=,r=,C=1,q=1`). The terminal keeps a placement until a
     delete. With `q=1`, the terminal answers an error for a picture that it does not hold.
     The next frame then sends that picture again (the self check). A picture in several
@@ -191,7 +194,7 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
 
   Only the channel pane and the header use box keys, so a box copy is always a channel picture.
   The shapes of the picture module make it (`shape::copies::boxed` with `Kind::Chat`). It is
-  cut to the shape of the box less one pixel on each side, and it gets exactly that size, so a
+  cut to the shape of the box less one pixel on each side, and it gets that size, so a
   small source grows too. Then it gets rounded corners: an
   alpha mask with a radius of 10 % of the shorter side and a soft edge of one pixel. It sits in
   the middle of a transparent box of the full size, so two pictures in the channel pane have 2
@@ -234,8 +237,7 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   and `Esc`, `q` or `z` `d` close it. The selection follows its video, because the entries move up
   at the end of a download. A cancel stops yt-dlp and its children, for example the ffmpeg of
   a merge: yt-dlp runs in its own process group, and youtr kills the whole group. Then youtr
-  erases the partial files of the video. The
-  erase matches the last `[<id>]` of a file name only, because a title can hold another id. A
+  erases the partial files of the video. The erase matches the last `[<id>]` of a file name only, because a title can hold another id. A
   cancelled video stays out of the automatic queue until the next start, an Enter or a `d`.
   It does not download again before its erase ends, so the erase cannot hit a new run. An end
   message of the cancelled run that comes after the cancel changes nothing. The message row
@@ -262,8 +264,7 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   starts with `[`. The comment lines directly above the table go with it, except a
   comment block at the top of the file: that is the heading of the file. The blank and comment
   lines at its end stay, so a heading or a commented-out channel stays. A parse of the result
-  must give the old channels without that one, else the file stays. The
-  feed and the queued downloads of the channel go, and its files and watched marks stay.
+  must give the old channels without that one, else the file stays. The feed and the queued downloads of the channel go, and its files and watched marks stay.
   `youtr import` writes `channels.toml` from a Takeout CSV. If it adds no channel, it does not
   write the file, so the comments of the user stay. The user edits `channels.toml` by hand for
   the rest.
@@ -274,31 +275,6 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
 - **Logs** go to `~/.local/state/youtr/youtr.log`, because the TUI owns the terminal.
   `YOUTR_LOG` sets the filter. At 10 MiB, `tuilibr::log_file::CappedLog` moves the log to
   `youtr.log.1`.
-
-## Layout
-
-```
-src/main.rs        clap: `youtr`, `youtr import <csv>`, `youtr refresh`, `youtr paths`, logging,
-                   the TLS provider, tokio
-src/paths.rs       the XDG directories (`tuilibr::dirs::AppDirs`) and the file names
-src/config.rs      config.toml (Config, Layout) and channels.toml (Channels)
-src/model.rs       ChannelId, VideoId, Channel, Video, ChannelFeed, the URLs and the avatar key
-src/msg.rs         Msg: what the background tasks send to the TUI loop
-src/http.rs        the HTTP client of avatars and thumbnails, and its test server (http/server.rs)
-src/feed/          the yt-dlp list (listing.rs), the refresh round (refresh.rs), the channel
-                   pages (avatar.rs), the Takeout import (import.rs)
-src/store/         the store and the channel order (mod.rs), the merge (merge.rs), view.json
-                   (view.rs), the JSON files (files.rs)
-src/thumbs/        the cache on `PictureStore` (mod.rs), the download and the decode (load.rs)
-src/player/        the yt-dlp run (download.rs), its result (outcome.rs), the video files (files.rs), mpv (mpv.rs)
-src/tui/           terminal setup (mod.rs), session/ (event loop, commands, messages, downloads,
-                   the helper programs), app/ (state, lists, navigation, marks, filter, queue, downloads
-                   window), mouse/ (handler, layout), draw/ (layout and pane boxes, channels,
-                   header, grid, pictures and the frame adapter, downloads window, status bar),
-                   keys, format, help
-../tuilibr/        the shared screen frame and the picture module, a sibling crate (path
-                   dependency)
-```
 
 ## The screen
 
@@ -406,8 +382,8 @@ src/tui/           terminal setup (mod.rs), session/ (event loop, commands, mess
   80x26 terminal: 76x24 cells, because the box keeps a margin of 4 columns and 2 rows and one
   cell of padding on every side. The bottom border of the help says `any key closes`. The
   downloads window has the box of the help and no hint of its own, because the bar shows it.
-  Both have rounded corners, and the title sits after one line cell like a pane title. While one
-  of them is open, youtr places no picture, because Kitty draws pictures above the text.
+  Both have rounded corners, and the title sits after one line cell like a pane title. The
+  pictures go under both boxes, as the decision **Pictures** says.
 - The shared frame of the crate `tuilibr` draws the split, the lines, the dim, the channel entry,
   the header box, the status bar and the help box. youtr fills its view structs and places the
   pictures through an adapter (`EntryPicture` in `src/tui/draw/pictures.rs`).
@@ -464,182 +440,15 @@ row, and `:delete!` asks nothing. `:help` shows the commands with the `about` te
 During a question, every key other than `y` cancels it. During the filter input, the letters
 go into the filter, Enter keeps it and Esc clears it. The filter is a text field of the crate
 with the readline edits: Left, Right, Home, End, Alt-B, Alt-F, Backspace, Delete, Ctrl-W,
-Ctrl-U and Ctrl-K. An Alt letter without an edit types the letter. A question also takes `?`, `+`, `-` and
-`0` as an answer and cancels. `Ctrl-c` quits in every mode: in the filter input, a question,
+Ctrl-U and Ctrl-K. An Alt letter without an edit types the letter. `Ctrl-c` quits in every mode: in the filter input, a question,
 the help and the downloads window too.
-
-## Milestones
-
-- **M0, scaffold** (2026-10-30): the repository setup, the shared types, the module stubs and
-  this plan.
-- **M1, four parallel workers** (2026-10-30): `player`, `thumbs`, `feed` and `tui`, each with
-  an AI pre-review and an automatic fix round.
-- **M2, integration** (2026-10-30 to 2026-10-31): one TLS provider in `main.rs`, one rule for
-  the video files, one store save per refresh round, the yt-dlp match filter, the first real
-  run with the channel list of the maintainer.
-- **M3, polish** (2026-11-03): the full-length playlist feeds, the pinned `Unwatched` entry, the new
-  screen layout, 16:9 thumbnails, the Kitty picture cleanup, the avatars, `W`, `o`, `y` and `/`, no
-  refresh timer, `p` for streams, the hidden videos that are not out yet.
-- **M4, quality** (2026-11-03): mouse support, two reviews that split the modules and rewrote the
-  comments, and line coverage from 82 % to 93 % (199 tests). A local HTTP server on
-  `127.0.0.1` stands in for youtube.com in the tests. The terminal setup and the event loop
-  need a real terminal and stay untested.
-- **M5, the new screen** (2026-11-04 to 2026-11-07): the pictures come back after a resize, the
-  channel pane above the grid below 60 columns, the header above the grid, the downloads window, the
-  status bar and the message row, and the accent ground of herdr for the selection. The header of a
-  channel shows its handle, its upload rhythm and its description. A third review fixed 7 bugs in
-  the downloads, the cancel and `Ctrl-c`. A feed request gets more attempts, because YouTube answers
-  404 at random. A refactor moved the download state into the `Downloads` type and the windows into
-  the `Overlay` enum, and it split the two largest test files by topic. youtr has 242 tests, and the
-  line coverage is 94 %.
-- **M6, the yt-dlp list** (2026-11-08): the feeds failed for most channels, so youtr lists
-  the `/videos` tab with yt-dlp and gets the dates of new videos from yt-dlp. The feeds stayed
-  as the fallback. The grid shows the duration. The header shows non-ASCII handles, and an avatar
-  of `channels.toml` wins over the channel page. The feed fallback keeps out streams and
-  premieres, a cancel also stops the ffmpeg of a merge, and a short grid keeps the one-row
-  header. The date call got twice as fast, and a video older than 30 days keeps the
-  approximate date of the list, so a first start takes 7 s instead of 37 s for 3 channels.
-  Each channel picture is cut to the shape of its cell box, so no avatar gets squished, and the
-  header picture takes its width from the font. Avatars load at 176 px. youtr has 258 tests.
-- **M7, yt-dlp only** (2026-11-08): the maintainer dropped the feed fallback. yt-dlp is
-  required. The Atom parse, the feed fetch with its retries, the live status check of the
-  fallback and feed-rs are gone. A missing yt-dlp fails each channel with a hint to install it.
-  youtr has 245 tests.
-- **M8, a fourth review** (2026-11-08): three reviews read the feed, the player and the draw
-  code. The fixes: a video of `d` no longer downloads again after `w` erases its file, `All` and
-  `Unwatched` both show their picture, a failed date run names its reason, and a late end
-  message after a cancel keeps a new Enter. The percent never goes back, the stream stops the
-  ffmpeg of a merge, and a download gets no terminal on stdin. A burst of messages costs one
-  draw, a failed picture loads again after one minute, and `parallel_fetches` is limited to 16.
-  The texts of the feed time are gone. The channel pane without the focus shows its pictures
-  with half alpha, and every channel picture has rounded corners. youtr has 258 tests, and the
-  line coverage is 95 %.
-- **M9, the shared frame** (2026-11-08): youtr draws the split, the lines, the dim, the
-  channel entry, the header box, the status bar and the help box with `src/tui/frame/`, a copy
-  of a master module. `just frame-check` compares the copy with `SOURCE`. The help box and the
-  downloads window lost the yellow border, and the help fits the 76x22 box on 80x24. Channel
-  names are cut inside a word. youtr has 291 tests.
-- **M10, the picture engine of the frame** (2026-11-09): youtr places its pictures with
-  `src/tui/frame/kitty.rs` and lost `src/thumbs/kitty.rs`. Each write of the pictures is one
-  synchronized update. Above 128 MB of stored pixels, the engine deletes the oldest pictures
-  that are not on screen. The help and the downloads window hide the pictures with
-  `Placements::hide()`. When a picture that the terminal kept after a focus change leaves the
-  cache, or when youtr quits, that picture still gets its delete. youtr has 289 tests.
-- **M11, the picture module** (2026-11-11): youtr took `src/pictures/`, a copy of a master
-  module, with its test fixtures in `tests/fixtures/`. The module holds the decode, the resize,
-  the shapes (the box copy, the corners, the dim), the jobs and the Kitty layer. youtr builds it
-  with the native decoders off (`heic`, `jxl`, `turbo`, `sips`), so it links no native library.
-  The decoders and the Kitty layer of the module have 224 tests. Then youtr moved its own
-  shapes and its placement to the module. The thumbnail cache decodes the cache file with the
-  module and builds the box copy and the dimmed copy with its shapes. The Kitty layer of the
-  module places every picture on each frame. A focus gain sends the pictures again without a
-  clear. One update sends at most 4 MB of new pixels, and the loop draws again while pictures
-  wait. `src/thumbs/corners.rs` and the own copies in `load.rs` are gone. The self check of
-  the placements stays off. Then the frame sync removed the old engine `src/tui/frame/kitty.rs`
-  from the copy. youtr has 498 tests, and the line coverage is 94 %.
-- **M12, the self check** (2026-11-11): the placements of youtr ask the terminal for its
-  errors (`q=1`). The loop reads the answers from the key events with the answer reader of
-  the module and hands them to the thumbnail cache. An `ENOENT` marks a picture lost, and the
-  next draw sends it again. A key that can start an answer waits at most 50 ms. A resize or a
-  focus change skips the reader, so it cannot end an answer. The log warns once per picture
-  and error for an error other than `ENOENT`. `YOUTR_KITTY_SELF_CHECK=0` turns the self check
-  off. A review found two suggestions and three notes. The fixes: the warning once per
-  picture, a test of the hold branch, the skip of the reader for a resize, and a test name.
-  The maintainer then scrolled ten times in a herdr pane, and no picture went missing. So
-  youtr sends only a new or a moved placement now, as the module does by default, and the
-  feature `kitty-placing` is off. A cleanup then gave the thumbnail keys one parser, kept the
-  id of a dimmed copy whose own load ends late, and let a box copy fill its box without a
-  centered cut. youtr has 514 tests.
-- **M13, the terminal answers** (2026-11-11): youtr asks the terminal for the cell size and
-  the Kitty protocol with the query of the picture module, in one write at the start. The
-  frame master replaced `FontSize` of ratatui-image with its own `CellSize`, and a sync
-  brought it here. So ratatui-image is gone, and with it the duplicate `thiserror` that
-  `cargo deny` reported. `cargo update` took 12 patch versions. youtr has 516 tests.
-- **M14, the test matrix** (2026-11-12 to 2026-11-16): the comments and the docs follow STE.
-  A pictures sync let `AnswerKeys` pass a resize and a focus event itself, so youtr dropped
-  its own skip. youtr also uses `ScreenImage::into_dynamic` and `From<&Bitmap> for Pixels`
-  of the module instead of its own copies. The maintainer ran the test matrix of the picture
-  plan in Ghostty and in Ghostty inside herdr: a first start, ten scrolls, a resize, a focus
-  change, the help box, the `All` entry to its end and the quit. Every scenario passed in
-  both terminals. Kitty and WezTerm stay untested (decision of 2026-11-16). Then two notes of
-  the reviews closed. A terminal without the Kitty protocol gets no picture box, and the
-  status row tells why. The copies of one picture wait for each other, so a cold cache
-  downloads an avatar once. youtr has 522 tests.
-- **M15, the maximal layout** (2026-11-18): youtr matches the layout of its sibling app. The
-  config key `layout` and the key `B` select the minimal or the maximal layout. The maximal
-  layout puts both panes in rounded boxes with a title, a green box for the focus and joined
-  rules. The pictures of a pane without the focus are dimmed in both layouts, also the header
-  picture and the grid thumbnails, and only the pictures on screen keep both forms. youtr now
-  uses every item of the shared frame. `deny.toml` ignores RUSTSEC-2026-0543 (chrono is
-  unmaintained) until the move to jiff. youtr has 555 tests.
-- **M16, jiff** (2026-11-18): jiff 1 replaces chrono (RUSTSEC-2026-0543). `Timestamp` holds
-  the publish dates, `SignedDuration` the day counts, and `ZonedDateTime` the clock of the
-  status bar. The store keeps RFC 3339 strings in UTC with `Z`. jiff writes the shortest
-  fraction of a second (`.5Z`), and a store from the chrono time (`.500Z`, `+00:00`) loads
-  without a change (`store::tests::a_store_from_before_jiff_loads`). The download queue
-  subtracts its day count with saturation, so a huge `auto_download_days` takes every video
-  instead of a panic. `deny.toml` ignores no advisory. youtr has 557 tests.
-- **M17, the shared crate** (2026-11-19): the frame comes from `tuilibr`, a library crate in the
-  sibling checkout `../tuilibr` (path dependency, phase 1 of `../tuilibr/docs/plan.md`).
-  `src/tui/frame/`, its `SOURCE`, `just frame-check` and `unicode-segmentation` are gone. No
-  call site changed, because `pub(crate) use tuilibr::frame;` keeps the path. The 31 frame
-  tests run in the crate. youtr has 526 tests. Phase 4a renamed the box of the help and the
-  downloads window to `dialog_box`. Phase 3 (2026-11-19, tuilibr `1840c09`): the picture module
-  comes from the crate too. `src/pictures/`, `tests/fixtures/`, `just pictures-check`, the
-  `kitty-*` and `sips` features, the `unexpected_cfgs` entry and the picture dependencies are
-  gone. `lru` stays for the thumbnail cache, `image` as a dev-dependency for the test images.
-  `pub(crate) use tuilibr::pictures;` keeps every path, and `ThumbCache::new` sets the app name,
-  so the thumbnail cache key stays `youtr-thumbnail-v22`, also in the tests. The dev-dependency turns on
-  `test-support` for `Screen::self_checks`. youtr has 288 tests. Phase 4c (2026-11-19): one
-  accent for everything active, the bright white of the palette. The selected row and the
-  focused box take `frame::accent()` instead of `Gray` and `Green`, and the cursor frame of the
-  grid lost its yellow literal. Later that day the unread pill became black on the normal green. The colour tests assert
-  `frame::accent()`. Phase 4b (2026-11-19): `Section` carries a lifetime and `BarText` the field
-  `keep_end`, two call sites in youtr. Phase 4, step 1 (2026-11-19): the terminal session, the
-  start queries and the filter of the late answers come from the crate. `src/thumbs/terminal.rs`
-  is gone. The start holds the cell size, the Kitty answer, the transfer medium that the probe
-  found and the owed answers. youtr takes the detected transfer (a temp file in a local
-  terminal) instead of its constant direct data; the maintainer decided this on 2026-11-19. The
-  filter closes a gap: a late OSC 10 answer of the start no longer reaches the keys. The panic
-  hook is `install_panic_hook_with` of the crate: the UI thread gives the terminal back, and a
-  panic of a background task goes to the log instead of a print on the screen. youtr has 286
-  tests. The checks of the crate plan (2026-11-19): Rust 1.100, the lint union with the
-  restriction lints, `CARGO_BUILD_WARNINGS=deny`, the skip list of cargo deny, and the shared
-  `audit` (taplo, the justfile format, typos, cargo-shear) at the end of `just check`. The
-  shared pre-commit hook of the dotfiles replaces the local hook. Phase 4, step 3 (2026-11-19,
-  `da7afeb`, tuilibr `31cbd7b`): the `W` question uses the shared question row, and every key
-  other than `y` cancels it, an unmapped key too. `frame::Layout` replaces `config::Layout`,
-  and the default is maximal in every app with a split view. youtr has 289 tests. The message
-  row is the shared omnibox, and the filter a `TextField` of the crate (`fcdbb8a`, tuilibr
-  `80054da`). youtr has 291 tests. The age, the video length, the bar time and the minute clock
-  come from `tuilibr::time` (`3ad0212`, tuilibr `fd9b703`). youtr has 293 tests.
-- **M18, a repository audit** (2026-11-28): four reviewers read the whole repository and found
-  27 problems. Two herdr workers with auto review fixed the store and feed part (`b4d433e`) and
-  the TUI part (`c4a35f0`). The orchestrator fixed the shared files.
-  - The watched marks survive a failed feeds write, a parallel `youtr refresh` and a quit after
-    a failed save.
-  - If every channel fails, `youtr refresh` fails.
-  - Esc clears the filter note. When the grid gets taller, it scrolls back. Any key
-    closes the help.
-  - A manual `r` fetches only the missing channel pages.
-  - The thumbnail cache erases files older than 90 days.
-  - `channels.toml` and the import accept only `UC...` ids.
-  - The erase of the old `feeds.json`, the dead `Ctrl-c` arm and the direct `unicode-width`
-    dependency are gone.
-  - All test programs come from one `fake_program`.
 
 ## Open work
 
 The maintainer tests youtr until the end of 2026.
 
-- **The crate plan.** Phase 4 is done in youtr. The maintainer dropped phase 5 on 2026-11-20:
-  tuilibr stays a private repository, and youtr keeps the path dependency on `../tuilibr`. A
-  new shared part comes as a request of the crate session.
-- **Worker worktrees and the path dependency.** A herdr worker builds in
-  `~/.herdr/worktrees/youtr/<branch>`, where `../tuilibr` does not resolve. Before the first
-  worker, the orchestrator makes one symlink `~/.herdr/worktrees/youtr/tuilibr` to
-  `~/Projects/dev/tuilibr`.
-
-The maintainer keeps the cap of 4 MB of new pixels per update (decision of 2026-11-11). With
-the self check off, a transfer stays silent (`q=2`). A placement that the terminal drops
-without an answer stays gone until the picture moves. The picture module of the crate owns that case.
+- If the terminal drops a placement without an answer, the placement stays gone until the
+  picture moves. The picture module of the crate owns that case.
+- A herdr worker builds in `~/.herdr/worktrees/youtr/<branch>`, where `../tuilibr` does not
+  resolve. Before the first worker, the orchestrator makes one symlink
+  `~/.herdr/worktrees/youtr/tuilibr` to `~/Projects/dev/tuilibr`.

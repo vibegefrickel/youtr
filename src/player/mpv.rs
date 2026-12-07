@@ -95,7 +95,7 @@ fn spawn_mpv(
             }
         };
         if let Some((mut source, mut group)) = source {
-            // A yt-dlp that ended gave its group id free, so the kill must not hit it.
+            // The system can reuse the group id of an ended yt-dlp, so the kill must not hit it.
             if source.try_wait().is_ok_and(|status| status.is_some()) {
                 group.disarm();
             }

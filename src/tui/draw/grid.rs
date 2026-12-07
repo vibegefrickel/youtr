@@ -155,8 +155,7 @@ fn draw_cell(
     state: &CellState,
     now: Timestamp,
 ) {
-    // The cursor shows only in the focused grid, so only one pane shows a selection frame. The
-    // frame takes the accent of the shared frame, like every highlight of the active state.
+    // The cursor shows only in the focused grid, so only one pane shows a selection frame.
     let border = if state.focused {
         frame::accent_bold()
     } else {

@@ -131,7 +131,7 @@ impl Task {
 struct HttpStatus(reqwest::StatusCode);
 
 impl HttpStatus {
-    /// 404 and 410 say that the URL is dead. Another status can pass.
+    /// 404 and 410 mark a dead URL. Another status can be temporary.
     fn gone(&self) -> bool {
         matches!(
             self.0,
@@ -148,7 +148,7 @@ impl std::fmt::Display for HttpStatus {
 
 impl std::error::Error for HttpStatus {}
 
-/// The key of the dark copy of `key`. A box key wraps it: `<key>:dim:box-<width>x<height>`.
+/// The key of the dimmed copy of `key`. A box key wraps it: `<key>:dim:box-<width>x<height>`.
 pub(crate) fn dimmed_key(key: &str) -> String {
     format!("{key}{DIM_SUFFIX}")
 }
@@ -259,8 +259,8 @@ fn decode(path: &Path, look: &Look) -> Result<Bitmap> {
     })
 }
 
-/// Nothing else deletes a thumbnail file, so the files of videos past the cap of the store go
-/// here.
+/// Only this function deletes thumbnail files. It also removes the files of the videos past
+/// the cap of the store.
 pub(super) fn delete_stale(dir: &Path, now: SystemTime) {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,

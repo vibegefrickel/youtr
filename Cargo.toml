@@ -47,7 +47,7 @@ private_intra_doc_links = "allow"
 unescaped_backticks = "warn"
 missing_crate_level_docs = "warn"
 
-# Cargo checks the dependencies that no target uses. It never checks `[dev-dependencies]`;
+# Cargo checks the dependencies that no target uses. It never checks `[dev-dependencies]`.
 # `just audit` runs cargo-shear for those.
 [lints.cargo]
 unused_dependencies = "deny"

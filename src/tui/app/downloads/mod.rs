@@ -96,7 +96,6 @@ impl Downloads {
             .filter(|video| self.waits(video))
             .collect();
         self.queue = automatic;
-        // The videos of `d` come before the automatic ones, in their order.
         let wanted: Vec<VideoId> = self
             .wanted
             .iter()

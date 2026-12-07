@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use crate::tui::frame;
 
 /// How often a channel uploads, from `count` videos between `oldest` and `newest`. A rate
-/// tells more about a channel than the count of videos that the store happens to keep.
+/// tells more about a channel than the count of videos that the store keeps.
 pub(crate) fn rhythm(count: usize, oldest: Timestamp, newest: Timestamp) -> Option<String> {
     const DAY: i64 = 24;
     let gaps = i64::try_from(count.checked_sub(1)?).ok()?;

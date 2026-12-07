@@ -9,13 +9,12 @@ youtr draws pictures through the Kitty graphics protocol. The maintainer tests i
 [Ghostty](https://ghostty.org/).
 
 **Status:** youtr is in development and has no release. No release comes before Q1 2027. To
-get youtr, clone the repository and build it, as the next section shows. `docs/PLAN.md` holds
-the plan.
+get youtr, clone the repository and build it. `docs/PLAN.md` holds the plan.
 
 ## Install
 
-You need macOS on Apple Silicon, Rust (through rustup), just, yt-dlp and mpv. youtr lists and
-downloads the videos with `yt-dlp` and plays them in `mpv`. It starts both from your `PATH`:
+You need macOS on Apple Silicon, Rust (through rustup), just, yt-dlp and mpv. youtr starts
+`yt-dlp` and `mpv` from your `PATH`:
 
 ```sh
 brew install rustup just yt-dlp mpv
@@ -25,10 +24,10 @@ just install
 ```
 
 youtr builds against the library crate `tuilibr`, which must sit next to it as `../tuilibr`.
-The crate is not public today, so the build works only with access to it.
+The crate is not public, so the build works only with access to it.
 
 `just install` builds a release binary and copies it to `~/.local/bin/youtr`. Set `PREFIX` to
-install into another prefix. `just uninstall` removes the binary again.
+install into another prefix. `just uninstall` removes the binary.
 
 ## Usage
 
@@ -111,7 +110,7 @@ name = "Veritasium"
 
 ```sh
 brew install cargo-nextest cargo-deny cargo-llvm-cov
-just          # format check, clippy, tests, rustdoc and cargo deny
+just          # format check, clippy, tests, rustdoc, cargo deny and the audit
 just run      # build and start the TUI
 just --list   # all recipes
 ```

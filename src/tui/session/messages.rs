@@ -93,7 +93,7 @@ impl Session {
     }
 
     /// A dead avatar URL leaves the store, so the next start or `r` fetches the channel page
-    /// again. An avatar of `channels.toml` stays: the page would not replace it.
+    /// again. An avatar of `channels.toml` stays, because the page does not replace it.
     fn forget_avatar(&mut self, url: &str) -> bool {
         let named = self
             .channels

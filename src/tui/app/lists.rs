@@ -61,7 +61,8 @@ impl App {
             .filter(|video| self.shown_and_unwatched(video))
     }
 
-    /// The one rule for the counts, the marks and the downloads.
+    /// The one rule for the counts, the marks and the downloads: the grid shows the video, and
+    /// the user did not watch it.
     fn shown_and_unwatched(&self, video: &Video) -> bool {
         !self.store.watched.contains(&video.id) && !self.not_out_yet.contains(&video.id)
     }
@@ -91,8 +92,7 @@ impl App {
         self.shown_unwatched(feed).count()
     }
 
-    /// One rule for the counts, the marks and the downloads: the grid shows the video, and the
-    /// user did not watch it.
+    /// The full-length videos of the feed under the rule of `shown_and_unwatched`.
     pub(crate) fn shown_unwatched<'a>(
         &'a self,
         feed: &'a ChannelFeed,

@@ -43,7 +43,7 @@ impl Paths {
         Self::from_dirs(AppDirs::below(root, home))
     }
 
-    /// youtr has no folder for data that it cannot fetch again, so it drops that folder.
+    /// youtr has no data folder, because it keeps no data that it cannot fetch again.
     fn from_dirs(dirs: AppDirs) -> Self {
         Self {
             config_dir: dirs.config,
