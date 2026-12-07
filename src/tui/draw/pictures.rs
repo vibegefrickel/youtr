@@ -26,7 +26,7 @@ pub(crate) trait Pictures {
     fn picture_cached(&mut self, key: &str) -> bool;
     /// Stores a rendered stand-in under its own key.
     fn insert_picture(&mut self, key: String, bitmap: Bitmap);
-    /// The colours of the terminal theme, for a rendered stand-in.
+    /// The colors of the terminal theme, for a rendered stand-in.
     fn palette(&self) -> Palette;
     /// Puts the picture on these cells in the frame that the TUI draws now.
     fn place(&mut self, key: &str, cells: Rect);

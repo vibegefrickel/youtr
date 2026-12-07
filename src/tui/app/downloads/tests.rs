@@ -66,12 +66,15 @@ fn the_rebuild_keeps_the_video_of_enter_in_front() {
     }];
     app.downloads.request(VideoId::new("UC2-0"));
     app.downloads.request(VideoId::new("UC1-0"));
+    let before = app.downloads.queue.clone();
     app.rebuild_queue(7, Timestamp::now());
     assert_eq!(
         app.downloads.queue,
-        [VideoId::new("UC1-0")],
-        "watched, but asked for"
+        [VideoId::new("UC1-0"), VideoId::new("UC2-0")],
+        "watched, but asked for, and the earlier Enter stays as a d"
     );
+    assert_eq!(app.downloads.queue, before, "the rebuild changes nothing");
+    app.downloads.cancel(&VideoId::new("UC1-0"));
     app.downloads.request(VideoId::new("UC2-0"));
     app.rebuild_queue(0, Timestamp::now());
     assert_eq!(

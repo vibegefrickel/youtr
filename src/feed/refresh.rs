@@ -278,7 +278,7 @@ mod tests {
         assert_eq!(videos(BAD), 0);
     }
 
-    /// The listed video of the fake yt-dlp is newer than every stored one, so the cap cuts the
+    /// The listed video of the fake yt-dlp is newer than every stored one. The cap cuts the
     /// oldest stored video, and its mark leaves watched.json.
     #[tokio::test]
     async fn the_once_run_drops_the_marks_of_the_cut_videos() {

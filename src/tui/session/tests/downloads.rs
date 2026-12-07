@@ -141,7 +141,10 @@ async fn a_download_reports_its_progress_and_the_file() {
     session.config.yt_dlp = fake_program(
         dir.path(),
         "yt-dlp",
-        &format!("echo 'youtr-progress  50.0% x'\necho '{}'", file.display()),
+        &format!(
+            "echo 'youtr-progress  50.0% x'\necho 'youtr-file {}'",
+            file.display()
+        ),
     );
     session.app.downloads.request(VideoId::new("UC1-1"));
     assert!(session.start_next_download());

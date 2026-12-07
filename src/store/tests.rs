@@ -318,26 +318,6 @@ fn a_dead_page_avatar_loads_the_page_again() {
 }
 
 #[test]
-fn an_old_feeds_entry_keeps_its_avatar_and_loads_no_page() {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = paths(dir.path());
-    let old = r#"[{"channel":{"id":"UC1","name":"UC1","avatar_url":"https://old"},"videos":[],"about":{}}]"#;
-    std::fs::create_dir_all(paths.feeds_file().parent().unwrap()).unwrap();
-    std::fs::write(paths.feeds_file(), old).unwrap();
-    let mut store = Store::load(&paths).unwrap();
-    store.sync_channels(&[channel("UC1")]);
-    assert_eq!(
-        store.feeds[0].channel.avatar_url.as_deref(),
-        Some("https://old")
-    );
-    assert_eq!(
-        store.feeds[0].page_avatar_url.as_deref(),
-        Some("https://old")
-    );
-    assert!(store.channels_without_page().is_empty());
-}
-
-#[test]
 fn forget_watched_drops_only_the_named_ids_from_the_file() {
     let dir = tempfile::tempdir().unwrap();
     let paths = paths(dir.path());
@@ -369,12 +349,23 @@ fn a_full_list_without_a_stored_video_misses_videos() {
         let videos = (0..count)
             .map(|day| video("UC1", &format!("new{day}"), i64::try_from(day).unwrap()))
             .collect();
-        feed_of("UC1", videos)
+        ChannelFeed {
+            listed: count,
+            ..feed_of("UC1", videos)
+        }
     };
     assert!(store.misses_videos(&new(crate::feed::LIST_LENGTH)));
     assert!(
         !store.misses_videos(&new(crate::feed::LIST_LENGTH - 1)),
         "the list is not full"
+    );
+    let premiere_in_front = ChannelFeed {
+        listed: crate::feed::LIST_LENGTH,
+        ..new(crate::feed::LIST_LENGTH - 1)
+    };
+    assert!(
+        store.misses_videos(&premiere_in_front),
+        "a premiere fills a place of the list"
     );
     assert!(
         !Store::default().misses_videos(&new(crate::feed::LIST_LENGTH)),

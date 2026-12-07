@@ -20,9 +20,9 @@ pub(crate) fn downloaded_ids(download_dir: &Path) -> HashSet<VideoId> {
     video_files(download_dir).map(|(id, _)| id).collect()
 }
 
-/// Erases what stopped yt-dlp runs of the videos leave: `.part` and `.ytdl` files, the single
-/// streams before the merge and the temp file of the merge. A finished video file and a
-/// thumbnail stay. One directory read serves all videos. Returns the erased count.
+/// Erases what stopped yt-dlp runs of the videos leave. These are the `.part` and `.ytdl`
+/// files, the single streams before the merge and the temp file of the merge. A finished video
+/// file and a thumbnail stay. One directory read serves all videos. Returns the erased count.
 pub(crate) fn erase_partial(download_dir: &Path, videos: &[VideoId]) -> usize {
     files(download_dir)
         .filter(|path| {

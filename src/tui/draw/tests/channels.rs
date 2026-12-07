@@ -27,7 +27,7 @@ fn a_long_name_never_cuts_the_unwatched_pill() {
     let buffer = terminal.backend().buffer();
     let pill = &buffer[(22, 5)];
     assert_eq!(pill.symbol(), "0");
-    // The unread pill is black on the normal green, also on the selected row.
+    // The unwatched pill is black on the normal green, also on the selected row.
     assert_eq!(pill.bg, Color::Green);
     assert_eq!(pill.fg, Color::Black);
     assert!(

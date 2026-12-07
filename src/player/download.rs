@@ -18,9 +18,11 @@ use crate::{
     player::{mpv::format_arguments, outcome::Run},
 };
 
-/// The line prefixes of the progress template and of the live status `--print`.
+/// The line prefixes of the progress template, of the live status `--print` and of the file
+/// path. A `--print` of the user config prints other lines, and youtr ignores them.
 const PROGRESS_PREFIX: &str = "youtr-progress ";
 const STATUS_PREFIX: &str = "youtr-status ";
+const FILE_PREFIX: &str = "youtr-file ";
 /// The last stderr lines go into the error.
 const STDERR_LINES: usize = 20;
 
@@ -74,9 +76,8 @@ pub(crate) async fn download(
                     percent,
                 }));
             }
-        } else if !line.trim().is_empty() {
-            // `--print` makes yt-dlp quiet, so the only other line is the file path.
-            run.path = Some(PathBuf::from(line));
+        } else if let Some(path) = line.strip_prefix(FILE_PREFIX) {
+            run.path = Some(PathBuf::from(path));
         }
     }
     let status = child.wait().await.context("wait for yt-dlp")?;
@@ -142,7 +143,7 @@ fn yt_dlp_arguments(config: &Config, dir: &Path, video: &VideoId) -> Vec<String>
         "--part".to_owned(),
         "--no-playlist".to_owned(),
         // A running live stream records for hours, and an upcoming premiere fails. yt-dlp joins
-        // several `--match-filter` with OR, so a filter of the user would open this one.
+        // several `--match-filter` with OR, so a filter of the user lets a live stream pass.
         "--break-match-filters".to_owned(),
         "!is_live & live_status!=is_upcoming".to_owned(),
         "--newline".to_owned(),
@@ -161,7 +162,7 @@ fn yt_dlp_arguments(config: &Config, dir: &Path, video: &VideoId) -> Vec<String>
         "--print".to_owned(),
         format!("pre_process:{STATUS_PREFIX}%(live_status)s"),
         "--print".to_owned(),
-        "after_move:filepath".to_owned(),
+        format!("after_move:{FILE_PREFIX}%(filepath)s"),
         video.url(),
     ]);
     args
@@ -213,7 +214,7 @@ mod tests {
                 "--print",
                 "pre_process:youtr-status %(live_status)s",
                 "--print",
-                "after_move:filepath",
+                "after_move:youtr-file %(filepath)s",
                 "https://www.youtube-nocookie.com/embed/abc123",
             ]
         );
@@ -236,7 +237,8 @@ mod tests {
             "yt-dlp",
             &format!(
                 "echo 'youtr-progress  42.3% 00:51'\necho 'youtr-progress 100% NA'\n\
-                 echo 'youtr-progress   3.0% 00:02'\necho 'youtr-progress 100% NA'\necho '{}'\n",
+                 echo 'youtr-progress   3.0% 00:02'\necho 'youtr-progress 100% NA'\n\
+                 echo 'a title of a user --print'\necho 'youtr-file {}'\n",
                 output.display()
             ),
         );

@@ -136,6 +136,10 @@ pub(crate) struct ChannelFeed {
     /// `channels.toml` if it names one, else this one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) page_avatar_url: Option<String>,
+    /// The entries of the last list, with the premieres and the new videos without a date that
+    /// `videos` leaves out. Only the gap check of a merge reads it, so the store does not keep it.
+    #[serde(skip)]
+    pub(crate) listed: usize,
 }
 
 /// The facts of the channel page that the yt-dlp list does not name, for the header of the grid.
@@ -164,6 +168,7 @@ impl ChannelFeed {
             fetched_at: None,
             about: None,
             page_avatar_url: None,
+            listed: 0,
         }
     }
 

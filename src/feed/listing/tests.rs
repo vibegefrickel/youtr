@@ -151,6 +151,14 @@ async fn a_failed_date_run_names_its_reason_and_keeps_the_dates_that_came() {
     assert!(fetched.feed.videos.is_empty(), "new videos wait for a date");
     let error = fetched.date_error.unwrap_or_default();
     assert!(error.contains("not a bot"), "{error}");
+    // A byte that is not UTF-8 in stderr keeps the reason.
+    let broken = "printf '\\377 warning\\nERROR: blocked\\n' >&2; exit 1";
+    let config = scripted_yt_dlp(dir.path(), list, broken);
+    let fetched = fetch(&config, "https://site", &channel(), &HashMap::new())
+        .await
+        .unwrap();
+    let error = fetched.date_error.unwrap_or_default();
+    assert!(error.contains("ERROR: blocked"), "{error}");
     let one = format!("printf 'aaaaaaaaaaa\\t1793640048\\tnot_live\\n'; {bot}");
     let config = scripted_yt_dlp(dir.path(), list, &one);
     let fetched = fetch(&config, "https://site", &channel(), &HashMap::new())
@@ -229,12 +237,13 @@ async fn lists_a_real_channel() {
 #[test]
 fn a_list_in_an_unknown_format_is_an_error_and_an_empty_list_is_not() {
     assert!(
-        read_list("").unwrap().is_empty(),
+        read_list("").unwrap() == (Vec::new(), 0),
         "a channel without videos"
     );
     let error = read_list("Some new line format of yt-dlp\n").unwrap_err();
     assert!(error.to_string().contains("no list line"), "{error}");
-    // A members-only entry is readable and only stays out of the list.
+    // A members-only entry is readable and only stays out of the list. It still counts, so the
+    // gap check sees a full list.
     let members = "abcdefghijk\t600\tsubscriber_only\tnot_live\tNA\tTitle\n";
-    assert!(read_list(members).unwrap().is_empty());
+    assert_eq!(read_list(members).unwrap(), (Vec::new(), 1));
 }

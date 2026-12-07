@@ -114,7 +114,7 @@ impl Pictures for FakePictures {
     }
 }
 
-/// Draws a screen with two channels and returns the terminal and the app.
+/// A drawn screen with two channels.
 fn drawn_screen(width: u16, height: u16) -> (Terminal<TestBackend>, App) {
     let mut store = Store::default();
     store.merge(feed("UC1", "Alpha", 4, 1));

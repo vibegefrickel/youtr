@@ -47,7 +47,7 @@ impl App {
         self.ask_marks(videos);
     }
 
-    /// The middle click asks first when the mark erases a file, as `W` does. A slip of the
+    /// When the mark erases a file, the middle click asks first, as `W` does. A slip of the
     /// wheel button must not erase a download.
     pub(crate) fn click_watched(&mut self) -> Option<Command> {
         let video = &self.selected_video()?.id;

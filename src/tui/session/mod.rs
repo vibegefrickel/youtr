@@ -137,8 +137,8 @@ impl Session {
     }
 
     /// The loop draws after each event that can change the screen. It draws at each full minute
-    /// for the clock of the status bar. It also draws while pictures wait for a flush, after the
-    /// terminal lost a picture, and when a held loss ends. When `shutdown` ends (SIGTERM or
+    /// for the clock of the status bar. It also draws in three cases: pictures wait for a flush,
+    /// the terminal lost a picture, or a held loss ends. When `shutdown` ends (SIGTERM or
     /// SIGHUP), the loop quits as `q` does, so the caller restores the terminal. A test feeds the
     /// events and reads the output.
     async fn run_loop<B: Backend<Error = io::Error> + io::Write>(

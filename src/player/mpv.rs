@@ -58,8 +58,8 @@ pub(crate) fn stream(
     spawn_mpv(config, &arguments, input, Some(source), video, tx)
 }
 
-/// The arguments of the config, and `STREAM_FORMAT` if they pick no format. Without a format,
-/// yt-dlp takes the best video, up to 8K.
+/// The arguments of the config. If they pick no format, `STREAM_FORMAT` follows them. Without a
+/// format, yt-dlp takes the best video, up to 8K.
 pub(super) fn format_arguments(config: &Config) -> Vec<String> {
     let mut args = config.yt_dlp_args.clone();
     if !args.iter().any(|arg| picks_format(arg)) {

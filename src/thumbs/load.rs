@@ -46,7 +46,7 @@ pub(super) struct Task {
 impl Task {
     /// Hands the result to the store first, so the draw after the message finds it.
     pub(super) async fn run(self) {
-        let key = self.key().to_owned();
+        let key = self.loader.key().to_owned();
         let (image, message) = match self.load().await {
             Ok(image) => (Some(image), Msg::ThumbReady { key: key.clone() }),
             Err(error) => {
@@ -70,15 +70,10 @@ impl Task {
         }
     }
 
-    /// The key of the picture that this task loads.
-    fn key(&self) -> &str {
-        self.loader.key()
-    }
-
     /// The cache file wins over the network. youtr erases a file that does not decode, so the
     /// next start downloads it again.
     async fn load(&self) -> Result<Bitmap> {
-        let (file_key, look) = parse_key(self.key());
+        let (file_key, look) = parse_key(self.loader.key());
         let path = self.dir.join(format!("{file_key}.jpg"));
         if tokio::fs::metadata(&path).await.is_err() {
             self.download(&path).await?;
@@ -116,7 +111,7 @@ impl Task {
         // One temporary name per key, so no two loads write the same temporary file.
         let temporary = self
             .dir
-            .join(format!("{}.tmp", self.key().replace(':', ".")));
+            .join(format!("{}.tmp", self.loader.key().replace(':', ".")));
         tokio::fs::write(&temporary, &bytes)
             .await
             .with_context(|| format!("write {}", temporary.display()))?;

@@ -115,7 +115,7 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
 }
 
 /// The color of the mode block names the mode without the text. The colors come only from the
-/// 16-colour palette, so the theme of the terminal picks the shades.
+/// 16-color palette, so the theme of the terminal picks the shades.
 const fn mode_color(mode: Mode) -> Color {
     match mode {
         Mode::Normal => Color::Red,

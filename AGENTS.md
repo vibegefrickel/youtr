@@ -6,8 +6,8 @@ first. Then read `docs/PLAN.md` for the design and the open work.
 ## What this is
 
 youtr is a terminal browser for the YouTube channels that you follow, written in Rust. It lists
-the full-length videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads a
-selected video with yt-dlp and plays the file in mpv. yt-dlp is required: youtr has no other
+the full-length videos of each channel with yt-dlp and shows them as a thumbnail grid. It
+downloads a selected video with yt-dlp and plays the file in mpv. yt-dlp is required: youtr has no other
 source for the videos.
 
 - youtr is a viewer. The TUI adds and edits no channel. `:delete` removes the selected channel
@@ -85,7 +85,7 @@ relative `XDG_*_HOME` counts as unset.
 ### Tests
 
 - Unit tests sit next to the code in a `tests` module. A large `tests` module goes into its own
-  file `tests.rs` (`#[cfg(test)] mod tests;`), and the module becomes a directory: `name/mod.rs`
+  file `tests.rs` (`#[cfg(test)] mod tests;`). The module then becomes a directory: `name/mod.rs`
   holds the code and `name/tests.rs` the tests. clippy (`self_named_module_files`) rejects a
   `name.rs` next to a `name/` directory. If the tests grow past about 300 lines, split them into
   a `tests/` directory: `mod.rs` holds the shared helpers, and each topic gets one file. Fixture
@@ -132,8 +132,8 @@ docs/PLAN.md       the handoff, the facts, the design and the open work
   checks `[dev-dependencies]`. `just audit` runs cargo-shear for those.
 - The TUI owns stdout. Never print. Use `tracing`.
 - The frame, the picture module, the terminal session, the text field and the time texts come
-  from the crate `tuilibr`: `pub(crate) use tuilibr::frame;` in `src/tui/mod.rs` and
-  `pub(crate) use tuilibr::{pictures, terminal};` in `src/main.rs`.
+  from the crate `tuilibr`. `src/tui/mod.rs` has `pub(crate) use tuilibr::frame;`, and
+  `src/main.rs` has `pub(crate) use tuilibr::{pictures, terminal};`.
   - `tuilibr::time` gives the age, the video length, the bar time and the minute clock.
     `src/tui/format.rs` keeps only the rhythm and the cut title.
   - `terminal::Session` enters and restores the terminal. `terminal::start::query` asks the
@@ -147,10 +147,10 @@ docs/PLAN.md       the handoff, the facts, the design and the open work
   `sips`. youtr turns none of them on. The dev-dependency turns on `test-support`, which builds
   the test-only items of the module such as `Screen::self_checks`. A `#[cfg(test)]` item of the
   crate is invisible to the tests of youtr.
-- `frame::accent()` is the one colour of everything active: the bright white of the palette.
+- `frame::accent()` is the one color of everything active: the bright white of the palette.
   A highlight of the active state goes through `frame::selection()`, `unfocused_selection()`,
-  `pill()`, `selected_pill()` or `accent()`, never through an own colour literal. A test asserts
-  `frame::accent()`, never a colour name.
+  `pill()`, `selected_pill()` or `accent()`, never through an own color literal. A test asserts
+  `frame::accent()`, never a color name.
 - `ThumbCache::new` sets the app name of the picture module, because every part of the module
   that reads the name runs behind the cache. The thumbnail cache key, the thread names and the
   temp files carry it, also in the tests. Without the call, the key says `tuilibr`.

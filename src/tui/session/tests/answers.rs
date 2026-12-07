@@ -192,7 +192,7 @@ async fn a_drawn_frame_sends_the_stand_in_through_the_cache() {
     let mut session = session(dir.path(), true);
     session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
     let (mut thumbs, _messages) = thumbs(dir.path());
-    // The cache files stop a download from youtube.com, also when a load task runs.
+    // The cache files stop a download from youtube.com, also during a load task.
     for id in ["UC1-0", "UC1-1"] {
         std::fs::write(dir.path().join(format!("{id}.jpg")), FIXTURE).unwrap();
     }

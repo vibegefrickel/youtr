@@ -58,7 +58,7 @@ pub(super) async fn fetch(
     channel: &Channel,
     known: &HashMap<VideoId, Timestamp>,
 ) -> anyhow::Result<Fetched> {
-    let listed = list(config, base, channel).await?;
+    let (listed, count) = list(config, base, channel).await?;
     let since = Timestamp::now() - SignedDuration::from_hours(24 * EXACT_DAYS);
     let new: Vec<&VideoId> = listed
         .iter()
@@ -95,13 +95,18 @@ pub(super) async fn fetch(
     videos.sort_by_key(|video| std::cmp::Reverse(video.published));
     let mut feed = ChannelFeed::new(channel.clone());
     feed.videos = videos;
+    feed.listed = count;
     feed.fetched_at = Some(Timestamp::now());
     Ok(Fetched { feed, date_error })
 }
 
-/// The newest entries of the `/videos` tab. A channel without that tab is an error, so the
-/// channel fails in this round.
-async fn list(config: &Config, base: &str, channel: &Channel) -> anyhow::Result<Vec<Listed>> {
+/// The newest entries of the `/videos` tab and the count of all entries. A channel without that
+/// tab is an error, so the channel fails in this round.
+async fn list(
+    config: &Config,
+    base: &str,
+    channel: &Channel,
+) -> anyhow::Result<(Vec<Listed>, usize)> {
     let url = format!("{}/videos", channel.id.page_url(base));
     let length = LIST_LENGTH.to_string();
     let arguments = [
@@ -124,10 +129,11 @@ async fn list(config: &Config, base: &str, channel: &Channel) -> anyhow::Result<
     read_list(&String::from_utf8_lossy(&output.stdout))
 }
 
-/// The entries of the list output. A channel without videos prints nothing. Lines that all miss
-/// the format of the `--print` template mean a change of yt-dlp or YouTube, so the round shows an
-/// error and does not show an empty channel as fresh.
-fn read_list(stdout: &str) -> anyhow::Result<Vec<Listed>> {
+/// The entries of the list output. A channel without videos prints nothing. If no line has the
+/// format of the `--print` template, yt-dlp or YouTube changed. The round then shows an error,
+/// not an empty channel as fresh. The count holds the entries that are not out yet too, so the
+/// gap check of the store knows a full list.
+fn read_list(stdout: &str) -> anyhow::Result<(Vec<Listed>, usize)> {
     let lines: Vec<&str> = stdout
         .lines()
         .filter(|line| !line.trim().is_empty())
@@ -135,13 +141,14 @@ fn read_list(stdout: &str) -> anyhow::Result<Vec<Listed>> {
     let readable = |line: &&str| {
         line.splitn(6, '\t').count() == 6 && line.split('\t').next().is_some_and(is_video_id)
     };
-    if !lines.is_empty() && !lines.iter().any(readable) {
+    let count = lines.iter().copied().filter(readable).count();
+    if !lines.is_empty() && count == 0 {
         bail!(
             "yt-dlp printed no list line that youtr can read: {}",
             lines[0]
         );
     }
-    Ok(lines.into_iter().filter_map(parse_listed).collect())
+    Ok((lines.into_iter().filter_map(parse_listed).collect(), count))
 }
 
 /// The publish dates of the videos that are out. A premiere or a stream waits for a later round.
@@ -197,10 +204,13 @@ async fn details(
         .with_context(|| start_hint(config))?;
     let stdout = child.stdout.take().context("yt-dlp stdout is not piped")?;
     let mut stderr = child.stderr.take().context("yt-dlp stderr is not piped")?;
+    // Bytes, because a byte that is not UTF-8 fails `read_to_string` and loses the reason.
     let stderr = tokio::spawn(async move {
-        let mut text = String::new();
-        drop(stderr.read_to_string(&mut text).await);
-        text
+        let mut bytes = Vec::new();
+        if let Err(error) = stderr.read_to_end(&mut bytes).await {
+            tracing::debug!(%error, "read the stderr of yt-dlp");
+        }
+        String::from_utf8_lossy(&bytes).into_owned()
     });
     let mut found = HashMap::new();
     let read = async {
@@ -269,8 +279,8 @@ fn start_hint(config: &Config) -> String {
 
 /// `<id>\t<duration>\t<availability>\t<live_status>\t<timestamp>\t<title>`. A line without a
 /// valid video id is not an entry. A video for the members first, an announced premiere and a
-/// running stream are not out yet, so they need no date call in every round. The list marks a
-/// members-only video as `subscriber_only` (measured on 2026-11-08).
+/// running stream are not out yet. They stay out, so no round spends a date call on them. The
+/// list marks a members-only video as `subscriber_only` (measured on 2026-11-08).
 fn parse_listed(line: &str) -> Option<Listed> {
     let mut parts = line.splitn(6, '\t');
     let id = parts.next().filter(|id| is_video_id(id))?;

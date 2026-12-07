@@ -161,8 +161,8 @@ impl Channels {
     }
 }
 
-/// The ids of all `[[channel]]` tables in file order, so an edit of the text can prove that it
-/// changed only the tables that it meant to change.
+/// The ids of all `[[channel]]` tables in file order. With them, an edit of the text proves that
+/// it changed only its own tables.
 fn table_ids(path: &Path, text: &str) -> anyhow::Result<Vec<ChannelId>> {
     let channels: Channels =
         toml::from_str(text).with_context(|| format!("parse {}", path.display()))?;
@@ -192,7 +192,7 @@ fn without_table(text: &str, channel: &ChannelId) -> Option<String> {
         line.starts_with("id") && quoted.iter().any(|id| line.contains(id.as_str()))
     };
     (0..lines.len())
-        .filter(|&index| lines[index].trim() == "[[channel]]")
+        .filter(|&index| is_channel_header(lines[index]))
         .find_map(|header| {
             let mut end = (header + 1..lines.len())
                 .find(|&index| lines[index].trim_start().starts_with('['))
@@ -218,6 +218,13 @@ fn without_table(text: &str, channel: &ChannelId) -> Option<String> {
             }
             Some([&lines[..start], &lines[end..]].concat().concat())
         })
+}
+
+/// TOML allows a comment after the header and blanks inside the brackets, as in
+/// `[[ channel ]] # music`.
+fn is_channel_header(line: &str) -> bool {
+    let header = line.split('#').next().unwrap_or_default();
+    header.replace([' ', '\t'], "").trim_end() == "[[channel]]"
 }
 
 #[cfg(test)]
@@ -400,6 +407,13 @@ mod tests {
         let text =
             format!("# My YouTube channels\n[[channel]]\nid = \"{ID}\"\nname = \"X\"\n{rest}");
         assert_eq!(remove_from(&text), format!("# My YouTube channels\n{rest}"));
+    }
+
+    #[test]
+    fn remove_finds_a_header_with_a_comment_or_blanks() {
+        let rest = "[[channel]]\nid = \"UCyyyyyyyyyyyyyyyyyyyyyy\"\nname = \"Y\"\n";
+        let text = format!("[[ channel ]] # music\nid = \"{ID}\"\nname = \"X\"\n{rest}");
+        assert_eq!(remove_from(&text), rest);
     }
 
     #[test]

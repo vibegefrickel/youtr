@@ -31,8 +31,8 @@ use crate::{
     tui::session::Session,
 };
 
-/// The modes of the terminal for the run: the mouse for the clicks and the wheel, the focus
-/// reports so the loop sends the pictures again when youtr gets the focus back.
+/// The modes of the terminal for the run: the mouse for the clicks and the wheel, and the focus
+/// reports. When youtr gets the focus back, the loop sends the pictures again.
 const MODES: Modes = Modes {
     mouse: true,
     focus_reports: true,

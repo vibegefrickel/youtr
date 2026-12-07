@@ -13,9 +13,10 @@ pub(super) const MAX_VIDEOS: usize = 100;
 
 impl Store {
     /// A full list without a stored video of the channel leaves a gap: the channel uploaded
-    /// more videos since the last round than one list holds. The round cannot get them.
+    /// more videos since the last round than one list holds. The round cannot get them. A
+    /// premiere or a new video without a date fills a place in the list too.
     pub(crate) fn misses_videos(&self, feed: &ChannelFeed) -> bool {
-        feed.videos.len() >= LIST_LENGTH
+        feed.listed >= LIST_LENGTH
             && self
                 .feeds
                 .iter()

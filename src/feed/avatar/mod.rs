@@ -22,7 +22,7 @@ const METADATA: &str = "\"channelMetadataRenderer\":";
 /// A channel page loads in 0.5 to 0.9 s. A slow answer must not hold the pass forever.
 const PAGE_TIMEOUT: Duration = Duration::from_secs(20);
 /// The pixel size of the avatar. The header draws it up to 4 rows high, about 160 pixels on a
-/// Retina screen, so a smaller avatar gets soft when the terminal scales it up.
+/// Retina screen. The terminal scales a smaller avatar up, and it gets soft.
 const AVATAR_SIZE: u32 = 176;
 
 /// Sends `Msg::PageFound` for each channel. A failure goes to the log only, because the

@@ -120,10 +120,18 @@ impl Downloads {
 
     /// `Enter` on a video without a file: the video goes to the front of the queue. When its
     /// download is done, the video plays. `Enter` also retries a failed or cancelled download.
+    /// An earlier `Enter` that still waits keeps its download as a `d`, so a rebuild keeps it too.
     pub(crate) fn request(&mut self, video: VideoId) {
         self.failed.remove(&video);
         self.cancelled.remove(&video);
-        self.play_after = Some(video.clone());
+        if let Some(earlier) = self
+            .play_after
+            .replace(video.clone())
+            .filter(|earlier| *earlier != video && self.queue.contains(earlier))
+            && !self.wanted.contains(&earlier)
+        {
+            self.wanted.insert(0, earlier);
+        }
         if !self.is_running(&video) {
             self.queue.retain(|queued| *queued != video);
             self.queue.push_front(video);
@@ -155,7 +163,7 @@ impl Downloads {
     }
 
     /// A watched video or a video that is not out yet leaves the queue, the videos of `d` and
-    /// the play after its download, so it does not come back with every refresh round.
+    /// the play after its download. Then the next refresh round does not queue it again.
     pub(crate) fn forget(&mut self, videos: &[VideoId]) {
         self.wanted.retain(|wanted| !videos.contains(wanted));
         self.queue.retain(|queued| !videos.contains(queued));

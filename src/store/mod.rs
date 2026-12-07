@@ -19,8 +19,8 @@ use crate::{
     paths::Paths,
 };
 
-/// A feed of a channel that left `channels.toml` stays in the feeds file this long after its
-/// last list, so the channel comes back with its older videos.
+/// The days that the feed of a removed channel stays in the feeds file after its last list. A
+/// channel that comes back in that time gets its older videos back.
 const PARKED_DAYS: i64 = 90;
 
 #[derive(Debug, Default)]
@@ -91,11 +91,6 @@ impl Store {
                 match old.iter().position(|feed| feed.channel.id == channel.id) {
                     Some(index) => {
                         let mut feed = old.swap_remove(index);
-                        // A feeds file from before `page_avatar_url` keeps the page avatar in
-                        // `channel.avatar_url`. It moves one time, so no avatar goes blank.
-                        if feed.page_avatar_url.is_none() && channel.avatar_url.is_none() {
-                            feed.page_avatar_url = feed.channel.avatar_url.take();
-                        }
                         feed.channel = channel.clone();
                         // The avatar of `channels.toml` wins over the avatar of the page.
                         if feed.channel.avatar_url.is_none() {
