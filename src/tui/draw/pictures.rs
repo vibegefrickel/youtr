@@ -30,9 +30,10 @@ pub(crate) trait Pictures {
     fn palette(&self) -> Palette;
     /// Puts the picture on these cells in the frame that the TUI draws now.
     fn place(&mut self, key: &str, cells: Rect);
-    /// An overlay covers the screen: the frame that the TUI draws now shows no picture, and a
-    /// later `place` in this frame does nothing. The pictures still load.
-    fn hide(&mut self);
+    /// An overlay box covers a part of the screen: each picture of the frame that the TUI draws
+    /// now goes under the cells, so the box covers the pictures under it. Without a known
+    /// ground of the terminal, the frame shows no picture. The pictures still load.
+    fn cover(&mut self);
     /// The pixel size of one terminal cell.
     fn cell_size(&self) -> CellSize;
     /// Without the Kitty protocol, no picture comes, so a picture box only takes room.

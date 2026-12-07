@@ -19,7 +19,7 @@ fn flush(cache: &mut ThumbCache, key: &str) -> String {
 }
 
 /// Places `key` on the row `row` and flushes the frame. A new row moves the placement, so the
-/// placement goes out again. Only a placement asks for the errors, a transfer stays silent.
+/// placement goes out again.
 fn flush_at(cache: &mut ThumbCache, key: &str, row: u16) -> String {
     cache.place(key, Rect::new(0, row, 8, 3));
     let mut out = Vec::new();
@@ -39,9 +39,9 @@ async fn a_placement_asks_for_the_errors_with_the_self_check() {
     let dir = tempfile::tempdir().unwrap();
     let mut cache = checked(dir.path(), true, "a").await;
     assert!(cache.self_checks());
-    // The transfer stays silent, else the terminal answers each one with an `OK`.
+    // The transfer asks for the errors too, so the terminal reports a refused transfer.
     let out = flush(&mut cache, "a");
-    assert!(out.contains("a=T,q=2,"), "{out:?}");
+    assert!(out.contains("a=T,q=1,"), "{out:?}");
     let out = flush_at(&mut cache, "a", 4);
     assert!(out.contains("a=p,q=1,"), "{out:?}");
 }
@@ -51,7 +51,8 @@ async fn a_placement_stays_silent_without_the_self_check() {
     let dir = tempfile::tempdir().unwrap();
     let mut cache = checked(dir.path(), false, "a").await;
     assert!(!cache.self_checks());
-    flush(&mut cache, "a");
+    let out = flush(&mut cache, "a");
+    assert!(out.contains("a=T,q=2,"), "{out:?}");
     let out = flush_at(&mut cache, "a", 4);
     assert!(out.contains("a=p,q=2,"), "{out:?}");
     assert!(!out.contains("q=1"), "{out:?}");

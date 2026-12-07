@@ -2,23 +2,21 @@
 
 ## Handoff
 
-- Date: 2026-11-29
-- Commit: f9685c9
-- Done: the event loop wakes at `next_held_release()` of tuilibr (`7b700f3`). `run_loop` takes
-  the terminal and the event channel, so tests run it. Lines: 95.42 % (`715b2f6`, `6f34136`).
-- Done: the ponytail audit of the repository. 3 herdr workers fixed 11 findings, and the
-  automatic review approved them: lists `7d3b1e1`, player `62ca441`, store and session `0560d4b`.
-- Done: a video in two feeds counts once, also in the automatic download queue (`9b74c54`).
-- Decision: a "not out yet" video that leaves the list hands the cursor to the next video.
-- Decision: `ChannelFeed::page_avatar_url` stays in `src/model.rs`. It was a one-time exception
-  to the worker rules.
-- Skipped audit findings: the one-line App wrappers (dispatcher rule) and the
-  `kitty_protocol` trait impl.
-- Open (agent): none. No test covers the wake arm of a held loss or a real SIGTERM.
-- Open (user): make sure that YouTube lists a collaboration video on both
-  channels. If it does not, the fix for the double count does nothing.
-- Health: `just check` passes with 314 tests and 3 skipped on 2026-11-29. No open finding. No
-  live worker.
+- Date: 2026-12-07
+- Commit: 5830e59
+- Done: youtr follows the uncommitted tuilibr audit fixes. With the self check on, a transfer
+  asks for the errors (`q=1`). `src/thumbs/tests/self_check.rs` and this plan say so.
+- Done: `just check` passes against the uncommitted tuilibr tree. tuilibr-b0 has the result.
+- Open (agent): none.
+- Open (user): commit tuilibr first, then youtr (blocks nothing else). Without the tuilibr
+  commit, the youtr test fails on the committed crate.
+- Open (user): make sure that YouTube lists a collaboration video on both channels. If it
+  does not, the fix for the double count does nothing.
+- Done: the help and the downloads window cover the pictures (`cover()`) and hide them no
+  more. youtr draws no coloured ground over a picture, and it has no own `Clear` popup.
+- Open (user): test the help box and the downloads window in Ghostty.
+- Health: `just check` passes with 337 tests and 3 skipped on 2026-12-07. The review found
+  no finding to fix. No live worker.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
@@ -159,15 +157,21 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   synchronized update:
   - a new picture one time (`a=t`), as RGB, or as RGBA for a picture with transparent pixels,
     for example a box copy or a dimmed copy. One update sends at most 4 MB of new pixels. The
-    rest waits, and the loop draws again at once until no picture waits.
+    rest waits, and the loop draws again at once until no picture waits. With the self check
+    on, a transfer asks for the errors too (`q=1`), so the terminal reports a refused transfer.
   - a new or a moved placement (`a=p,c=,r=,C=1,q=1`). The terminal keeps a placement until a
     delete. With `q=1`, the terminal answers an error for a picture that it does not hold.
     The next frame then sends that picture again (the self check). A picture in several
     places, for example the newest video in `All` and in `Unwatched`, gets one placement id
     per place.
   - a removed placement (`d=i`)
-  - a picture that left the cache (`d=I`)
+  - a picture that left the cache (`d=I`), and after a clear, a resize or a lost picture,
+    each old id before the next transfer (`a=d,d=I`)
   - above 128 MB of stored pixels, the oldest pictures that are not on screen (`d=I`)
+
+  The help and the downloads window put each picture under the cells (`cover()`). The box has
+  the ground of the terminal from OSC 11, so it covers the pictures under it, and the other
+  pictures stay. Without an OSC 11 answer, the windows hide every picture.
 
   The terminal scales a picture to its cells. A resize places every picture again. When youtr gets
   the focus back, each picture goes out again at its next placement. The terminal or herdr can
@@ -636,6 +640,6 @@ The maintainer tests youtr until the end of 2026.
   worker, the orchestrator makes one symlink `~/.herdr/worktrees/youtr/tuilibr` to
   `~/Projects/dev/tuilibr`.
 
-The maintainer keeps the cap of 4 MB of new pixels per update (decision of 2026-11-11). A
-transfer stays silent (`q=2`), and a placement that the terminal drops without an answer
-stays gone until the picture moves. The picture module of the crate owns that case.
+The maintainer keeps the cap of 4 MB of new pixels per update (decision of 2026-11-11). With
+the self check off, a transfer stays silent (`q=2`). A placement that the terminal drops
+without an answer stays gone until the picture moves. The picture module of the crate owns that case.

@@ -38,7 +38,7 @@ mod windows;
 pub(crate) struct FakePictures {
     keys: Vec<String>,
     placed: Vec<(String, Rect)>,
-    /// An overlay hides the pictures of this frame, as `Placements::hide` does.
+    /// An overlay hides the pictures of this frame, as `Placements::cover` does without a ground.
     hidden: bool,
     /// `false` for a terminal without the Kitty protocol.
     shows_pictures: bool,
@@ -97,7 +97,7 @@ impl Pictures for FakePictures {
         }
     }
 
-    fn hide(&mut self) {
+    fn cover(&mut self) {
         self.placed.clear();
         self.hidden = true;
     }

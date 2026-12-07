@@ -246,9 +246,10 @@ impl Pictures for ThumbCache {
         self.pictures.place(key, cells);
     }
 
-    /// An overlay covers the screen, so the frame places no picture. The loads go on.
-    fn hide(&mut self) {
-        self.pictures.hide();
+    /// An overlay box covers a part of the screen, so the pictures go under the cells. The
+    /// loads go on.
+    fn cover(&mut self) {
+        self.pictures.cover();
     }
 
     fn cell_size(&self) -> CellSize {

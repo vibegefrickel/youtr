@@ -59,10 +59,10 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, pictures: &mut dyn Pict
         Constraint::Length(1),
     ])
     .areas(frame.area());
-    // Kitty draws pictures above the text, so the help screen and the downloads window hide
-    // them all.
+    // Kitty draws pictures above the text, so the help screen and the downloads window put
+    // them under the cells, and the ground of the box covers the pictures under it.
     if matches!(app.mode(), Mode::Help | Mode::Downloads) {
-        pictures.hide();
+        pictures.cover();
     }
     let panes = draw_panes(
         frame.buffer_mut(),

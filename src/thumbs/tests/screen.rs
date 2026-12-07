@@ -86,18 +86,19 @@ async fn an_unchanged_placement_goes_out_once() {
     assert!(!out.contains("a=T"), "{out:?}");
 }
 
+/// The tests set no ground of the terminal, so a cover hides the pictures of the frame.
 #[tokio::test]
 async fn a_hidden_frame_places_no_picture_and_the_next_frame_does() {
     let dir = tempfile::tempdir().unwrap();
     let mut cache = loaded(dir.path(), 2, &["a"]).await;
-    cache.hide();
+    cache.cover();
     assert_eq!(
         flush(&mut cache, &["a"]),
         "",
         "the overlay hides the picture"
     );
     assert!(flush(&mut cache, &["a"]).contains(&sent(1)));
-    cache.hide();
+    cache.cover();
     let out = flush(&mut cache, &["a"]);
     assert!(
         out.contains("a=d,d=i,i=1,p=1"),
@@ -206,7 +207,7 @@ async fn a_picture_under_an_overlay_keeps_both_forms() {
     assert!(cache.get(&dark, NEVER).is_some());
     flush(&mut cache, &["a"]);
     flush(&mut cache, &[&dark]);
-    cache.hide();
+    cache.cover();
     let out = flush(&mut cache, &[&dark]);
     assert!(!out.contains("d=I"), "the overlay deletes no copy: {out:?}");
     assert!(cache.pictures.get("a").is_some() && cache.pictures.get(&dark).is_some());
