@@ -169,7 +169,7 @@ async fn a_date_run_that_times_out_keeps_the_dates_that_came() {
     let ids = [VideoId::new("aaaaaaaaaaa")];
     let started = std::time::Instant::now();
     // The timeout leaves room for a slow shell start under load. The sleep ends after 30 s.
-    let found = details_within(&config, &[&ids[0]], Duration::from_secs(5))
+    let found = details(&config, &[&ids[0]], Duration::from_secs(5))
         .await
         .unwrap();
     assert!(started.elapsed() < Duration::from_secs(10));
@@ -224,4 +224,17 @@ async fn lists_a_real_channel() {
     .feed;
     assert!(!feed.videos.is_empty());
     assert!(feed.videos.iter().all(|video| video.duration.is_some()));
+}
+
+#[test]
+fn a_list_in_an_unknown_format_is_an_error_and_an_empty_list_is_not() {
+    assert!(
+        read_list("").unwrap().is_empty(),
+        "a channel without videos"
+    );
+    let error = read_list("Some new line format of yt-dlp\n").unwrap_err();
+    assert!(error.to_string().contains("no list line"), "{error}");
+    // A members-only entry is readable and only stays out of the list.
+    let members = "abcdefghijk\t600\tsubscriber_only\tnot_live\tNA\tTitle\n";
+    assert!(read_list(members).unwrap().is_empty());
 }

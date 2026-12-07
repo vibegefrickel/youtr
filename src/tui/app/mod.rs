@@ -99,6 +99,9 @@ pub(crate) struct App {
     /// The channel entries and the grid rows that the last draw had room for.
     pub(crate) channel_rows: usize,
     pub(crate) grid_rows: usize,
+    /// The count of `unwatched_all` for one frame. The draw sets it first, so the pinned
+    /// entries, the header and the bar share one pass over all videos.
+    pub(crate) unwatched_total: usize,
     pub(crate) status: Status,
     pub(crate) refreshing: bool,
     pub(crate) downloads: Downloads,
@@ -134,6 +137,7 @@ impl App {
             default_columns: columns,
             channel_rows: 1,
             grid_rows: 1,
+            unwatched_total: 0,
             status: Status::default(),
             refreshing: false,
             downloads: Downloads::default(),
@@ -201,11 +205,6 @@ impl App {
         .min(last);
     }
 
-    /// `B` switches between the two layouts. The config file keeps its own value.
-    const fn toggle_layout(&mut self) {
-        self.panes.toggle_layout();
-    }
-
     /// `Ctrl-B` hides the channel list and gives the focus to the videos, or shows the list.
     const fn toggle_list(&mut self) {
         self.panes.toggle_list();
@@ -231,9 +230,10 @@ impl App {
             Some(Overlay::Downloads(_)) => return self.apply_download_window(action),
             _ => {}
         }
-        // A mouse click reaches this branch as `Action::Back`: only `y` confirms, the rest cancels.
+        // The session answers the keys of a question. A mouse click reaches this branch as
+        // `Action::Back` and cancels.
         if matches!(self.overlay, Some(Overlay::Confirm(_))) {
-            return self.answer_question(action == Action::Yes);
+            return self.answer_question(false);
         }
         match action {
             Action::Help => {
@@ -246,7 +246,8 @@ impl App {
             }
             Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => self.zoom(action),
             Action::ToggleLayout => {
-                self.toggle_layout();
+                // The config file keeps its own value.
+                self.panes.toggle_layout();
                 None
             }
             Action::ToggleList => {

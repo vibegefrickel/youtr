@@ -63,6 +63,7 @@ fn w_deletes_only_the_file_of_the_watched_video() {
         "One video 0 [UC1-0].webp",
         "One video 1 [UC1-1].mp4",
         "notes.txt",
+        "One video 0 [UC1-0].f399.mp4.part",
     ];
     let folder = files(&session, &names);
     session.scan_downloads();
@@ -70,7 +71,11 @@ fn w_deletes_only_the_file_of_the_watched_video() {
     press(&mut session, 'w');
     let video = VideoId::new("UC1-0");
     assert!(!folder.join(names[0]).exists());
-    assert!(names[1..].iter().all(|name| folder.join(name).exists()));
+    assert!(names[1..4].iter().all(|name| folder.join(name).exists()));
+    assert!(
+        !folder.join(names[4]).exists(),
+        "the partial file of a quit goes"
+    );
     assert_eq!(
         session.app.downloads.files,
         HashSet::from([VideoId::new("UC1-1")])
@@ -149,4 +154,16 @@ fn a_missing_download_dir_scans_as_empty() {
     let mut session = session(dir.path(), true);
     session.scan_downloads();
     assert!(session.app.downloads.files.is_empty());
+}
+
+#[test]
+fn w_stops_the_running_download_of_the_video() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    session.on_message(Msg::FeedFetched(feed("UC1", "One", 2, 1)));
+    let video = VideoId::new("UC1-0");
+    session.app.downloads.running.push(running(&video));
+    session.app.pane = Pane::Videos;
+    press(&mut session, 'w');
+    assert!(!session.app.downloads.is_running(&video));
 }

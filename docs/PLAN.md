@@ -3,20 +3,23 @@
 ## Handoff
 
 - Date: 2026-12-07
-- Commit: db1ff37
-- Done: a self-checked transfer asks for the errors (`q=1`), and a transfer without the self
-  check stays silent (`q=2`). `src/thumbs/tests/self_check.rs` asserts both.
-- Done: the help and the downloads window cover the pictures (`cover()`) and hide them no
-  more. youtr draws no coloured ground over a picture, and it has no own `Clear` popup.
-- Done: `cargo update`, with serde_json 1.0.157 for RUSTSEC-2026-0649.
-- Done: a test with `frame::test_ground` keeps the pictures under the help box. The date run
-  test with a timeout waits 5 s in place of 3 s, because it failed once under load.
-- Done: the maintainer tested the help box in Ghostty and in herdr.
+- Commit: 5bc3b21 plus the uncommitted audit fixes.
+- Done: the fixes of the repo audit. `channels.toml`: `youtr import` appends text, and
+  `:delete` keeps a commented-out channel directly above the table. Downloads: a byte limit on
+  the title, the 1080p format, a break filter for live videos, and a whole-percent progress.
+  `w` and `W` stop a running download and erase the partial files. A middle click asks before
+  it erases a file. Store: parked feeds for 90 days, the kept duration, no save per channel
+  page, a note on a list gap, an error on an unreadable list.
+- Done: the TUI keeps the selection after the filter clear and the grid top after a delete.
+  A draw error saves the store, and a round that dies blocks no `r`. The frame counts the
+  unwatched videos one time.
+- Done: the adaptation to the second and third audit of `tuilibr` (fb75ff7). The loss test
+  moves the picture before each `ENOENT`.
 - Open (agent): none.
 - Open (user): make sure that YouTube lists a collaboration video on both channels. If it
   does not, the fix for the double count does nothing.
-- Health: `just check` passes with 338 tests and 3 skipped on 2026-12-07. The review found
-  no must-fix finding. No live worker.
+- Open (user): make sure in Ghostty that a middle click on a downloaded video asks first.
+- Health: `just check` passes with 346 tests and 3 skipped on 2026-12-07. No live worker.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
@@ -101,7 +104,11 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   newest full-length uploads with the id, the title and the duration, so no live stream and no
   short reaches the store. The list leaves out a video for the members first
   (`subscriber_only`), a paid or login-only video (`premium_only`, `needs_auth`), an announced
-  premiere and a running stream.
+  premiere and a running stream. Sometimes a channel uploads more videos between two rounds
+  than one list holds. Then the full list holds no stored video, and the message row names the
+  gap: the videos between the two lists stay missing. A list output in which no line has the
+  format of the `--print` template is an error, so a change of yt-dlp or YouTube does not show
+  an empty channel as fresh.
 - **Dates**: the list names an approximate date (`youtubetab:approximate_date`). For an id that
   the store does not know, one yt-dlp run per channel prints the exact `timestamp` of all new
   videos of the last 30 days. An older video keeps the approximate date, because the ages and
@@ -121,14 +128,19 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
 - **Store**: a refresh merges into `feeds-long-form.json` in the cache directory. The file keeps its
   name from the time of the feeds. Old videos stay, at most 100 per channel, newest first. The
   watched list is `watched.json` in the state directory. A save writes `watched.json` first.
-  A found channel page or a dead avatar writes only the feeds file, and a `w` or `W` writes only
-  `watched.json`. A store without feeds writes no feeds file, so an empty or missing
+  A found channel page or a dead avatar writes no file: `RefreshDone` and the quit save them, and
+  after a crash the next round loads the page again. A `w` or `W` writes only
+  `watched.json`. A draw error saves the store before the loop ends. A list line with the
+  duration `NA` keeps the stored duration. A store without feeds writes no feeds file, so an empty or missing
   `channels.toml` does not erase the stored videos. A merge removes the marks of the videos that
   the cap of 100 cuts off. youtr never prunes the marks against the whole store, so a missing
   feeds file keeps every mark. `view.json` goes to the disk without a flush, because a broken
   file loads as the defaults.
   `youtr refresh` writes the feeds file, then reads `watched.json` fresh and removes only the
   marks of the cut videos, so a TUI that runs at the same time keeps its marks.
+  The feed of a channel that leaves `channels.toml` parks at the end of the feeds file for 90
+  days after its last list. A channel that comes back in that time gets its older videos back,
+  because a list holds only 15.
   `channels.toml` names each channel by its `UC...` id. A load stops on another id and drops a
   second entry of the same channel.
 - **Channel order**: the channel with the newest full-length video is at the top.
@@ -214,10 +226,13 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   showed last, and the terminal deletes the other form (`ThumbCache::trim_hidden_copies`). So
   only the pictures on screen keep both forms. A picture under an overlay keeps both forms.
 - **Downloads** run through `yt-dlp`, `parallel_downloads` at a time (default 4, at most 8),
-  into `~/Downloads/youtube`. The output template is `%(title)s [%(id)s].%(ext)s`, so youtr
-  finds a file by its id. A file counts only with a media container extension, video or audio.
-  Each run gets `--match-filter "!is_live & live_status!=is_upcoming"`, so a live stream or a
-  premiere writes no file. youtr adds `--part` after the user arguments, so a `--no-part` in the
+  into `~/Downloads/youtube`. The output template is `%(title).200B [%(id)s].%(ext)s`, so youtr
+  finds a file by its id. APFS takes 255 bytes per name, so the title stops after 200 bytes at
+  a UTF-8 boundary. A download without a format in `yt_dlp_args` gets the format of the stream,
+  `bv*[height<=1080]+ba/b`, so yt-dlp loads no 4K or 8K file. A file counts only with a media container extension, video or audio.
+  Each run gets `--break-match-filters "!is_live & live_status!=is_upcoming"`, so a live stream
+  or a premiere writes no file. yt-dlp joins several `--match-filter` with OR, so the guard is a
+  break filter, and a match filter of the user cannot open it. youtr adds `--part` after the user arguments, so a `--no-part` in the
   yt-dlp config cannot make a cut file look complete.
 - **Not out yet**: the player reports a premiere, a live stream or a video for the members
   first as `NotOutYet`. It reads the live status that yt-dlp prints before the filter, and the
@@ -231,25 +246,32 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   afterwards, behind the video of Enter and the earlier videos of `d`, but before the automatic
   ones. When a refresh round fills the queue again, the videos of `d` keep their place. When
   its run ends, when `w` or `W` marks it, or when it is not out yet, a video of `d` leaves this
-  list. So a `w` that erases its file does not start a new download in the next round.
+  list. So a `w` that erases its file does not start a new download in the next round. A `w` or
+  `W` also stops the running download of the video and erases the partial files that a quit or
+  a failed run left behind.
 - **Downloads window**: `z` `d` opens a window with the size of the help. It lists the running
   downloads with a progress bar, then the queue. `j` and `k` select an entry, `x` cancels it,
   and `Esc`, `q` or `z` `d` close it. The selection follows its video, because the entries move up
   at the end of a download. A cancel stops yt-dlp and its children, for example the ffmpeg of
   a merge: yt-dlp runs in its own process group, and youtr kills the whole group. Then youtr
-  erases the partial files of the video. The erase matches the last `[<id>]` of a file name only, because a title can hold another id. A
+  erases the partial files of the video: `.part`, `.ytdl`, `.temp.` and the single `.f<format>.`
+  streams. A thumbnail and the finished file stay. The erase matches the last `[<id>]` of a file
+  name only, because a title can hold another id. A
   cancelled video stays out of the automatic queue until the next start, an Enter or a `d`.
   It does not download again before its erase ends, so the erase cannot hit a new run. An end
   message of the cancelled run that comes after the cancel changes nothing. The message row
-  shows the title and the percent of one download, or the count of several. yt-dlp loads the
+  shows the title and the percent of one download, or the count of several. A progress message
+  goes out only when the whole percent changes. yt-dlp loads the
   video and then the audio, each from 0 to 100 %, so the percent never goes back: it stays at
   100 % during the audio and the merge.
 - **Playback** runs through `mpv` in its own window. Playback marks nothing. `p` streams the
   video without a download: yt-dlp writes `bv*[height<=1080]+ba/b` to its stdout, and mpv
   reads it from its stdin. A format in `yt_dlp_args` wins. When mpv ends, youtr kills the
-  process group of yt-dlp, so the ffmpeg of a merge ends too.
+  process group of yt-dlp, so the ffmpeg of a merge ends too. When mpv fails, the log gets the
+  last stderr lines of yt-dlp.
 - **Watched**: `w` toggles the mark of one video, and `W` marks every unwatched video of the
-  selected entry after a `y`. A new mark erases the downloaded file. A watched video shows a
+  selected entry after a `y`. A new mark erases the downloaded file. A middle click on an
+  unwatched video with a file asks first, as `W` does. A watched video shows a
   grey, dimmed thumbnail.
 - **Grid size**: `+` and `-` change the grid columns between 1 and 6, as zoom keys. `0` goes back to
   `grid_columns`, and youtr clamps that value to 1 to 6. youtr keeps the size in `view.json` in the
@@ -262,11 +284,16 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
 - **Viewer only**: the TUI adds and edits no channel. `:delete` cuts the `[[channel]]` table of
   the selected channel out of the text of `channels.toml`. The table ends at the next line that
   starts with `[`. The comment lines directly above the table go with it, except a
-  comment block at the top of the file: that is the heading of the file. The blank and comment
+  comment block at the top of the file: that is the heading of the file. The walk up stops at a
+  comment that holds a table header or a key, because that is a commented-out channel. The blank and comment
   lines at its end stay, so a heading or a commented-out channel stays. A parse of the result
-  must give the old channels without that one, else the file stays. The feed and the queued downloads of the channel go, and its files and watched marks stay.
-  `youtr import` writes `channels.toml` from a Takeout CSV. If it adds no channel, it does not
-  write the file, so the comments of the user stay. The user edits `channels.toml` by hand for
+  must give the old channels without that one, else the file stays. The feed parks, the queued
+  downloads of the channel go, and its files and watched marks stay. The grid cursor goes to the
+  top of the new entry.
+  `youtr import` appends the new channels as `[[channel]]` tables to the text of
+  `channels.toml`, so the comments and the other tables of the user stay. A parse of the result
+  must give the old channels and the new ones, else the file stays. `youtr refresh` counts the
+  failed lists apart from the failed date runs. The user edits `channels.toml` by hand for
   the rest.
 - **Files** follow XDG also on macOS: `~/.config/youtr/`, `~/.cache/youtr/` and
   `~/.local/state/youtr/`. `YOUTR_HOME` moves all three for tests and for a second profile.
@@ -393,7 +420,7 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
 The wheel moves the selection in the pane under the pointer, without a focus change. A click
 selects a channel or a video and moves the focus. A double-click on a channel shows its videos.
 A double-click on a video plays it. A right click streams the video, and a middle click toggles
-its watched mark. A click closes the help and the downloads window, cancels a `W` question and
+its watched mark. When the mark erases a file, the middle click asks first. A click closes the help and the downloads window, cancels a `W` question and
 ends the filter input, but keeps the filter. The double-click compares the channel or the
 video, not the list position, so a refresh between the two clicks cannot hit another video. The
 loop draws only after an event that can change the screen. A burst of messages, such as many
@@ -438,7 +465,8 @@ row, and `:delete!` asks nothing. `:help` shows the commands with the `about` te
 | `q`, `Esc`, `Ctrl-c` | quits. With a filter, `Esc` clears it. | `Esc` returns to the channels, `q` quits |
 
 During a question, every key other than `y` cancels it. During the filter input, the letters
-go into the filter, Enter keeps it and Esc clears it. The filter is a text field of the crate
+go into the filter, Enter keeps it and Esc clears it. A clear keeps the selected channel and
+video. The filter is a text field of the crate
 with the readline edits: Left, Right, Home, End, Alt-B, Alt-F, Backspace, Delete, Ctrl-W,
 Ctrl-U and Ctrl-K. An Alt letter without an edit types the letter. `Ctrl-c` quits in every mode: in the filter input, a question,
 the help and the downloads window too.

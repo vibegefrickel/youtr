@@ -10,11 +10,10 @@ use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, BufReader};
 
 use crate::{
     config::Config,
+    feed::LIST_LENGTH,
     model::{Channel, ChannelFeed, Video, VideoId},
 };
 
-/// The entries of one list.
-const LIST_LENGTH: &str = "15";
 /// The list of one channel takes about 0.8 s (measured on 2026-11-07).
 const LIST_TIMEOUT: Duration = Duration::from_secs(60);
 /// A new video of the last 30 days gets an exact date. An older one keeps the approximate date
@@ -66,7 +65,7 @@ pub(super) async fn fetch(
         .filter(|entry| !known.contains_key(&entry.id) && entry.needs_exact_date(since))
         .map(|entry| &entry.id)
         .collect();
-    let (dates, date_error) = match details(config, &new).await {
+    let (dates, date_error) = match details(config, &new, DATE_TIMEOUT_PER_VIDEO).await {
         Ok(details) => (out_dates(details), None),
         Err(error) => {
             let error = format!("{error:#}");
@@ -104,10 +103,11 @@ pub(super) async fn fetch(
 /// channel fails in this round.
 async fn list(config: &Config, base: &str, channel: &Channel) -> anyhow::Result<Vec<Listed>> {
     let url = format!("{}/videos", channel.id.page_url(base));
+    let length = LIST_LENGTH.to_string();
     let arguments = [
         "--flat-playlist",
         "--playlist-end",
-        LIST_LENGTH,
+        &length,
         "--no-warnings",
         "--extractor-args",
         "youtubetab:approximate_date",
@@ -121,10 +121,27 @@ async fn list(config: &Config, base: &str, channel: &Channel) -> anyhow::Result<
         let reason = error.lines().last().unwrap_or("no message");
         bail!("yt-dlp could not list the channel: {reason}");
     }
-    Ok(String::from_utf8_lossy(&output.stdout)
+    read_list(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// The entries of the list output. A channel without videos prints nothing. Lines that all miss
+/// the format of the `--print` template mean a change of yt-dlp or YouTube, so the round shows an
+/// error and does not show an empty channel as fresh.
+fn read_list(stdout: &str) -> anyhow::Result<Vec<Listed>> {
+    let lines: Vec<&str> = stdout
         .lines()
-        .filter_map(parse_listed)
-        .collect())
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let readable = |line: &&str| {
+        line.splitn(6, '\t').count() == 6 && line.split('\t').next().is_some_and(is_video_id)
+    };
+    if !lines.is_empty() && !lines.iter().any(readable) {
+        bail!(
+            "yt-dlp printed no list line that youtr can read: {}",
+            lines[0]
+        );
+    }
+    Ok(lines.into_iter().filter_map(parse_listed).collect())
 }
 
 /// The publish dates of the videos that are out. A premiere or a stream waits for a later round.
@@ -153,13 +170,9 @@ impl Details {
 /// The date and the live status of `ids`, from one yt-dlp run. A video that fails gives no
 /// line, and the others still do, because yt-dlp goes on after an error. The lines come one by
 /// one, so a timeout keeps the dates that came before it. A run without any line is an error
-/// with the last line of stderr, for example a bot check of YouTube.
-async fn details(config: &Config, ids: &[&VideoId]) -> anyhow::Result<HashMap<VideoId, Details>> {
-    details_within(config, ids, DATE_TIMEOUT_PER_VIDEO).await
-}
-
-/// `details` with the timeout per video as a parameter, so a test needs no 20 s wait.
-async fn details_within(
+/// with the last line of stderr, for example a bot check of YouTube. A test passes a short
+/// `per_video`, so it needs no 20 s wait.
+async fn details(
     config: &Config,
     ids: &[&VideoId],
     per_video: Duration,

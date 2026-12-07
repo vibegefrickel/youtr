@@ -7,9 +7,9 @@ use super::*;
 async fn checked(dir: &Path, self_check: bool, key: &str) -> ThumbCache {
     let (mut cache, mut rx) = checked_cache(dir, 2, self_check);
     std::fs::write(dir.join(format!("{key}.jpg")), FIXTURE).unwrap();
-    assert!(cache.get(key, NEVER).is_none());
+    assert!(cache.picture(key, NEVER).is_none());
     assert!(matches!(next(&mut rx).await, Msg::ThumbReady { .. }));
-    assert!(cache.get(key, NEVER).is_some());
+    assert!(cache.picture(key, NEVER).is_some());
     cache
 }
 
@@ -76,11 +76,14 @@ async fn a_held_loss_gives_the_loop_a_wake_time() {
     let dir = tempfile::tempdir().unwrap();
     let mut cache = checked(dir.path(), true, "a").await;
     flush(&mut cache, "a");
+    // The terminal answers `ENOENT` only to a placement without pixels, so a move comes first.
     for _ in 0..3 {
+        flush_at(&mut cache, "a", 4);
         cache.answer(&missing(1));
         flush(&mut cache, "a");
     }
     assert_eq!(cache.next_held_release(), None, "three losses go out again");
+    flush_at(&mut cache, "a", 4);
     cache.answer(&missing(1));
     assert!(!cache.has_lost(), "the loss limit holds the fourth loss");
     let release = cache.next_held_release().expect("a held loss");

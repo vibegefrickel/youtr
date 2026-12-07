@@ -5,10 +5,15 @@ use std::{ffi::OsString, path::Path, process::Stdio};
 use anyhow::Context;
 use tokio::{process::Child, sync::mpsc};
 
-use crate::{config::Config, model::VideoId, msg::Msg, player::download::ProcessGroup};
+use crate::{
+    config::Config,
+    model::VideoId,
+    msg::Msg,
+    player::download::{ProcessGroup, last_lines},
+};
 
-/// yt-dlp merges separate video and audio up to 1080p into the pipe. If these streams do not
-/// exist, yt-dlp takes the best single file.
+/// yt-dlp merges separate video and audio up to 1080p, for a stream and for a download. If these
+/// streams do not exist, yt-dlp takes the best single file.
 const STREAM_FORMAT: &str = "bv*[height<=1080]+ba/b";
 
 /// Starts mpv on the file and returns at once. When mpv ends, `Msg::PlayerExited` follows.
@@ -34,26 +39,38 @@ pub(crate) fn stream(
         .args(stream_arguments(config, video))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .kill_on_drop(true)
         .process_group(0)
         .spawn()
         .with_context(|| format!("start {}", config.yt_dlp))?;
     let group = ProcessGroup(source.id());
     let output = source.stdout.take().context("yt-dlp stdout is not piped")?;
+    let errors = source.stderr.take().context("yt-dlp stderr is not piped")?;
+    let source = Source {
+        child: source,
+        group,
+        stderr: last_lines(errors),
+    };
     let input: Stdio = output.try_into().context("pipe yt-dlp into mpv")?;
     // `-` reads stdin. The window opens at once, so it shows while the stream buffers.
     let arguments = ["--force-window=immediate".into(), "-".into()];
-    spawn_mpv(config, &arguments, input, Some((source, group)), video, tx)
+    spawn_mpv(config, &arguments, input, Some(source), video, tx)
 }
 
-/// The yt-dlp command line of a stream to stdout. A format of `yt_dlp_args` wins over
-/// `STREAM_FORMAT`.
-fn stream_arguments(config: &Config, video: &VideoId) -> Vec<String> {
+/// The arguments of the config, and `STREAM_FORMAT` if they pick no format. Without a format,
+/// yt-dlp takes the best video, up to 8K.
+pub(super) fn format_arguments(config: &Config) -> Vec<String> {
     let mut args = config.yt_dlp_args.clone();
     if !args.iter().any(|arg| picks_format(arg)) {
         args.extend(["-f".into(), STREAM_FORMAT.into()]);
     }
+    args
+}
+
+/// The yt-dlp command line of a stream to stdout.
+fn stream_arguments(config: &Config, video: &VideoId) -> Vec<String> {
+    let mut args = format_arguments(config);
     args.extend(["--no-playlist", "--quiet", "--no-warnings", "-o", "-"].map(str::to_owned));
     args.push(video.url());
     args
@@ -64,13 +81,20 @@ fn picks_format(arg: &str) -> bool {
     arg == "--format" || arg.starts_with("--format=") || arg.starts_with("-f")
 }
 
+/// The yt-dlp of a stream, with the last lines of its stderr for the log of a failed stream.
+struct Source {
+    child: Child,
+    group: ProcessGroup,
+    stderr: tokio::task::JoinHandle<Vec<String>>,
+}
+
 /// One mpv in its own window. A task waits for its end, ends the stream source, and sends
 /// `Msg::PlayerExited`.
 fn spawn_mpv(
     config: &Config,
     arguments: &[OsString],
     input: Stdio,
-    source: Option<(Child, ProcessGroup)>,
+    source: Option<Source>,
     video: &VideoId,
     tx: mpsc::UnboundedSender<Msg>,
 ) -> anyhow::Result<()> {
@@ -94,14 +118,18 @@ fn spawn_mpv(
                 false
             }
         };
-        if let Some((mut source, mut group)) = source {
+        if let Some(mut source) = source {
             // The system can reuse the group id of an ended yt-dlp, so the kill must not hit it.
-            if source.try_wait().is_ok_and(|status| status.is_some()) {
-                group.disarm();
+            if source.child.try_wait().is_ok_and(|status| status.is_some()) {
+                source.group.disarm();
             }
-            drop(group);
-            if let Err(error) = source.kill().await {
+            drop(source.group);
+            if let Err(error) = source.child.kill().await {
                 tracing::debug!(%error, "the stream source ended already");
+            }
+            if !success {
+                let stderr = source.stderr.await.unwrap_or_default().join("\n");
+                tracing::warn!(%video, %stderr, "the stream failed");
             }
         }
         drop(tx.send(Msg::PlayerExited { video, success }));

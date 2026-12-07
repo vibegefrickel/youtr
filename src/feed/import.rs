@@ -11,31 +11,27 @@ use crate::{
     paths::Paths,
 };
 
-/// Appends the unknown channels of the CSV. Without a new channel the file stays untouched,
-/// because the save removes the comments of the user.
+/// Appends the unknown channels of the CSV as text, so the comments of the user stay. Without a
+/// new channel the file stays untouched.
 #[expect(clippy::print_stdout, reason = "`youtr import` is a CLI command")]
 pub(crate) fn run(paths: &Paths, file: &Path) -> anyhow::Result<()> {
     let text = std::fs::read_to_string(file).with_context(|| format!("read {}", file.display()))?;
     let rows = read_rows(&text)?;
-    let mut channels = Channels::load(paths)?;
-    let mut known: HashSet<ChannelId> = channels
+    let mut known: HashSet<ChannelId> = Channels::load(paths)?
         .channels
-        .iter()
-        .map(|channel| channel.id.clone())
+        .into_iter()
+        .map(|channel| channel.id)
         .collect();
-    let (mut added, mut skipped) = (0_usize, 0_usize);
-    for channel in rows {
-        if known.insert(channel.id.clone()) {
-            channels.channels.push(channel);
-            added += 1;
-        } else {
-            skipped += 1;
-        }
+    let total = rows.len();
+    let added: Vec<Channel> = rows
+        .into_iter()
+        .filter(|channel| known.insert(channel.id.clone()))
+        .collect();
+    let count = added.len();
+    if count > 0 {
+        Channels::append(paths, added)?;
     }
-    if added > 0 {
-        channels.save(paths)?;
-    }
-    println!("added {added} channels, {skipped} known");
+    println!("added {count} channels, {} known", total - count);
     Ok(())
 }
 

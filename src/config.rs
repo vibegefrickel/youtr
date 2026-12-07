@@ -115,11 +115,26 @@ impl Channels {
         Ok(channels)
     }
 
-    /// Writes through a temporary file, so a crash leaves the old file intact. If the parent
-    /// directory does not exist, the save creates it.
-    pub(crate) fn save(&self, paths: &Paths) -> anyhow::Result<()> {
+    /// Adds `added` as new tables at the end of the text, so the comments and the other tables of
+    /// the user stay. A missing file starts empty. The write goes through a temporary file.
+    pub(crate) fn append(paths: &Paths, added: Vec<Channel>) -> anyhow::Result<()> {
         let path = paths.channels_file();
-        let text = toml::to_string_pretty(self).context("serialize channels.toml")?;
+        let mut text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(error).with_context(|| format!("read {}", path.display())),
+        };
+        let mut expected = table_ids(&path, &text)?;
+        expected.extend(added.iter().map(|channel| channel.id.clone()));
+        if !text.is_empty() {
+            text.push_str(if text.ends_with('\n') { "\n" } else { "\n\n" });
+        }
+        let tables =
+            toml::to_string_pretty(&Self { channels: added }).context("serialize channels.toml")?;
+        text.push_str(&tables);
+        if table_ids(&path, &text)? != expected {
+            bail!("{}: add the channels by hand", path.display());
+        }
         tuilibr::files::write_atomic(&path, text.as_bytes(), None)
             .with_context(|| format!("write {}", path.display()))
     }
@@ -130,16 +145,7 @@ impl Channels {
         let path = paths.channels_file();
         let text =
             std::fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
-        let ids = |text: &str| -> anyhow::Result<Vec<ChannelId>> {
-            let channels: Self =
-                toml::from_str(text).with_context(|| format!("parse {}", path.display()))?;
-            Ok(channels
-                .channels
-                .into_iter()
-                .map(|known| known.id)
-                .collect())
-        };
-        let mut expected = ids(&text)?;
+        let mut expected = table_ids(&path, &text)?;
         expected.retain(|known| known != channel);
         let Some(cut) = without_table(&text, channel) else {
             bail!(
@@ -147,12 +153,24 @@ impl Channels {
                 path.display()
             );
         };
-        if ids(&cut)? != expected {
+        if table_ids(&path, &cut)? != expected {
             bail!("{}: delete the channel {channel} by hand", path.display());
         }
         tuilibr::files::write_atomic(&path, cut.as_bytes(), None)
             .with_context(|| format!("write {}", path.display()))
     }
+}
+
+/// The ids of all `[[channel]]` tables in file order, so an edit of the text can prove that it
+/// changed only the tables that it meant to change.
+fn table_ids(path: &Path, text: &str) -> anyhow::Result<Vec<ChannelId>> {
+    let channels: Channels =
+        toml::from_str(text).with_context(|| format!("parse {}", path.display()))?;
+    Ok(channels
+        .channels
+        .into_iter()
+        .map(|known| known.id)
+        .collect())
 }
 
 /// The text without the first `[[channel]]` table that names `channel`. A table ends at the next
@@ -161,6 +179,13 @@ impl Channels {
 fn without_table(text: &str, channel: &ChannelId) -> Option<String> {
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let is_comment = |index: usize| lines[index].trim_start().starts_with('#');
+    // A commented-out table or key is a parked channel of the user, not a note on this table.
+    let is_note = |index: usize| {
+        lines[index]
+            .trim_start()
+            .strip_prefix('#')
+            .is_some_and(|rest| !rest.trim_start().starts_with('[') && !rest.contains('='))
+    };
     let quoted = [format!("\"{channel}\""), format!("'{channel}'")];
     let names_it = |line: &&str| {
         let line = line.trim();
@@ -179,7 +204,7 @@ fn without_table(text: &str, channel: &ChannelId) -> Option<String> {
                 end -= 1;
             }
             let mut start = header;
-            while start > 0 && is_comment(start - 1) {
+            while start > 0 && is_note(start - 1) {
                 start -= 1;
             }
             // A comment block at the top of the file is the heading of the file, so it stays.
@@ -255,20 +280,52 @@ mod tests {
     }
 
     #[test]
-    fn save_then_load_returns_the_channels_and_leaves_no_temporary_file() {
+    fn append_then_load_returns_the_channels_and_leaves_no_temporary_file() {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::below(dir.path(), dir.path().to_path_buf());
         assert!(Channels::load(&paths).unwrap().channels.is_empty());
-        let channels = Channels {
-            channels: vec![Channel {
-                id: ChannelId::new(ID),
-                name: "One".into(),
-                avatar_url: None,
-            }],
-        };
-        channels.save(&paths).unwrap();
+        Channels::append(&paths, vec![channel(ID, "One")]).unwrap();
         assert_eq!(Channels::load(&paths).unwrap().channels[0].name, "One");
         assert_eq!(std::fs::read_dir(&paths.config_dir).unwrap().count(), 1);
+    }
+
+    fn channel(id: &str, name: &str) -> Channel {
+        Channel {
+            id: ChannelId::new(id),
+            name: name.into(),
+            avatar_url: None,
+        }
+    }
+
+    #[test]
+    fn append_keeps_the_comments_and_the_other_tables() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path(), dir.path().to_path_buf());
+        std::fs::create_dir_all(&paths.config_dir).unwrap();
+        let text = "# mine\n[[channel]]\nid = \"UCaaaaaaaaaaaaaaaaaaaaaa\"\nname = \"A\" # old\n\
+                    [notes]\ntext = \"keep\"";
+        std::fs::write(paths.channels_file(), text).unwrap();
+        Channels::append(&paths, vec![channel(ID, "B")]).unwrap();
+        let written = std::fs::read_to_string(paths.channels_file()).unwrap();
+        assert!(
+            written.starts_with(&format!("{text}\n\n[[channel]]\n")),
+            "{written}"
+        );
+        let names: Vec<_> = Channels::load(&paths)
+            .unwrap()
+            .channels
+            .into_iter()
+            .map(|known| known.name)
+            .collect();
+        assert_eq!(names, ["A", "B"]);
+    }
+
+    #[test]
+    fn remove_keeps_a_commented_channel_right_above_the_table() {
+        let head = "[[channel]]\nid = \"UCwwwwwwwwwwwwwwwwwwwwww\"\nname = \"W\"\n\
+                    # [[channel]]\n# id = \"UCzzzzzzzzzzzzzzzzzzzzzz\"\n# name = \"Z\"\n";
+        let text = format!("{head}# about X\n[[channel]]\nid = \"{ID}\"\nname = \"X\"\n");
+        assert_eq!(remove_from(&text), head);
     }
 
     const ID: &str = "UCHnyfMqiRRG1u-2MsSQLbXA";

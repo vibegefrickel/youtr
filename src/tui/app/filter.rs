@@ -35,8 +35,10 @@ impl App {
         if self.status.text.starts_with(FILTER_NOTE) {
             self.status.text.clear();
         }
-        self.filter = TextField::default();
-        self.filter_changed();
+        // The cursors stay on the selected channel and video, so the full list shows them.
+        self.keep_selection(|app| app.filter = TextField::default());
+        self.keep_channel_visible();
+        self.keep_video_visible();
     }
 
     /// The status note names the kept filter and the key that clears it.

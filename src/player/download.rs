@@ -11,7 +11,12 @@ use tokio::{
     sync::mpsc,
 };
 
-use crate::{config::Config, model::VideoId, msg::Msg, player::outcome::Run};
+use crate::{
+    config::Config,
+    model::VideoId,
+    msg::Msg,
+    player::{mpv::format_arguments, outcome::Run},
+};
 
 /// The line prefixes of the progress template and of the live status `--print`.
 const PROGRESS_PREFIX: &str = "youtr-progress ";
@@ -45,17 +50,7 @@ pub(crate) async fn download(
     let mut group = ProcessGroup(child.id());
     let stdout = child.stdout.take().context("yt-dlp stdout is not piped")?;
     let stderr = child.stderr.take().context("yt-dlp stderr is not piped")?;
-    let stderr_task = tokio::spawn(async move {
-        let mut lines = VecDeque::with_capacity(STDERR_LINES + 1);
-        let mut reader = BufReader::new(stderr).lines();
-        while let Ok(Some(line)) = reader.next_line().await {
-            lines.push_back(line);
-            if lines.len() > STDERR_LINES {
-                lines.pop_front();
-            }
-        }
-        Vec::from(lines)
-    });
+    let stderr_task = last_lines(stderr);
     let mut run = Run::default();
     let mut shown = 0.0_f32;
     let mut reader = BufReader::new(stdout).lines();
@@ -69,7 +64,10 @@ pub(crate) async fn download(
         } else if line.starts_with(PROGRESS_PREFIX) {
             // yt-dlp loads the video and then the audio, each from 0 to 100 %. The percent
             // never goes back, so it stays at 100 % during the audio and the merge.
-            if let Some(percent) = parse_progress(&line).filter(|percent| *percent > shown) {
+            // The views show whole percents, so a step of 0.1 % sends no message and no redraw.
+            if let Some(percent) =
+                parse_progress(&line).filter(|percent| percent.floor() > shown.floor())
+            {
                 shown = percent;
                 drop(tx.send(Msg::DownloadProgress {
                     video: video.clone(),
@@ -86,6 +84,24 @@ pub(crate) async fn download(
     run.stderr = stderr_task.await.unwrap_or_default();
     run.exit = status.code();
     run.outcome(&config.yt_dlp)
+}
+
+/// Reads stderr to its end and keeps the last lines, because yt-dlp puts the reason of a failure
+/// there.
+pub(super) fn last_lines(
+    stderr: tokio::process::ChildStderr,
+) -> tokio::task::JoinHandle<Vec<String>> {
+    tokio::spawn(async move {
+        let mut lines = VecDeque::with_capacity(STDERR_LINES + 1);
+        let mut reader = BufReader::new(stderr).lines();
+        while let Ok(Some(line)) = reader.next_line().await {
+            lines.push_back(line);
+            if lines.len() > STDERR_LINES {
+                lines.pop_front();
+            }
+        }
+        Vec::from(lines)
+    })
 }
 
 /// The drop kills the process group of yt-dlp. The download future drops on a cancel, on a quit
@@ -120,13 +136,14 @@ impl Drop for ProcessGroup {
 
 /// The arguments of the config come first, so a later flag of youtr overrides them.
 fn yt_dlp_arguments(config: &Config, dir: &Path, video: &VideoId) -> Vec<String> {
-    let mut args = config.yt_dlp_args.clone();
+    let mut args = format_arguments(config);
     args.extend([
         // A cut file must keep its partial name, even with `--no-part` in the user config.
         "--part".to_owned(),
         "--no-playlist".to_owned(),
-        // A running live stream records for hours, and an upcoming premiere fails.
-        "--match-filter".to_owned(),
+        // A running live stream records for hours, and an upcoming premiere fails. yt-dlp joins
+        // several `--match-filter` with OR, so a filter of the user would open this one.
+        "--break-match-filters".to_owned(),
         "!is_live & live_status!=is_upcoming".to_owned(),
         "--newline".to_owned(),
         // `--print` turns the progress off. `--progress` turns it on again.
@@ -135,7 +152,9 @@ fn yt_dlp_arguments(config: &Config, dir: &Path, video: &VideoId) -> Vec<String>
         "-P".to_owned(),
         dir.to_string_lossy().into_owned(),
         "-o".to_owned(),
-        "%(title)s [%(id)s].%(ext)s".to_owned(),
+        // APFS takes 255 bytes per name. `B` cuts the title at a UTF-8 boundary, and the
+        // suffixes of the partial files still fit.
+        "%(title).200B [%(id)s].%(ext)s".to_owned(),
         "--progress-template".to_owned(),
         format!("download:{PROGRESS_PREFIX}%(progress._percent_str)s"),
         // The live status prints before the match filter runs, so a skip is visible.
@@ -180,7 +199,7 @@ mod tests {
                 "best",
                 "--part",
                 "--no-playlist",
-                "--match-filter",
+                "--break-match-filters",
                 "!is_live & live_status!=is_upcoming",
                 "--newline",
                 "--progress",
@@ -188,7 +207,7 @@ mod tests {
                 "-P",
                 "/tmp/downloads",
                 "-o",
-                "%(title)s [%(id)s].%(ext)s",
+                "%(title).200B [%(id)s].%(ext)s",
                 "--progress-template",
                 "download:youtr-progress %(progress._percent_str)s",
                 "--print",

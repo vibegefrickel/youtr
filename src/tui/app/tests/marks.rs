@@ -39,7 +39,7 @@ fn mark_all_asks_first_and_any_other_key_cancels() {
     assert_eq!(app.status.question, None);
     assert_eq!(app.store.watched.len(), 1);
     app.apply(Action::MarkAllWatched);
-    let Some(Command::MarkedAll(videos)) = app.apply(Action::Yes) else {
+    let Some(Command::MarkedAll(videos)) = app.answer_question(true) else {
         panic!("`y` confirms the marks");
     };
     assert_eq!(videos.len(), 2);
@@ -58,7 +58,7 @@ fn mark_all_skips_the_videos_that_are_not_out_yet() {
         app.status.question.as_deref(),
         Some("mark 2 videos as watched?")
     );
-    let Some(Command::MarkedAll(videos)) = app.apply(Action::Yes) else {
+    let Some(Command::MarkedAll(videos)) = app.answer_question(true) else {
         panic!("`y` confirms the marks");
     };
     assert!(!videos.contains(&VideoId::new("UC1-0")));

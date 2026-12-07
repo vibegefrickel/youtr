@@ -3,7 +3,7 @@
 use jiff::ZonedDateTime;
 use tuilibr::time;
 
-use crate::{msg::Msg, tui::session::Session};
+use crate::{feed, msg::Msg, tui::session::Session};
 
 impl Session {
     /// When the message changes nothing on the screen, the result is `false`, so the loop does
@@ -19,7 +19,14 @@ impl Session {
             return false;
         }
         match message {
-            Msg::FeedFetched(feed) => self.app.merge(feed),
+            Msg::FeedFetched(feed) => {
+                if self.app.store.misses_videos(&feed) {
+                    let note = format!("{}: {}", feed.channel.name, feed::MISSED_VIDEOS);
+                    tracing::warn!(channel = %feed.channel.id, "{note}");
+                    self.app.status.error = Some(note);
+                }
+                self.app.merge(feed);
+            }
             Msg::FeedFailed { channel, error } => {
                 let name = self
                     .app
@@ -75,10 +82,9 @@ impl Session {
                     .iter()
                     .find(|known| known.id == channel)
                     .and_then(|known| known.avatar_url.clone());
-                // The watched marks did not change, so only the feeds file goes to the disk.
-                if self.app.store.set_page(&channel, page, listed) {
-                    self.save_feeds();
-                }
+                // `RefreshDone` and the quit save the page. After a crash, the next start loads
+                // the page again, so a first round of 300 pages writes no file 300 times.
+                self.app.store.set_page(&channel, page, listed);
             }
             Msg::PartialErased { video } => {
                 self.app.downloads.erasing.remove(&video);
@@ -103,7 +109,6 @@ impl Session {
             return false;
         }
         tracing::info!(%url, "the avatar is gone, the next round fetches the channel page");
-        self.save_feeds();
         true
     }
 }

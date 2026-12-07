@@ -8,3 +8,9 @@ mod listing;
 mod refresh;
 
 pub(crate) use refresh::{refresh_all, refresh_once};
+
+/// The entries of one list of the `/videos` tab.
+pub(crate) const LIST_LENGTH: usize = 15;
+/// The note when a list holds only new videos. `Store::misses_videos` finds that case.
+pub(crate) const MISSED_VIDEOS: &str =
+    "more new videos than one list holds since the last round, the older new ones are missing";

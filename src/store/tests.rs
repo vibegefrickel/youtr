@@ -61,9 +61,9 @@ fn merge_and_sync_keep_what_the_channel_page_found() {
             description: None,
         },
     };
-    assert!(store.set_page(&ChannelId::new("UC1"), page.clone(), None));
-    assert!(!store.set_page(&ChannelId::new("UC1"), page.clone(), None));
-    assert!(!store.set_page(&ChannelId::new("UC9"), page, None));
+    store.set_page(&ChannelId::new("UC1"), page.clone(), None);
+    store.set_page(&ChannelId::new("UC9"), page, None);
+    assert!(store.channels_without_page().is_empty());
     store.merge(feed("UC1", 1));
     let renamed = Channel {
         name: "renamed".into(),
@@ -349,4 +349,57 @@ fn forget_watched_drops_only_the_named_ids_from_the_file() {
     Store::forget_watched(&paths, &[VideoId::new("cut"), VideoId::new("other")]).unwrap();
     let watched = Store::load(&paths).unwrap().watched;
     assert_eq!(watched, BTreeSet::from([VideoId::new("kept")]));
+}
+
+#[test]
+fn a_list_without_a_duration_keeps_the_known_one() {
+    let mut store = Store::default();
+    let mut known = video("UC1", "a", 1);
+    known.duration = Some(600);
+    store.merge(feed_of("UC1", vec![known]));
+    store.merge(feed_of("UC1", vec![video("UC1", "a", 1)]));
+    assert_eq!(store.feeds[0].videos[0].duration, Some(600));
+}
+
+#[test]
+fn a_full_list_without_a_stored_video_misses_videos() {
+    let mut store = Store::default();
+    store.merge(feed_of("UC1", vec![video("UC1", "old", 20)]));
+    let new = |count: usize| {
+        let videos = (0..count)
+            .map(|day| video("UC1", &format!("new{day}"), i64::try_from(day).unwrap()))
+            .collect();
+        feed_of("UC1", videos)
+    };
+    assert!(store.misses_videos(&new(crate::feed::LIST_LENGTH)));
+    assert!(
+        !store.misses_videos(&new(crate::feed::LIST_LENGTH - 1)),
+        "the list is not full"
+    );
+    assert!(
+        !Store::default().misses_videos(&new(crate::feed::LIST_LENGTH)),
+        "a new channel misses nothing"
+    );
+}
+
+#[test]
+fn a_channel_that_comes_back_keeps_its_stored_videos() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths(dir.path());
+    let mut store = Store::default();
+    let mut kept = feed_of("UC1", vec![video("UC1", "a", 1), video("UC1", "b", 2)]);
+    kept.fetched_at = Some(Timestamp::now());
+    let mut stale = feed_of("UC3", vec![video("UC3", "c", 1)]);
+    stale.fetched_at = Some(Timestamp::now() - SignedDuration::from_hours(24 * 91));
+    store.feeds = vec![kept, stale];
+    store.sync_channels(&[channel("UC2")]);
+    store.save(&paths).unwrap();
+    let mut again = Store::load(&paths).unwrap();
+    again.sync_channels(&[channel("UC1"), channel("UC2"), channel("UC3")]);
+    assert_eq!(
+        ids(&again.feeds[0]),
+        ["a", "b"],
+        "a parked channel comes back"
+    );
+    assert!(again.feeds[2].videos.is_empty(), "a stale parked feed went");
 }

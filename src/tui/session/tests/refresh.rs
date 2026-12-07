@@ -232,8 +232,6 @@ fn a_dead_avatar_url_leaves_the_store_so_the_page_loads_again() {
         session.app.store.channels_without_page(),
         [ChannelId::new("UC1")]
     );
-    let saved = Store::load(&session.paths).unwrap();
-    assert_eq!(saved.feeds[0].channel.avatar_url, None);
 }
 
 #[test]
@@ -247,4 +245,21 @@ fn a_dead_avatar_of_the_channel_list_stays() {
         session.app.store.feeds[0].channel.avatar_url.as_deref(),
         Some("https://mine/avatar")
     );
+}
+
+#[tokio::test]
+async fn a_round_that_ended_without_its_message_blocks_no_new_round() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = wired(dir.path(), true);
+    let dead = tokio::spawn(async {});
+    while !dead.is_finished() {
+        tokio::task::yield_now().await;
+    }
+    session.app.refreshing = true;
+    session.round = Some(dead);
+    assert!(
+        session.start_round(),
+        "a panic of the round must not block `r`"
+    );
+    assert!(!session.start_round(), "the new round blocks a second one");
 }

@@ -1,6 +1,9 @@
 //! A refresh round over all channels, for the TUI and for `youtr refresh`.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use anyhow::bail;
 use jiff::Timestamp;
@@ -98,16 +101,25 @@ pub(crate) async fn refresh_once(base: &str, config: &Config, paths: &Paths) -> 
     store.sync_channels(&channels);
     let (tx, mut rx) = mpsc::unbounded_channel();
     refresh_all(base, config, channels, store.dates(), tx).await;
-    let (mut listed, mut errors) = (0_usize, 0_usize);
+    // A failed date run follows the list of its channel, so it counts apart from a failed list.
+    let mut listed = HashSet::new();
+    let (mut failed, mut undated) = (0_usize, 0_usize);
     let mut cut = Vec::new();
     while let Ok(msg) = rx.try_recv() {
         match msg {
             Msg::FeedFetched(feed) => {
-                listed += 1;
+                listed.insert(feed.channel.id.clone());
+                if store.misses_videos(&feed) {
+                    println!("{}: {}", feed.channel.id, super::MISSED_VIDEOS);
+                }
                 cut.extend(store.merge(feed));
             }
             Msg::FeedFailed { channel, error } => {
-                errors += 1;
+                if listed.contains(&channel) {
+                    undated += 1;
+                } else {
+                    failed += 1;
+                }
                 println!("{channel}: {error}");
             }
             _ => {}
@@ -117,7 +129,10 @@ pub(crate) async fn refresh_once(base: &str, config: &Config, paths: &Paths) -> 
     store.save_feeds(paths)?;
     Store::forget_watched(paths, &cut)?;
     let videos: usize = store.feeds.iter().map(|feed| feed.videos.len()).sum();
-    println!("{listed} channels listed, {errors} errors, {videos} videos");
+    let listed = listed.len();
+    println!(
+        "{listed} channels listed, {failed} failed, {undated} without the new dates, {videos} videos"
+    );
     anyhow::ensure!(listed > 0, "every channel failed: update yt-dlp");
     Ok(())
 }
@@ -246,10 +261,7 @@ mod tests {
     async fn the_once_run_merges_the_lists_and_saves_them() {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::below(dir.path(), dir.path().to_path_buf());
-        let channels = Channels {
-            channels: vec![channel(GOOD), channel(BAD)],
-        };
-        channels.save(&paths).unwrap();
+        Channels::append(&paths, vec![channel(GOOD), channel(BAD)]).unwrap();
         refresh_once("https://site", &fake_yt_dlp(dir.path(), 8), &paths)
             .await
             .unwrap();
@@ -272,11 +284,7 @@ mod tests {
     async fn the_once_run_drops_the_marks_of_the_cut_videos() {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::below(dir.path(), dir.path().to_path_buf());
-        Channels {
-            channels: vec![channel(GOOD)],
-        }
-        .save(&paths)
-        .unwrap();
+        Channels::append(&paths, vec![channel(GOOD)]).unwrap();
         // The cap of the store, `store::merge::MAX_VIDEOS`.
         let cap: i64 = 100;
         let mut feed = ChannelFeed::new(channel(GOOD));
@@ -292,10 +300,9 @@ mod tests {
             });
         }
         let last = VideoId::new(format!("old{}", cap - 1));
-        let store = Store {
-            feeds: vec![feed],
-            watched: BTreeSet::from([VideoId::new("old0"), last]),
-        };
+        let mut store = Store::default();
+        store.feeds.push(feed);
+        store.watched = BTreeSet::from([VideoId::new("old0"), last]);
         store.save(&paths).unwrap();
         refresh_once("https://site", &fake_yt_dlp(dir.path(), 8), &paths)
             .await
@@ -318,11 +325,7 @@ mod tests {
     async fn the_once_run_fails_when_every_channel_fails() {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::below(dir.path(), dir.path().to_path_buf());
-        Channels {
-            channels: vec![channel(BAD)],
-        }
-        .save(&paths)
-        .unwrap();
+        Channels::append(&paths, vec![channel(BAD)]).unwrap();
         let error = refresh_once("https://site", &fake_yt_dlp(dir.path(), 8), &paths)
             .await
             .unwrap_err();

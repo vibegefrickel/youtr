@@ -25,7 +25,10 @@ fn now() -> ZonedDateTime {
     date(2025, 11, 5).at(17, 42, 0, 0).in_tz("UTC").unwrap()
 }
 
-fn bar(app: &App, width: u16) -> Buffer {
+/// Sets the unwatched total as the draw does, then draws the bar.
+fn bar(app: &mut App, width: u16) -> Buffer {
+    app.unwatched_total = app.unwatched_all().count();
+    let app = &*app;
     let mut terminal = Terminal::new(TestBackend::new(width, 1)).unwrap();
     terminal
         .draw(|frame| render_bar(frame, app, frame.area(), &now()))
@@ -74,7 +77,7 @@ const MODES: [(Mode, &str, char, Color); 6] = [
 #[test]
 fn each_mode_has_its_block_in_its_color() {
     for (mode, name, _, color) in MODES {
-        let buffer = bar(&in_mode(mode), 100);
+        let buffer = bar(&mut in_mode(mode), 100);
         assert!(text(&buffer).starts_with(&format!(" {name} ")), "{name}");
         let cell = &buffer[(1, 0)];
         assert_eq!((cell.fg, cell.bg), (color, Color::Reset), "{name}");
@@ -88,17 +91,17 @@ fn each_mode_has_its_block_in_its_color() {
 #[test]
 fn a_narrow_bar_shows_one_letter() {
     for (mode, name, letter, color) in MODES {
-        let buffer = bar(&in_mode(mode), NARROW_BELOW - 1);
+        let buffer = bar(&mut in_mode(mode), NARROW_BELOW - 1);
         assert!(text(&buffer).starts_with(&format!(" {letter}  ")), "{name}");
         assert_eq!(buffer[(1, 0)].fg, color, "{name}");
     }
-    let buffer = bar(&in_mode(Mode::Normal), NARROW_BELOW);
+    let buffer = bar(&mut in_mode(Mode::Normal), NARROW_BELOW);
     assert!(text(&buffer).starts_with(" NORMAL "));
 }
 
 #[test]
 fn the_hint_sits_in_the_center_of_the_free_room() {
-    let buffer = bar(&in_mode(Mode::Filter), 100);
+    let buffer = bar(&mut in_mode(Mode::Filter), 100);
     let line = text(&buffer);
     let hint = " enter keeps  esc clears ";
     let start = line.find(hint).unwrap();
@@ -119,7 +122,7 @@ fn each_mode_shows_its_hint() {
         (Mode::Help, Some("any key closes")),
         (Mode::Downloads, Some("j k select  x cancels  esc closes")),
     ] {
-        let line = text(&bar(&in_mode(mode), 100));
+        let line = text(&bar(&mut in_mode(mode), 100));
         match hint {
             Some(hint) => assert!(line.contains(hint), "{line:?}"),
             None => assert!(
@@ -135,22 +138,22 @@ fn each_mode_shows_its_hint() {
 #[test]
 fn the_right_edge_gives_way_from_the_left_and_keeps_the_time() {
     let mut app = alpha();
-    let line = text(&bar(&app, 100));
+    let line = text(&bar(&mut app, 100));
     assert!(
         line.ends_with(" Alpha  3 unwatched  Wed 5 Nov 17:42 "),
         "{line:?}"
     );
     app.overlay = Some(Overlay::Filter);
-    let line = text(&bar(&app, 66));
+    let line = text(&bar(&mut app, 66));
     assert!(line.ends_with(" 3 unwatched  Wed 5 Nov 17:42 "), "{line:?}");
     assert!(!line.contains("Alpha"), "{line:?}");
     assert!(line.contains("enter keeps  esc clears"), "{line:?}");
-    let line = text(&bar(&app, 60));
+    let line = text(&bar(&mut app, 60));
     assert!(line.ends_with(" Wed 5 Nov 17:42 "), "{line:?}");
     assert!(!line.contains("unwatched"), "{line:?}");
     assert!(line.contains("enter keeps  esc clears"), "{line:?}");
     // The hint goes first, and the time stays.
-    let line = text(&bar(&app, 30));
+    let line = text(&bar(&mut app, 30));
     assert!(line.ends_with(" Wed 5 Nov 17:42 "), "{line:?}");
 }
 
@@ -158,19 +161,19 @@ fn the_right_edge_gives_way_from_the_left_and_keeps_the_time() {
 fn the_right_edge_names_the_entry_and_hides_a_zero_total() {
     let mut app = alpha();
     app.channel_cursor = 0;
-    assert!(text(&bar(&app, 100)).contains(" All  3 unwatched  "));
+    assert!(text(&bar(&mut app, 100)).contains(" All  3 unwatched  "));
     app.channel_cursor = 1;
-    assert!(text(&bar(&app, 100)).contains(" Unwatched  3 unwatched  "));
+    assert!(text(&bar(&mut app, 100)).contains(" Unwatched  3 unwatched  "));
     app.store
         .watched
         .extend((0..3).map(|index| VideoId::new(format!("UC1-{index}"))));
-    let line = text(&bar(&app, 100));
+    let line = text(&bar(&mut app, 100));
     assert!(line.ends_with(" Unwatched  Wed 5 Nov 17:42 "), "{line:?}");
 }
 
 #[test]
 fn the_bar_has_its_own_ground() {
-    let buffer = bar(&in_mode(Mode::Normal), 100);
+    let buffer = bar(&mut in_mode(Mode::Normal), 100);
     for column in [8, 50, 99] {
         let cell = &buffer[(column, 0)];
         assert_eq!(cell.bg, Color::Black, "{column}");
@@ -224,7 +227,7 @@ fn the_message_row_shows_the_filter_input() {
         terminal.backend().buffer()[(1, 0)].fg,
         frame::alert().fg.unwrap_or_default()
     );
-    assert!(text(&bar(&app, 100)).starts_with(" FILTER "));
+    assert!(text(&bar(&mut app, 100)).starts_with(" FILTER "));
 }
 
 #[test]
@@ -238,7 +241,7 @@ fn the_message_row_shows_the_command_line_and_the_tab_names() {
     let line = row(&message(&app, 30));
     assert!(line.starts_with(" :"), "{line:?}");
     assert!(line.trim_end().ends_with("delete  help"), "{line:?}");
-    assert!(text(&bar(&app, 100)).starts_with(" COMMAND "));
+    assert!(text(&bar(&mut app, 100)).starts_with(" COMMAND "));
 }
 
 #[test]
@@ -246,11 +249,11 @@ fn a_prefix_key_shows_its_second_keys_in_the_bar() {
     let mut app = App::new(Store::default(), 2);
     app.keys
         .action(KeyEvent::new(KeyCode::Char('o'), KeyModifiers::NONE));
-    let line = text(&bar(&app, 100));
+    let line = text(&bar(&mut app, 100));
     assert!(line.contains("o:  b browser"), "{line:?}");
     app.keys
         .action(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
-    let line = text(&bar(&app, 100));
+    let line = text(&bar(&mut app, 100));
     assert!(line.contains("z:  d downloads"), "{line:?}");
 }
 
@@ -260,7 +263,7 @@ fn the_delete_question_names_its_own_answer() {
     app.overlay = Some(Overlay::Confirm(Question::Delete(
         crate::model::ChannelId::new("UC1"),
     )));
-    let line = text(&bar(&app, 100));
+    let line = text(&bar(&mut app, 100));
     assert!(line.contains("y deletes  other key cancels"), "{line:?}");
 }
 

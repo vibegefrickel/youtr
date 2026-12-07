@@ -10,7 +10,12 @@ use crate::{
 impl App {
     /// `None` for `All` and `Unwatched`.
     pub(crate) fn selected_channel(&self) -> Option<&ChannelId> {
-        self.channel_cursor
+        self.channel_at(self.channel_cursor)
+    }
+
+    /// The channel of the list entry `index`. `None` for the pinned entries and past the end.
+    pub(crate) fn channel_at(&self, index: usize) -> Option<&ChannelId> {
+        index
             .checked_sub(PINNED)
             .and_then(|index| self.order.get(index))
     }

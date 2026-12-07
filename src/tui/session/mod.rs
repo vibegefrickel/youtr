@@ -37,7 +37,8 @@ use crate::{
     thumbs::ThumbCache,
     tui::{
         app::{App, Command, MAX_COLUMNS, Mode},
-        draw, frame,
+        draw::{self, Pictures},
+        frame,
     },
 };
 
@@ -53,6 +54,8 @@ pub(crate) struct Session {
     app: App,
     /// The running avatar pass.
     avatars: Option<JoinHandle<()>>,
+    /// The task of the refresh round. A panic ends it without `RefreshDone`.
+    round: Option<JoinHandle<()>>,
     /// The yt-dlp task of each running download, so `x` can stop it.
     download_tasks: HashMap<VideoId, JoinHandle<()>>,
     /// The site of the channel pages. A test points it at a local server.
@@ -84,6 +87,7 @@ impl Session {
             tx,
             app,
             avatars: None,
+            round: None,
             download_tasks: HashMap::new(),
             site: YOUTUBE_URL.into(),
             helpers: desktop::Helpers::default(),
@@ -93,7 +97,7 @@ impl Session {
     /// Without the Kitty protocol, the screen tells the user once why no picture comes. The
     /// status row shows it until the first refresh round ends.
     fn note_no_pictures(&mut self, thumbs: &ThumbCache) {
-        if thumbs.kitty_protocol() {
+        if thumbs.shows_pictures() {
             return;
         }
         let text = &mut self.app.status.text;
@@ -155,7 +159,11 @@ impl Session {
             // The sleep of the loop runs on `Instant`, which stops while the Mac sleeps. The wall
             // clock decides whether the minute of the bar changed, also after a wake or a step back.
             if changed || clock.is_due(now) {
-                self.draw_frame(terminal, thumbs)?;
+                if let Err(error) = self.draw_frame(terminal, thumbs) {
+                    // A closed terminal fails the write, and the merged feeds must not go.
+                    self.save();
+                    return Err(error);
+                }
                 clock = MinuteClock::drawn_at(now);
             }
             // A frame with more new pixels than one flush carries sends the rest with the next

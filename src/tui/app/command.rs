@@ -119,6 +119,12 @@ impl App {
             feed.videos.iter().map(|video| video.id.clone()).collect()
         });
         self.downloads.forget(&videos);
+        let selected = self.selected_channel() == Some(channel);
         self.keep_selection(|app| app.store.sync_channels(channels));
+        // The selected video went with its channel, so the new entry starts at its top.
+        if selected {
+            self.video_cursor = 0;
+            self.video_scroll = 0;
+        }
     }
 }

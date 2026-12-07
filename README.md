@@ -70,7 +70,7 @@ terminal has 60 columns or more, the channel list sits left of the grid.
 | `:` | Open the command line. Tab completes a name, Enter runs it, and Esc closes the line. |
 | `:delete` | Delete the selected channel from `channels.toml`. youtr asks first, and `:delete!` does not ask. The comments in the file stay. |
 | `:help` | Show the commands |
-| `q` | Quit |
+| `q` | Quit. `Esc` in the channel list quits too. |
 
 | Mouse | Action |
 |-------|--------|
@@ -78,7 +78,7 @@ terminal has 60 columns or more, the channel list sits left of the grid.
 | Click | Select a channel or a video |
 | Double-click | Show the videos of a channel, or play a video |
 | Right click | Stream the video |
-| Middle click | Mark the video as watched, or unmark it |
+| Middle click | Mark the video as watched, or unmark it. youtr asks first if the mark deletes a downloaded file. |
 
 ## Configuration
 

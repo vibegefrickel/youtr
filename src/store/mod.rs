@@ -19,10 +19,18 @@ use crate::{
     paths::Paths,
 };
 
+/// A feed of a channel that left `channels.toml` stays in the feeds file this long after its
+/// last list, so the channel comes back with its older videos.
+const PARKED_DAYS: i64 = 90;
+
 #[derive(Debug, Default)]
 pub(crate) struct Store {
     /// One feed per channel of `channels.toml`, in the order of that file.
     pub(crate) feeds: Vec<ChannelFeed>,
+    /// The feeds of the channels that left `channels.toml`. The feeds file keeps them after the
+    /// others. A list holds only 15 videos, so a channel that comes back gets the older ones
+    /// only from here.
+    parked: Vec<ChannelFeed>,
     pub(crate) watched: BTreeSet<VideoId>,
 }
 
@@ -31,6 +39,7 @@ impl Store {
     pub(crate) fn load(paths: &Paths) -> anyhow::Result<Self> {
         Ok(Self {
             feeds: files::read_json(&paths.feeds_file())?.unwrap_or_default(),
+            parked: Vec::new(),
             watched: files::read_json(&paths.watched_file())?.unwrap_or_default(),
         })
     }
@@ -66,13 +75,16 @@ impl Store {
         if self.feeds.is_empty() {
             return Ok(());
         }
-        files::write_json(&paths.feeds_file(), &self.feeds, write_atomic)
+        let all: Vec<&ChannelFeed> = self.feeds.iter().chain(&self.parked).collect();
+        files::write_json(&paths.feeds_file(), &all, write_atomic)
     }
 
-    /// Lines the feeds up with `channels.toml`: a new channel gets an empty feed, a removed
-    /// channel loses its feed, and the order follows the file.
+    /// Lines the feeds up with `channels.toml`: a new channel gets an empty feed, and the order
+    /// follows the file. The feed of a removed channel parks until `PARKED_DAYS` after its last
+    /// list.
     pub(crate) fn sync_channels(&mut self, channels: &[Channel]) {
         let mut old = std::mem::take(&mut self.feeds);
+        old.append(&mut self.parked);
         self.feeds = channels
             .iter()
             .map(|channel| {
@@ -95,31 +107,28 @@ impl Store {
                 }
             })
             .collect();
+        let since = Timestamp::now() - jiff::SignedDuration::from_hours(24 * PARKED_DAYS);
+        old.retain(|feed| feed.fetched_at.is_some_and(|at| at > since));
+        self.parked = old;
     }
 
     /// Keeps what a channel page found. `listed` is the avatar of `channels.toml`, and it wins.
-    /// If something is new, the result is `true`, so the caller saves.
     pub(crate) fn set_page(
         &mut self,
         channel: &ChannelId,
         page: ChannelPage,
         listed: Option<String>,
-    ) -> bool {
+    ) {
         let Some(feed) = self
             .feeds
             .iter_mut()
             .find(|feed| feed.channel.id == *channel)
         else {
-            return false;
+            return;
         };
-        let avatar_url = listed.unwrap_or_else(|| page.avatar_url.clone());
-        let changed = feed.page_avatar_url.as_deref() != Some(page.avatar_url.as_str())
-            || feed.channel.avatar_url.as_deref() != Some(avatar_url.as_str())
-            || feed.about.as_ref() != Some(&page.about);
+        feed.channel.avatar_url = Some(listed.unwrap_or_else(|| page.avatar_url.clone()));
         feed.page_avatar_url = Some(page.avatar_url);
-        feed.channel.avatar_url = Some(avatar_url);
         feed.about = Some(page.about);
-        changed
     }
 
     /// The channels whose page never loaded, or loaded before youtr kept more than the avatar.
@@ -159,7 +168,8 @@ impl Store {
     /// not count, because the grid does not show them.
     pub(crate) fn channels_by_latest(&self, hidden: &HashSet<VideoId>) -> Vec<ChannelId> {
         let mut feeds: Vec<&ChannelFeed> = self.feeds.iter().collect();
-        feeds.sort_by_key(|feed| {
+        // The key scans up to 100 videos, so each feed computes it once.
+        feeds.sort_by_cached_key(|feed| {
             std::cmp::Reverse(feed.latest_shown(hidden).map(|video| video.published))
         });
         feeds

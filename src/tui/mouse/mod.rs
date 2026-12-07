@@ -95,7 +95,7 @@ impl App {
             }
             (MouseButton::Middle, Target::Video(index)) => {
                 self.select_video(index);
-                self.apply(Action::ToggleWatched)
+                self.click_watched()
             }
             _ => None,
         }
@@ -107,9 +107,10 @@ impl App {
             Target::Channel(index) => {
                 self.focus_channels();
                 self.select_channel(index);
-                match index.checked_sub(PINNED) {
-                    Some(slot) => self.order.get(slot).cloned().map(Identity::Channel),
-                    None => Some(Identity::Pinned(index)),
+                if index < PINNED {
+                    Some(Identity::Pinned(index))
+                } else {
+                    self.channel_at(index).cloned().map(Identity::Channel)
                 }
             }
             Target::Video(index) => {

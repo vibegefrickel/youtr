@@ -7,9 +7,9 @@ async fn cached_file_wins_over_the_network() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("abc.jpg"), FIXTURE).unwrap();
     let (mut cache, mut rx) = cache(dir.path(), 4);
-    assert!(cache.get("abc", NEVER).is_none());
+    assert!(cache.picture("abc", NEVER).is_none());
     assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc"));
-    assert!(cache.get("abc", NEVER).is_some());
+    assert!(cache.picture("abc", NEVER).is_some());
 }
 
 #[tokio::test]
@@ -17,10 +17,10 @@ async fn broken_cached_file_fails_and_is_deleted() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("bad.jpg"), "nope").unwrap();
     let (mut cache, mut rx) = cache(dir.path(), 4);
-    assert!(cache.get("bad", NEVER).is_none());
+    assert!(cache.picture("bad", NEVER).is_none());
     assert!(matches!(next(&mut rx).await, Msg::ThumbFailed { key, .. } if key == "bad"));
     assert!(!dir.path().join("bad.jpg").exists());
-    assert!(cache.get("bad", NEVER).is_none());
+    assert!(cache.picture("bad", NEVER).is_none());
     assert!(!loads(&cache, "bad"));
     for _ in 0..10 {
         tokio::task::yield_now().await;
@@ -32,15 +32,15 @@ async fn broken_cached_file_fails_and_is_deleted() {
 async fn failed_download_leaves_no_file() {
     let dir = tempfile::tempdir().unwrap();
     let (mut cache, mut rx) = cache(dir.path(), 4);
-    assert!(cache.get("x", "http://127.0.0.1:1/x.jpg").is_none());
+    assert!(cache.picture("x", "http://127.0.0.1:1/x.jpg").is_none());
     assert!(matches!(next(&mut rx).await, Msg::ThumbFailed { key, .. } if key == "x"));
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
-    assert!(cache.get("x", "http://127.0.0.1:1/x.jpg").is_none());
+    assert!(cache.picture("x", "http://127.0.0.1:1/x.jpg").is_none());
     assert!(!loads(&cache, "x"), "a recent failure waits");
     // After the retry time, the picture loads again.
     let pictures = cache.pictures;
     cache.pictures = pictures.with_retry_after(Duration::ZERO);
-    assert!(cache.get("x", "http://127.0.0.1:1/x.jpg").is_none());
+    assert!(cache.picture("x", "http://127.0.0.1:1/x.jpg").is_none());
     assert!(loads(&cache, "x"));
 }
 
@@ -51,13 +51,13 @@ async fn a_download_is_cached_decoded_and_reported() {
     let (mut cache, mut rx) = cache(dir.path(), 4);
     assert!(
         cache
-            .get("abc", &format!("{}/vi/abc.jpg", server.base()))
+            .picture("abc", &format!("{}/vi/abc.jpg", server.base()))
             .is_none()
     );
     assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc"));
     assert_eq!(std::fs::read(dir.path().join("abc.jpg")).unwrap(), FIXTURE);
     assert!(!dir.path().join("abc.tmp").exists());
-    assert!(cache.get("abc", NEVER).is_some());
+    assert!(cache.picture("abc", NEVER).is_some());
 }
 
 #[tokio::test]
@@ -65,7 +65,7 @@ async fn the_watched_download_writes_the_plain_file() {
     let dir = tempfile::tempdir().unwrap();
     let server = Server::start(vec![("/vi/abc.jpg", Reply::ok(FIXTURE))]).await;
     let (mut cache, mut rx) = cache(dir.path(), 4);
-    cache.get("abc:watched", &format!("{}/vi/abc.jpg", server.base()));
+    cache.picture("abc:watched", &format!("{}/vi/abc.jpg", server.base()));
     assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc:watched"));
     assert!(dir.path().join("abc.jpg").exists());
 }
@@ -76,7 +76,7 @@ async fn a_download_with_status_404_fails_and_leaves_no_file() {
     let server = Server::start(Vec::new()).await;
     let (mut cache, mut rx) = cache(dir.path(), 4);
     let url = format!("{}/x.jpg", server.base());
-    cache.get("x", &url);
+    cache.picture("x", &url);
     let Msg::ThumbFailed {
         error, dead_url, ..
     } = next(&mut rx).await
@@ -93,7 +93,7 @@ async fn a_download_that_is_no_picture_fails_and_the_file_goes_away() {
     let dir = tempfile::tempdir().unwrap();
     let server = Server::start(vec![("/x.jpg", Reply::ok("<html>"))]).await;
     let (mut cache, mut rx) = cache(dir.path(), 4);
-    cache.get("x", &format!("{}/x.jpg", server.base()));
+    cache.picture("x", &format!("{}/x.jpg", server.base()));
     assert!(matches!(
         next(&mut rx).await,
         Msg::ThumbFailed { key, dead_url: None, .. } if key == "x"
@@ -106,7 +106,7 @@ async fn a_download_that_ends_early_fails() {
     let dir = tempfile::tempdir().unwrap();
     let server = Server::start(vec![("/x.jpg", Reply::ok(FIXTURE).cut_after(50))]).await;
     let (mut cache, mut rx) = cache(dir.path(), 4);
-    cache.get("x", &format!("{}/x.jpg", server.base()));
+    cache.picture("x", &format!("{}/x.jpg", server.base()));
     let Msg::ThumbFailed { error, .. } = next(&mut rx).await else {
         panic!("expected a failure");
     };
@@ -118,7 +118,7 @@ async fn a_cache_without_a_client_fails_the_download() {
     let dir = tempfile::tempdir().unwrap();
     let (mut cache, mut rx) = cache(dir.path(), 4);
     cache.client = None;
-    cache.get("x", NEVER);
+    cache.picture("x", NEVER);
     let Msg::ThumbFailed { error, .. } = next(&mut rx).await else {
         panic!("expected a failure");
     };
@@ -131,9 +131,9 @@ async fn downloads_a_real_thumbnail() {
     let dir = tempfile::tempdir().unwrap();
     let (mut cache, mut rx) = cache(dir.path(), 4);
     let url = "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg";
-    assert!(cache.get("rick", url).is_none());
+    assert!(cache.picture("rick", url).is_none());
     assert!(matches!(next(&mut rx).await, Msg::ThumbReady { .. }));
-    assert!(cache.get("rick", url).is_some());
+    assert!(cache.picture("rick", url).is_some());
     assert!(dir.path().join("rick.jpg").exists());
 }
 
@@ -147,7 +147,7 @@ async fn the_copies_of_one_picture_download_its_file_once() {
     let dimmed = boxed_key(&dimmed_key("a"), (32, 32));
     let header = boxed_key("a", (64, 64));
     for key in [&bright, &dimmed, &header] {
-        assert!(cache.get(key, &url).is_none());
+        assert!(cache.picture(key, &url).is_none());
     }
     assert_eq!(
         cache.pictures.in_flight().count(),
@@ -156,12 +156,12 @@ async fn the_copies_of_one_picture_download_its_file_once() {
     );
     assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == bright));
     assert!(
-        cache.get(&dimmed, &url).is_some(),
+        cache.picture(&dimmed, &url).is_some(),
         "dimmed from the bright copy"
     );
-    assert!(cache.get(&header, &url).is_none());
+    assert!(cache.picture(&header, &url).is_none());
     assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == header));
-    assert!(cache.get(&header, &url).is_some());
+    assert!(cache.picture(&header, &url).is_some());
     assert_eq!(server.requests().len(), 1);
 }
 

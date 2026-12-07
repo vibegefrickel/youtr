@@ -6,9 +6,9 @@ use super::*;
 
 /// Loads `key` from the cache file and drains it into the LRU.
 async fn load(cache: &mut ThumbCache, rx: &mut mpsc::UnboundedReceiver<Msg>, key: &str) {
-    assert!(cache.get(key, NEVER).is_none());
+    assert!(cache.picture(key, NEVER).is_none());
     assert!(matches!(next(rx).await, Msg::ThumbReady { key: ready } if ready == key));
-    assert!(cache.get(key, NEVER).is_some());
+    assert!(cache.picture(key, NEVER).is_some());
 }
 
 #[tokio::test]
@@ -35,7 +35,7 @@ async fn box_keys_share_the_file_and_take_the_size_and_the_corners_of_their_box(
     for cell_box in [(32, 32), (36, 40)] {
         let key = boxed_key("abc", cell_box);
         load(&mut cache, &mut rx, &key).await;
-        assert_eq!(cache.get(&key, NEVER), Some(cell_box), "{key}");
+        assert_eq!(cache.picture(&key, NEVER), Some(cell_box), "{key}");
         assert!(!dir.path().join(format!("{key}.jpg")).exists());
         let (right, bottom) = (cell_box.0 - 1, cell_box.1 - 1);
         assert_eq!(alpha(&mut cache, &key, (16, 0)), 0, "the inset of {key}");
@@ -67,8 +67,8 @@ async fn a_dimmed_box_comes_from_the_bright_box_without_a_load() {
     load(&mut cache, &mut rx, &bright).await;
     let dark = boxed_key(&dimmed_key("abc"), (32, 32));
     assert_eq!(
-        cache.get(&dark, NEVER),
-        cache.get(&bright, NEVER),
+        cache.picture(&dark, NEVER),
+        cache.picture(&bright, NEVER),
         "the same size"
     );
     assert!(
@@ -90,10 +90,10 @@ async fn a_dimmed_grid_picture_loads_its_bright_copy_and_halves_the_alpha() {
     std::fs::write(dir.path().join("abc.jpg"), FIXTURE).unwrap();
     let (mut cache, mut rx) = cache(dir.path(), 4);
     let dark = dimmed_key("abc");
-    assert!(cache.get(&dark, NEVER).is_none());
+    assert!(cache.picture(&dark, NEVER).is_none());
     // The load decodes the bright copy, so the first focus change decodes no file.
     assert!(matches!(next(&mut rx).await, Msg::ThumbReady { key } if key == "abc"));
-    assert_eq!(cache.get(&dark, NEVER), Some((320, 180)));
+    assert_eq!(cache.picture(&dark, NEVER), Some((320, 180)));
     assert!(cache.pictures.get("abc").is_some(), "the bright copy stays");
     assert_eq!(alpha(&mut cache, &dark, (0, 0)), 128);
 }
@@ -105,7 +105,11 @@ async fn a_dimmed_watched_picture_comes_from_the_grey_copy() {
     let (mut cache, mut rx) = cache(dir.path(), 4);
     load(&mut cache, &mut rx, "abc:watched").await;
     let dark = dimmed_key("abc:watched");
-    assert_eq!(cache.get(&dark, NEVER), Some((320, 180)), "no second load");
+    assert_eq!(
+        cache.picture(&dark, NEVER),
+        Some((320, 180)),
+        "no second load"
+    );
     let [red, green, blue, alpha] = cache
         .pictures
         .get(&dark)
@@ -142,9 +146,13 @@ async fn a_wide_picture_shrinks_into_the_grid_box_and_a_box_copy_takes_its_box()
         .unwrap();
     let (mut cache, mut rx) = cache(dir.path(), 4);
     load(&mut cache, &mut rx, "wide").await;
-    assert_eq!(cache.get("wide", NEVER), Some((360, 360)), "inside 640x360");
+    assert_eq!(
+        cache.picture("wide", NEVER),
+        Some((360, 360)),
+        "inside 640x360"
+    );
     assert!(!cache.pictures.get("wide").unwrap().has_alpha());
     let key = boxed_key("wide", (48, 48));
     load(&mut cache, &mut rx, &key).await;
-    assert_eq!(cache.get(&key, NEVER), Some((48, 48)));
+    assert_eq!(cache.picture(&key, NEVER), Some((48, 48)));
 }

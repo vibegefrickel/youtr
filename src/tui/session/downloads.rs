@@ -86,9 +86,10 @@ impl Session {
             // SIGKILL does not wait for the exit, so yt-dlp gets a moment to release its files.
             tokio::time::sleep(CANCEL_GRACE).await;
             let target = video.clone();
-            let erased = tokio::task::spawn_blocking(move || player::erase_partial(&dir, &target))
-                .await
-                .unwrap_or_default();
+            let erased =
+                tokio::task::spawn_blocking(move || player::erase_partial(&dir, &[target]))
+                    .await
+                    .unwrap_or_default();
             tracing::info!(erased, "erased the partial files of a cancelled download");
             if tx.send(Msg::PartialErased { video }).is_err() {
                 tracing::debug!("the TUI quit during an erase");
@@ -155,17 +156,13 @@ impl Session {
     /// Saves the new mark. A watched video loses its known file, by the same rule as `W`. An
     /// unwatched video can go back into the automatic queue at once.
     pub(super) fn marked(&mut self, video: &VideoId, watched: bool) {
-        self.save_watched();
         if !watched {
+            self.save_watched();
             self.app
                 .rebuild_queue(self.config.auto_download_days, Timestamp::now());
             return;
         }
-        if self.app.downloads.files.contains(video)
-            && let Some(path) = player::find_downloaded(&self.download_dir(), video)
-        {
-            self.delete_file(video, &path);
-        }
+        self.marked_all(std::slice::from_ref(video));
     }
 
     /// Saves the marks of `W` one time and erases the files of the videos.
@@ -178,6 +175,27 @@ impl Session {
             {
                 self.delete_file(video, &path);
             }
+        }
+        self.drop_downloads(videos);
+    }
+
+    /// A watched video needs no download. Its run stops, and the partial files that a quit or a
+    /// failure left behind go too.
+    fn drop_downloads(&mut self, videos: &[VideoId]) {
+        let mut idle = Vec::new();
+        for video in videos {
+            if self.app.downloads.end(video) {
+                self.cancel_download(video);
+            } else if !self.app.downloads.erasing.contains(video) {
+                idle.push(video.clone());
+            }
+        }
+        if idle.is_empty() {
+            return;
+        }
+        let erased = player::erase_partial(&self.download_dir(), &idle);
+        if erased > 0 {
+            tracing::info!(erased, "erased the partial files of watched videos");
         }
     }
 

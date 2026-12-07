@@ -29,7 +29,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("h l", "channels / videos"),
                 ("g g  G", "first / last"),
                 ("ctrl+d u", "half a page down / up"),
-                ("esc", "back to the channels"),
+                ("esc", "back, then quit"),
             ],
         ),
         (

@@ -20,16 +20,16 @@ pub(crate) fn downloaded_ids(download_dir: &Path) -> HashSet<VideoId> {
     video_files(download_dir).map(|(id, _)| id).collect()
 }
 
-/// Erases what a stopped yt-dlp run of the video leaves: `.part` and `.ytdl` files and the
-/// single streams before the merge. A finished video file stays. Returns the erased count.
-pub(crate) fn erase_partial(download_dir: &Path, video: &VideoId) -> usize {
+/// Erases what stopped yt-dlp runs of the videos leave: `.part` and `.ytdl` files, the single
+/// streams before the merge and the temp file of the merge. A finished video file and a
+/// thumbnail stay. One directory read serves all videos. Returns the erased count.
+pub(crate) fn erase_partial(download_dir: &Path, videos: &[VideoId]) -> usize {
     files(download_dir)
         .filter(|path| {
             path.file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(|name| names_video(name, video))
+                .is_some_and(|name| videos.iter().any(|video| is_partial_of(name, video)))
         })
-        .filter(|path| video_id_of(path).as_ref() != Some(video))
         .filter(|path| match std::fs::remove_file(path) {
             Ok(()) => true,
             Err(error) => {
@@ -40,13 +40,32 @@ pub(crate) fn erase_partial(download_dir: &Path, video: &VideoId) -> usize {
         .count()
 }
 
-/// If the last `[…]` of the file name holds the id, the result is `true`. A title can hold the
-/// id of another video in brackets, and the template puts the own id after the title.
-fn names_video(name: &str, video: &VideoId) -> bool {
-    name.rsplit_once('[').is_some_and(|(_, rest)| {
-        rest.strip_prefix(video.as_str())
-            .is_some_and(|tail| tail.starts_with("]."))
-    })
+/// If the name is a temp file of a yt-dlp run of the video, the result is `true`. The last
+/// `[…]` must hold the id, because a title can hold the id of another video in brackets.
+fn is_partial_of(name: &str, video: &VideoId) -> bool {
+    let Some(tail) = name
+        .rsplit_once('[')
+        .and_then(|(_, rest)| rest.strip_prefix(video.as_str()))
+        .and_then(|rest| rest.strip_prefix("]."))
+    else {
+        return false;
+    };
+    // A single stream is `<title> [<id>].f<format>.<ext>`, for example `f251-drc.webm`.
+    let stream = tail
+        .strip_prefix('f')
+        .and_then(|rest| rest.split_once('.'))
+        .is_some_and(|(format, _)| {
+            !format.is_empty()
+                && format
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        });
+    // yt-dlp writes these suffixes in lower case.
+    let last = tail.rsplit_once('.').map(|(_, extension)| extension);
+    stream
+        || tail.starts_with("temp.")
+        || matches!(last, Some("part" | "ytdl"))
+        || tail.contains(".part-Frag")
 }
 
 fn video_files(download_dir: &Path) -> impl Iterator<Item = (VideoId, PathBuf)> {
@@ -180,13 +199,15 @@ mod tests {
             "Done [abc12345678].f140.m4a",
             "Done [abc12345678].m4a.part",
             "Done [abc12345678].mp4.ytdl",
+            "Done [abc12345678].temp.mp4",
+            "Done [abc12345678].webp",
             "Other [xyz12345678].mp4.part",
             "Reaction to [abc12345678] [xyz12345678].mp4.part",
         ];
         for name in names {
             fs::write(dir.path().join(name), b"x").unwrap();
         }
-        assert_eq!(erase_partial(dir.path(), &VideoId::new("abc12345678")), 5);
+        assert_eq!(erase_partial(dir.path(), &[VideoId::new("abc12345678")]), 6);
         let mut left: Vec<String> = fs::read_dir(dir.path())
             .unwrap()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())
@@ -196,12 +217,13 @@ mod tests {
             left,
             [
                 "Done [abc12345678].mp4",
+                "Done [abc12345678].webp",
                 "Other [xyz12345678].mp4.part",
                 "Reaction to [abc12345678] [xyz12345678].mp4.part",
             ]
         );
         assert_eq!(
-            erase_partial(&dir.path().join("missing"), &VideoId::new("a")),
+            erase_partial(&dir.path().join("missing"), &[VideoId::new("a")]),
             0
         );
     }

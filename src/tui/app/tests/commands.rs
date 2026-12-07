@@ -127,6 +127,10 @@ fn remove_channel_drops_the_feed_and_the_queue() {
     }];
     app.remove_channel(&kept, &ChannelId::new("UC2"));
     assert_eq!(app.order, [ChannelId::new("UC1")]);
+    assert_eq!(
+        app.video_cursor, 0,
+        "the grid starts at the top, not at the end"
+    );
     assert!(app.feed(&ChannelId::new("UC2")).is_none());
     assert_eq!(app.downloads.queue, [VideoId::new("UC1-0")]);
 }

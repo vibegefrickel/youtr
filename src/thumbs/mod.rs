@@ -105,40 +105,6 @@ impl ThumbCache {
         }
     }
 
-    /// A terminal without the Kitty protocol gets no pictures, so the TUI draws no picture box.
-    pub(crate) const fn kitty_protocol(&self) -> bool {
-        self.terminal.shows_pictures()
-    }
-
-    /// The pixel size of the decoded picture. If the picture is not decoded yet, the load starts
-    /// in the background and `Msg::ThumbReady` follows. A terminal without the Kitty protocol
-    /// gets no pictures.
-    pub(crate) fn get(&mut self, key: &str, url: &str) -> Option<(u32, u32)> {
-        if !self.kitty_protocol() {
-            return None;
-        }
-        if let Some(size) = self.pictures.get(key).map(Bitmap::dimensions) {
-            return Some(size);
-        }
-        // A dimmed copy comes from the bitmap of its bright copy, so a focus change decodes no
-        // file.
-        let bright = load::undimmed_key(key);
-        if let Some(bright) = &bright
-            && self
-                .pictures
-                .derive(key.to_owned(), bright.as_str(), copies::dimmed)
-        {
-            return self.pictures.get(key).map(Bitmap::dimensions);
-        }
-        let load = bright.unwrap_or_else(|| key.to_owned());
-        if !self.loads_file_of(&load)
-            && let Some(loader) = self.pictures.start_load(load)
-        {
-            self.spawn_load(loader, url);
-        }
-        None
-    }
-
     /// Another copy of the same file loads now. On a cold cache, that load downloads the file.
     /// This copy waits for its `Msg::ThumbReady` and then reads the file from the disk.
     fn loads_file_of(&self, key: &str) -> bool {
@@ -225,8 +191,33 @@ impl ThumbCache {
 }
 
 impl Pictures for ThumbCache {
+    /// The pixel size of the decoded picture. If the picture is not decoded yet, the load starts
+    /// in the background and `Msg::ThumbReady` follows. A terminal without the Kitty protocol
+    /// gets no pictures.
     fn picture(&mut self, key: &str, url: &str) -> Option<(u32, u32)> {
-        self.get(key, url)
+        if !self.shows_pictures() {
+            return None;
+        }
+        if let Some(size) = self.pictures.get(key).map(Bitmap::dimensions) {
+            return Some(size);
+        }
+        // A dimmed copy comes from the bitmap of its bright copy, so a focus change decodes no
+        // file.
+        let bright = load::undimmed_key(key);
+        if let Some(bright) = &bright
+            && self
+                .pictures
+                .derive(key.to_owned(), bright.as_str(), copies::dimmed)
+        {
+            return self.pictures.get(key).map(Bitmap::dimensions);
+        }
+        let load = bright.unwrap_or_else(|| key.to_owned());
+        if !self.loads_file_of(&load)
+            && let Some(loader) = self.pictures.start_load(load)
+        {
+            self.spawn_load(loader, url);
+        }
+        None
     }
 
     fn picture_cached(&mut self, key: &str) -> bool {
@@ -256,7 +247,8 @@ impl Pictures for ThumbCache {
         self.terminal.cell
     }
 
+    /// A terminal without the Kitty protocol gets no pictures, so the TUI draws no picture box.
     fn shows_pictures(&self) -> bool {
-        self.kitty_protocol()
+        self.terminal.shows_pictures()
     }
 }

@@ -44,6 +44,23 @@ impl App {
             "no unwatched videos".clone_into(&mut self.status.text);
             return;
         }
+        self.ask_marks(videos);
+    }
+
+    /// The middle click asks first when the mark erases a file, as `W` does. A slip of the
+    /// wheel button must not erase a download.
+    pub(crate) fn click_watched(&mut self) -> Option<Command> {
+        let video = &self.selected_video()?.id;
+        if self.downloads.files.contains(video) && !self.store.watched.contains(video) {
+            let video = video.clone();
+            self.ask_marks(vec![video]);
+            return None;
+        }
+        self.toggle_watched()
+    }
+
+    /// The question of `W` and of the middle click, with the count of the files that go.
+    fn ask_marks(&mut self, videos: Vec<VideoId>) {
         let files = videos
             .iter()
             .filter(|video| self.downloads.files.contains(*video))

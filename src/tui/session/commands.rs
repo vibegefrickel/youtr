@@ -78,9 +78,15 @@ impl Session {
         }
     }
 
-    /// One refresh round at a time. When a new round started, the result is `true`.
+    /// One refresh round at a time. A round that ended without `RefreshDone` blocks no new one.
+    /// When a new round started, the result is `true`.
     pub(super) fn start_round(&mut self) -> bool {
-        if self.channels.is_empty() || self.app.refreshing {
+        let running = self.app.refreshing
+            && self
+                .round
+                .as_ref()
+                .is_some_and(|round| !round.is_finished());
+        if self.channels.is_empty() || running {
             return false;
         }
         self.app.refreshing = true;
@@ -90,7 +96,9 @@ impl Session {
         let tx = self.tx.clone();
         let site = self.site.clone();
         let known = self.app.store.dates();
-        tokio::spawn(async move { feed::refresh_all(&site, &config, channels, known, tx).await });
+        self.round = Some(tokio::spawn(async move {
+            feed::refresh_all(&site, &config, channels, known, tx).await;
+        }));
         true
     }
 

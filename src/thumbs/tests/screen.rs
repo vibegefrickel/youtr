@@ -24,9 +24,9 @@ async fn loaded(dir: &Path, capacity: usize, keys: &[&str]) -> ThumbCache {
     let (mut cache, mut rx) = cache(dir, capacity);
     for key in keys {
         std::fs::write(dir.join(format!("{key}.jpg")), FIXTURE).unwrap();
-        assert!(cache.get(key, NEVER).is_none());
+        assert!(cache.picture(key, NEVER).is_none());
         assert!(matches!(next(&mut rx).await, Msg::ThumbReady { .. }));
-        assert!(cache.get(key, NEVER).is_some());
+        assert!(cache.picture(key, NEVER).is_some());
     }
     cache
 }
@@ -45,9 +45,9 @@ fn flush(cache: &mut ThumbCache, keys: &[&str]) -> String {
 async fn the_oldest_key_leaves_a_full_lru() {
     let dir = tempfile::tempdir().unwrap();
     let mut cache = loaded(dir.path(), 2, &["a", "b", "c"]).await;
-    assert!(cache.get("a", NEVER).is_none());
+    assert!(cache.picture("a", NEVER).is_none());
     assert!(loads(&cache, "a"));
-    assert!(cache.get("c", NEVER).is_some());
+    assert!(cache.picture("c", NEVER).is_some());
 }
 
 #[tokio::test]
@@ -56,9 +56,9 @@ async fn placed_pictures_go_out_and_an_evicted_one_gets_deleted() {
     let (mut cache, mut rx) = cache(dir.path(), 2);
     for (id, key) in (1..).zip(["a", "b", "c"]) {
         std::fs::write(dir.path().join(format!("{key}.jpg")), FIXTURE).unwrap();
-        assert!(cache.get(key, NEVER).is_none());
+        assert!(cache.picture(key, NEVER).is_none());
         assert!(matches!(next(&mut rx).await, Msg::ThumbReady { .. }));
-        assert_eq!(cache.get(key, NEVER), Some((320, 180)));
+        assert_eq!(cache.picture(key, NEVER), Some((320, 180)));
         let out = flush(&mut cache, &[key]);
         assert!(out.contains(&sent(id)), "{key}");
         // `c` pushes `a` out of the LRU of 2, so its flush deletes `a` in the terminal.
@@ -182,7 +182,7 @@ async fn a_terminal_without_kitty_gets_no_pictures() {
     let (mut cache, _rx) = cache(dir.path(), 2);
     cache.terminal.kitty = false;
     std::fs::write(dir.path().join("a.jpg"), FIXTURE).unwrap();
-    assert_eq!(cache.get("a", NEVER), None);
+    assert_eq!(cache.picture("a", NEVER), None);
     assert!(!loads(&cache, "a"), "no load starts");
 }
 
@@ -196,7 +196,10 @@ async fn a_picture_off_screen_keeps_only_the_form_that_showed_last() {
             .insert(key.to_owned(), Bitmap::of(DynamicImage::new_rgb8(320, 180)));
     }
     let dark = dimmed_key("a");
-    assert!(cache.get(&dark, NEVER).is_some(), "from the bright bitmap");
+    assert!(
+        cache.picture(&dark, NEVER).is_some(),
+        "from the bright bitmap"
+    );
     // The pane changes its focus twice, and the terminal holds both forms of `a`.
     assert!(flush(&mut cache, &["a", "b"]).contains(&sent(1)));
     assert!(flush(&mut cache, &[&dark, "b"]).contains("i=3,"));
@@ -222,7 +225,7 @@ async fn a_picture_under_an_overlay_keeps_both_forms() {
         .pictures
         .insert("a".to_owned(), Bitmap::of(DynamicImage::new_rgb8(320, 180)));
     let dark = dimmed_key("a");
-    assert!(cache.get(&dark, NEVER).is_some());
+    assert!(cache.picture(&dark, NEVER).is_some());
     flush(&mut cache, &["a"]);
     flush(&mut cache, &[&dark]);
     let _ground = tuilibr::frame::test_ground(None);

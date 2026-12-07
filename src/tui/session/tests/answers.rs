@@ -4,9 +4,7 @@
 use ratatui::layout::Rect;
 
 use super::*;
-use crate::{
-    pictures::kitty::answers::ANSWER_WAIT, terminal::answers::LateAnswerFilter, tui::Pictures as _,
-};
+use crate::{pictures::kitty::answers::ANSWER_WAIT, terminal::answers::LateAnswerFilter};
 
 const FIXTURE: &[u8] = include_bytes!("../../../thumbs/fixtures/thumbnail.jpg");
 const NEVER: &str = "http://127.0.0.1:1/never";
@@ -78,9 +76,9 @@ async fn an_answer_marks_a_picture_lost_and_the_next_flush_sends_it_again() {
     let mut session = session(dir.path(), true);
     let (mut thumbs, mut messages) = thumbs(dir.path());
     std::fs::write(dir.path().join("a.jpg"), FIXTURE).unwrap();
-    assert!(thumbs.get("a", NEVER).is_none());
+    assert!(thumbs.picture("a", NEVER).is_none());
     assert!(matches!(next(&mut messages).await, Msg::ThumbReady { .. }));
-    assert!(thumbs.get("a", NEVER).is_some());
+    assert!(thumbs.picture("a", NEVER).is_some());
     assert!(flush(&mut thumbs).contains("a=T,"));
     // The terminal keeps the placement, so the same frame sends nothing.
     assert_eq!(flush(&mut thumbs), "");

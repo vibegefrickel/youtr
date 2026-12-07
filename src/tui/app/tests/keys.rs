@@ -73,8 +73,16 @@ fn the_filter_narrows_the_channel_list_and_esc_clears_it() {
     assert_eq!(app.apply(Action::Filter), None);
     app.filter_key(key(KeyCode::Char('S')));
     app.filter_key(key(KeyCode::Enter));
+    app.apply(Action::Last);
+    let chosen = app.selected_channel().cloned();
+    assert!(chosen.is_some());
     assert_eq!(app.apply(Action::Back), None);
     assert_eq!(names(&app).len(), 3);
+    assert_eq!(
+        app.selected_channel(),
+        chosen.as_ref(),
+        "Esc keeps the selection"
+    );
     assert_eq!(app.status.text, "", "the note goes with the filter");
     assert_eq!(app.apply(Action::Back), Some(Command::Quit));
 }
