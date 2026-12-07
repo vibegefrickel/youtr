@@ -156,6 +156,36 @@ fn the_right_button_streams_and_the_middle_button_marks() {
 }
 
 #[test]
+fn the_middle_button_asks_first_when_the_mark_erases_a_file() {
+    let mut app = drawn(6);
+    let at = cell(&app, 3);
+    let id = app.videos()[3].id.clone();
+    app.downloads.files.insert(id.clone());
+    assert_eq!(
+        app.mouse(click(MouseButton::Middle, at), Instant::now()),
+        None
+    );
+    assert!(matches!(app.overlay, Some(Overlay::Confirm(_))));
+    assert!(
+        !app.store.watched.contains(&id),
+        "the question marks nothing"
+    );
+    assert_eq!(
+        app.answer_question(true),
+        Some(Command::MarkedAll(vec![id.clone()]))
+    );
+    // A watched video loses no file at the unmark, so the next click asks nothing.
+    let unmark = app.mouse(click(MouseButton::Middle, at), Instant::now());
+    assert_eq!(
+        unmark,
+        Some(Command::Marked {
+            video: id,
+            watched: false
+        })
+    );
+}
+
+#[test]
 fn a_click_closes_the_help_cancels_a_question_and_ends_the_filter() {
     let mut app = drawn(6);
     let at = cell(&app, 0);

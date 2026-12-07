@@ -3,7 +3,7 @@
 ## Handoff
 
 - Date: 2026-12-07
-- Commit: 5bc3b21 plus the uncommitted audit fixes.
+- Commit: e61566a
 - Done: the fixes of the repo audit. `channels.toml`: `youtr import` appends text, and
   `:delete` keeps a commented-out channel directly above the table. Downloads: a byte limit on
   the title, the 1080p format, a break filter for live videos, and a whole-percent progress.
@@ -15,11 +15,13 @@
   unwatched videos one time.
 - Done: the adaptation to the second and third audit of `tuilibr` (fb75ff7). The loss test
   moves the picture before each `ENOENT`.
-- Open (agent): none.
+- Done: a mouse test makes sure that the middle click asks before it erases a file.
+- Open (agent): a `just check` after the next `tuilibr` audit.
 - Open (user): make sure that YouTube lists a collaboration video on both channels. If it
   does not, the fix for the double count does nothing.
 - Open (user): make sure in Ghostty that a middle click on a downloaded video asks first.
-- Health: `just check` passes with 346 tests and 3 skipped on 2026-12-07. No live worker.
+- Health: `just check` passes with 347 tests and 3 skipped on 2026-12-07, against `tuilibr`
+  fb75ff7. The review found no open finding. No live worker.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
