@@ -86,11 +86,12 @@ async fn an_unchanged_placement_goes_out_once() {
     assert!(!out.contains("a=T"), "{out:?}");
 }
 
-/// The tests set no ground of the terminal, so a cover hides the pictures of the frame.
+/// Without a ground of the terminal, a cover hides the pictures of the frame.
 #[tokio::test]
 async fn a_hidden_frame_places_no_picture_and_the_next_frame_does() {
     let dir = tempfile::tempdir().unwrap();
     let mut cache = loaded(dir.path(), 2, &["a"]).await;
+    let _ground = tuilibr::frame::test_ground(None);
     cache.cover();
     assert_eq!(
         flush(&mut cache, &["a"]),
@@ -106,6 +107,23 @@ async fn a_hidden_frame_places_no_picture_and_the_next_frame_does() {
     );
     assert!(!out.contains("d=I"), "the pixels stay: {out:?}");
     assert!(flush(&mut cache, &["a"]).contains(&placed(1)));
+}
+
+/// With a ground of the terminal, the box of an overlay covers the pictures under it, and the
+/// other pictures stay. The next frame without the overlay puts them over the cells again.
+#[tokio::test]
+async fn a_covered_frame_puts_its_pictures_under_the_cells() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cache = loaded(dir.path(), 2, &["a"]).await;
+    let _ground = tuilibr::frame::test_ground(Some([30, 30, 46]));
+    cache.cover();
+    let out = flush(&mut cache, &["a"]);
+    assert!(
+        out.contains("i=1,") && out.contains("z=-1073741825"),
+        "{out:?}"
+    );
+    let out = flush(&mut cache, &["a"]);
+    assert!(out.contains("a=p,") && !out.contains("z="), "{out:?}");
 }
 
 #[tokio::test]
@@ -207,6 +225,7 @@ async fn a_picture_under_an_overlay_keeps_both_forms() {
     assert!(cache.get(&dark, NEVER).is_some());
     flush(&mut cache, &["a"]);
     flush(&mut cache, &[&dark]);
+    let _ground = tuilibr::frame::test_ground(None);
     cache.cover();
     let out = flush(&mut cache, &[&dark]);
     assert!(!out.contains("d=I"), "the overlay deletes no copy: {out:?}");

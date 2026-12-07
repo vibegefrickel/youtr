@@ -169,7 +169,7 @@ async fn a_date_run_that_times_out_keeps_the_dates_that_came() {
     let ids = [VideoId::new("aaaaaaaaaaa")];
     let started = std::time::Instant::now();
     // The timeout leaves room for a slow shell start under load. The sleep ends after 30 s.
-    let found = details_within(&config, &[&ids[0]], Duration::from_secs(3))
+    let found = details_within(&config, &[&ids[0]], Duration::from_secs(5))
         .await
         .unwrap();
     assert!(started.elapsed() < Duration::from_secs(10));

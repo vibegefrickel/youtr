@@ -3,20 +3,20 @@
 ## Handoff
 
 - Date: 2026-12-07
-- Commit: 5830e59
-- Done: youtr follows the uncommitted tuilibr audit fixes. With the self check on, a transfer
-  asks for the errors (`q=1`). `src/thumbs/tests/self_check.rs` and this plan say so.
-- Done: `just check` passes against the uncommitted tuilibr tree. tuilibr-b0 has the result.
-- Open (agent): none.
-- Open (user): commit tuilibr first, then youtr (blocks nothing else). Without the tuilibr
-  commit, the youtr test fails on the committed crate.
-- Open (user): make sure that YouTube lists a collaboration video on both channels. If it
-  does not, the fix for the double count does nothing.
+- Commit: 3066c64
+- Done: a self-checked transfer asks for the errors (`q=1`), and a transfer without the self
+  check stays silent (`q=2`). `src/thumbs/tests/self_check.rs` asserts both.
 - Done: the help and the downloads window cover the pictures (`cover()`) and hide them no
   more. youtr draws no coloured ground over a picture, and it has no own `Clear` popup.
-- Open (user): test the help box and the downloads window in Ghostty.
+- Done: `cargo update`, with serde_json 1.0.157 for RUSTSEC-2026-0649.
+- Done: a test with `frame::test_ground` keeps the pictures under the help box. The date run
+  test with a timeout waits 5 s in place of 3 s, because it failed once under load.
+- Done: the maintainer tested the help box in Ghostty and in herdr.
+- Open (agent): none.
+- Open (user): make sure that YouTube lists a collaboration video on both channels. If it
+  does not, the fix for the double count does nothing.
 - Health: `just check` passes with 337 tests and 3 skipped on 2026-12-07. The review found
-  no finding to fix. No live worker.
+  no must-fix finding. No live worker.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp, shows them as a thumbnail grid, downloads the recent
