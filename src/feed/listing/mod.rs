@@ -191,10 +191,11 @@ async fn details(
     let mut arguments = vec![
         "--skip-download",
         "--no-warnings",
-        // The date and the live status need no player and no formats. Without them, one video
-        // takes 1.5 s instead of 3 s (measured on 2026-11-08).
+        // The date and the live status need no player JS and no formats. Without them, one video
+        // takes 1.9 s instead of 3 s. `configs` is not skipped: yt-dlp 2026.12.06 fails each
+        // video with it ("new_player_ytcfg", measured on 2026-12-08).
         "--extractor-args",
-        "youtube:player_skip=js,configs;skip=dash,hls",
+        "youtube:player_skip=js;skip=dash,hls",
         "--print",
         "%(id)s\t%(timestamp)s\t%(live_status)s",
     ];

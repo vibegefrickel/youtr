@@ -44,7 +44,9 @@ These facts come from measurements against live YouTube pages from 2026-10-30 to
   `yt-dlp --skip-download --print "%(timestamp)s"` call per video gives the exact date in 2 to
   3 s (yt-dlp 2026.10.26).
 - On 2026-11-08, `--extractor-args "youtube:player_skip=js,configs;skip=dash,hls"` cut the date
-  call to 1.5 s, with the same `timestamp` and `live_status`. The flat list marks a members-only
+  call to 1.5 s, with the same `timestamp` and `live_status`. On 2026-12-08, yt-dlp 2026.12.06
+  failed each video with `configs` ("cannot access local variable 'new_player_ytcfg'"). youtr
+  now skips only `js`, and the call takes 1.9 s. The flat list marks a members-only
   video as `subscriber_only` in `%(availability)s`. With `youtubetab:approximate_date`, the
   flat list also names a date, computed from texts such as "5 days ago". It was 1 day off for a
   video of 5 days and up to 9 days off for older ones.
