@@ -2,26 +2,18 @@
 
 ## Handoff
 
-- Date: 2026-12-07
-- Commit: e61566a
-- Done: the fixes of the repo audit. `channels.toml`: `youtr import` appends text, and
-  `:delete` keeps a commented-out channel directly above the table. Downloads: a byte limit on
-  the title, the 1080p format, a break filter for live videos, and a whole-percent progress.
-  `w` and `W` stop a running download and erase the partial files. A middle click asks before
-  it erases a file. Store: parked feeds for 90 days, the kept duration and no save per
-  channel page. Lists: a note on a list gap and an error on an unreadable list.
-- Done: the TUI keeps the selection after the filter clear and the grid top after a delete.
-  A draw error saves the store, and a round that dies blocks no `r`. The frame counts the
-  unwatched videos one time.
-- Done: the adaptation to the second and third audit of `tuilibr` (fb75ff7). The loss test
-  moves the picture before each `ENOENT`.
-- Done: a mouse test makes sure that the middle click asks before it erases a file.
+- Date: 2026-12-09
+- Commit: 09c78f8
+- Done: `cargo update` (09c78f8) moves 11 crates by patch or minor versions, among them
+  serde, jiff and hyper. `just check` passes on it.
+- Done: theneedledrop (`UCt7fwAhXDy3oNFTAzF2o8Pw`) is in the local `channels.toml`. The
+  repository does not hold this file.
 - Open (agent): a `just check` after the next `tuilibr` audit.
 - Open (user): make sure that YouTube lists a collaboration video on both channels. If it
   does not, the fix for the double count does nothing.
 - Open (user): make sure in Ghostty that a middle click on a downloaded video asks first.
-- Health: `just check` passes with 347 tests and 3 skipped on 2026-12-07, against `tuilibr`
-  fb75ff7. The review found no open finding. No live worker.
+- Health: `just check` passes with 347 tests and 3 skipped on 2026-12-09, against `tuilibr`
+  0b5ebb5. The session changed no code. No live worker.
 
 youtr is a terminal browser for the YouTube channels that you follow. It lists the full-length
 videos of each channel with yt-dlp and shows them as a thumbnail grid. It downloads the recent
